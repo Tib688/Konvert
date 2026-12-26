@@ -11,12 +11,12 @@ cat <<NOTES
 
 ## Télécharger
 
-**[⬇️ Konvert $V pour Windows]($DL/Konvert-Setup-$V.exe)** <sub>ou [sans installation]($DL/Konvert-Portable-$V.exe)</sub>
+**[Konvert $V pour Windows]($DL/Konvert-Setup-$V.exe)** <sub>ou [sans installation]($DL/Konvert-Portable-$V.exe)</sub>
 
-### 🍎 Version Mac
+### Version Mac
 
 - **[Mac récent (puce M1, M2, M3, M4…)]($DL/Konvert-$V-mac-arm64.dmg)**
 - **[Mac plus ancien (Intel)]($DL/Konvert-$V-mac-x64.dmg)**
 
-Première installation, ou ton ordinateur bloque l'app ? **[Suis le guide d'installation](https://github.com/$REPO#installer)**
+Première installation, ou ton ordinateur bloque l'app ? **[Suis le guide d'installation](https://github.com/$REPO#1-quel-fichier-prendre)**
 NOTES
