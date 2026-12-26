@@ -57,8 +57,8 @@ pub fn find_old_versions(version: &str, current: &Path, dirs: &[PathBuf]) -> Vec
 }
 
 async fn run() -> Value {
-    // Only for the installed app, never while developing
-    if cfg!(debug_assertions) {
+    // Only for the installed app: never while developing, never from the portable version
+    if cfg!(debug_assertions) || cfg!(feature = "portable") {
         return json!([]);
     }
     let exe = std::env::current_exe().unwrap_or_default();
