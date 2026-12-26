@@ -1648,6 +1648,7 @@
     version = v;
     if (updating) return v;
     $('#update-pill').hidden = !v.newer;
+    $('.me-gear[data-view="settings"]').classList.toggle('has-update', v.newer);
     $('#update-text').textContent = v.newer ? `Installer la ${v.latest}` : '';
     $('#app-version').textContent = `Konvert ${v.current}`;
     $('#app-version-hint').textContent = v.newer ? `La version ${v.latest} est disponible`

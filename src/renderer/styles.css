@@ -1310,26 +1310,33 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   .titlebar { display: none; }
   .app, .app.act-mini { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .content, .platform-win32 .content, .platform-linux .content { --pad: 16px; flex: 1; min-height: 0; padding: 60px var(--pad) 24px; }
-  /* Barre du bas */
-  .sidebar { order: 3; flex-direction: row; align-items: stretch; gap: 0; padding: 0 4px env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line); }
+  /* Barre du bas : juste les icônes, d'une seule couleur, celle de l'app sur la page ouverte */
+  .sidebar { order: 3; flex-direction: row; align-items: stretch; gap: 0; padding: 0 8px env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line); }
   .brand, .cmdk-open, .nav-sep, .nav-indicator, .update-pill, .admin-link { display: none; }
   .nav { flex: 5; flex-direction: row; gap: 0; }
-  .nav-item, .nav-item.go { flex: 1; width: auto; height: 60px; flex-direction: column; justify-content: center; gap: 3px; padding: 0; border-radius: 12px; }
-  .nav-item .nav-label { display: flex; flex: none; align-items: center; }
-  .nav-label b { font-size: 11px; line-height: 13px; }
-  .nav-label small { display: none; }
-  .nav-item .nav-live { display: block; position: absolute; top: 4px; left: calc(50% + 6px); }
-  .nav-item .nav-dot { left: calc(50% + 8px); top: 8px; }
-  .nav-item[aria-current="page"] { background: var(--raised); color: var(--text); }
+  .nav-item, .nav-item.go { flex: 1; width: auto; height: 54px; justify-content: center; padding: 0; border-radius: 0; background: none; color: var(--text-2); -webkit-tap-highlight-color: transparent; }
+  .nav-item .nav-label { display: none; }
+  .nav-item .nav-ic, .nav-item[aria-current="page"] .nav-ic { width: 32px; height: 32px; background: none; box-shadow: none; color: inherit; }
+  .nav-ic .ic { width: 26px; height: 26px; stroke-width: 1.7; }
+  .nav-item[aria-current="page"], .nav-item:not([aria-current="page"]):active { background: none; }
+  .nav-item[aria-current="page"] { color: var(--accent); }
+  .nav-item[aria-current="page"] .nav-ic .ic { stroke-width: 2.2; }
+  .nav-item:active { transform: scale(0.9); }
+  .nav-item .nav-live { display: grid; position: absolute; top: 6px; left: calc(50% + 5px); min-width: 18px; height: 18px; padding: 0 5px; background: var(--accent); color: var(--on-accent); box-shadow: 0 0 0 2px var(--bg-deep); }
+  .nav-item .nav-live[hidden] { display: none; }
+  .nav-item .nav-dot { left: calc(50% + 8px); top: 12px; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-deep); }
   .sidebar-foot { flex: 1; margin: 0; flex-direction: row; align-items: center; justify-content: center; }
   .me { padding: 0; border: 0; background: none; }
   .me-tools { display: contents; }
-  .me-profile { padding: 4px; }
-  .me .me-avatar { width: 32px; height: 32px; font-size: 15px; }
+  .me-profile, .me-profile[aria-current="page"] { padding: 4px; background: none; -webkit-tap-highlight-color: transparent; }
+  .me .me-avatar { width: 28px; height: 28px; font-size: 13px; }
+  .me-profile[aria-current="page"] .me-avatar { box-shadow: 0 0 0 2px var(--bg-deep), 0 0 0 4px var(--accent); }
   /* Aide et réglages en haut à droite */
   .me-gear { position: fixed; top: 12px; z-index: 6; width: 40px; height: 40px; background: var(--card); border: 1px solid var(--line); }
   .me-gear:not(.me-help) { right: 12px; }
   .me-help { right: 60px; }
+  /* Une version est prête : point sur les réglages, où se trouve le bouton pour l'installer */
+  .me-gear.has-update::after { content: ""; position: absolute; top: -2px; right: -2px; width: 11px; height: 11px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg); }
   /* Activité repliable entre la page et le menu */
   .activity, .platform-win32 .activity, .platform-linux .activity { order: 2; max-height: 38vh; padding-top: 0; border-left: 0; border-top: 1px solid var(--line); }
   .act-mini .activity { max-height: 96px; }
@@ -1340,4 +1347,14 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   .composer-row #url { flex: 1 1 60%; }
   .composer-row #download-btn { flex: 1 1 100%; justify-content: center; }
   .page-head { padding-right: 96px; }
+  .format-card .fdesc { font-size: 10.5px; letter-spacing: -0.03em; }
+  /* Profil : la photo et le nom en haut, le reste sur toute la largeur */
+  .profile-card { flex-direction: column; gap: 12px; }
+  .profile-card .avatar.xl { width: 84px; height: 84px; font-size: 34px; }
+  .profile-main { width: 100%; }
+  .stats { flex-wrap: wrap; gap: 8px 20px; }
+  .profile-actions { flex-wrap: wrap; }
+  .tabs { overflow-x: auto; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; padding-inline: 9px; }
 }
