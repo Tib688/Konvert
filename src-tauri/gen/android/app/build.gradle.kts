@@ -14,7 +14,26 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Release signing key: kept outside the repository (never committed).
+// Path from KONVERT_KEYSTORE_PROPERTIES, otherwise ~/Konvert-signature/keystore.properties
+val keystoreProperties = Properties().apply {
+    val path = System.getenv("KONVERT_KEYSTORE_PROPERTIES")
+        ?: "${System.getProperty("user.home")}/Konvert-signature/keystore.properties"
+    val f = file(path)
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+
 android {
+    signingConfigs {
+        if (keystoreProperties.containsKey("storeFile")) {
+            create("release") {
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["password"] as String
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["password"] as String
+            }
+        }
+    }
     compileSdk = 37
     namespace = "app.konvert.android"
     defaultConfig {
@@ -24,8 +43,6 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
-        // Phones only (arm): the tools Konvert carries exist for each kind of processor
-        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
     }
     buildTypes {
         getByName("debug") {
@@ -41,6 +58,7 @@ android {
             }
         }
         getByName("release") {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }

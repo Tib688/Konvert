@@ -19,3 +19,12 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# yt-dlp / ffmpeg library and what it uses (Jackson reads classes by reflection)
+-keep class com.yausername.** { *; }
+-keep class com.fasterxml.jackson.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn com.fasterxml.jackson.**
+-keep class org.apache.commons.compress.** { *; }
+-dontwarn org.apache.commons.**
+# Konvert's own Android part
+-keep class app.konvert.android.** { *; }
