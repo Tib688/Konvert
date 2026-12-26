@@ -1310,6 +1310,8 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   .titlebar { display: none; }
   .app, .app.act-mini { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
   .content, .platform-win32 .content, .platform-linux .content { --pad: 16px; flex: 1; min-height: 0; padding: 60px var(--pad) 24px; }
+  /* La page dans son propre calque : sinon Android peut laisser un morceau d'un autre écran affiché dessous */
+  .content { will-change: transform; }
   /* Barre du bas : juste les icônes, d'une seule couleur, celle de l'app sur la page ouverte */
   .sidebar { order: 3; flex-direction: row; align-items: stretch; gap: 0; padding: 0 8px env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line); }
   .brand, .cmdk-open, .nav-sep, .nav-indicator, .update-pill, .admin-link { display: none; }
