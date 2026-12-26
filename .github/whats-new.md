@@ -1,19 +1,19 @@
-## Nouveautés
+## What's new
 
-### ✨ Un tout nouveau Konvert
-- **Nouveau look de la tête aux pieds** : nouvelles polices, nouvelles couleurs, boutons arrondis, animations plus douces
-- **Ta couleur** : dans **Réglages > Apparence**, choisis parmi 6 couleurs pour les boutons et la sélection (citron, orange, rose, violet, bleu, menthe)
+### A brand-new Konvert
+- **A new look from top to bottom**: new fonts, new colors, smoother animations
+- **Your color**: in **Réglages > Apparence** (Settings > Appearance), choose from 6 colors for buttons and selection (lime, orange, pink, violet, blue, mint)
 
-### ⌨️ Tout faire au clavier
-- **⌘K sur Mac, Ctrl K sur Windows** : une barre de recherche pour tout faire en quelques lettres
-- Colle un lien dedans et il se télécharge
-- Change de page, de format (« mp3 », « gif »…), de préréglage ou de couleur sans la souris
-- Cherche directement dans l'aide
-- **⌘ ,** ouvre les réglages sur Mac
+### Do everything from the keyboard
+- **⌘K on Mac, Ctrl K on Windows**: a search bar to do anything in a few letters
+- Paste a link into it and it downloads
+- Switch page, format ("mp3", "gif"…), preset or color without the mouse
+- Search the help directly
+- **⌘ ,** opens the settings on Mac
 
-### ⚡ Plus rapide
-- Konvert démarre plus vite : Konverto en 3D ne se charge que quand il sert
+### Faster
+- Konvert starts faster: 3D Konverto only loads when it's needed
 
-### Corrections
-- Konverto s'affiche à nouveau quand on revient sur sa page
-- La garde-robe ne mélange plus les couleurs et les habits quand on change vite d'onglet
+### Fixes
+- Konverto shows up again when you come back to his page
+- The wardrobe no longer mixes up colors and outfits when you switch tabs quickly
