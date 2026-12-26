@@ -19,6 +19,7 @@
     "@fontsource-variable/bricolage-grotesque": "^6.0.0",
     "@fontsource-variable/jetbrains-mono": "^6.0.0",
     "@fontsource-variable/onest": "^6.0.0",
+    "@tauri-apps/cli": "^2.13.1",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
     "three": "^0.170.0"

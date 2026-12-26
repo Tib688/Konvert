@@ -1,0 +1,1106 @@
+{
+ "mp4": {
+  "kind": "video",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "res",
+    "type": "select",
+    "def": "best",
+    "on": "dl",
+    "options": [
+     "best",
+     "4320",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480",
+     "360"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "dlcodec",
+    "type": "select",
+    "def": "h264",
+    "on": "dl",
+    "options": [
+     "h264",
+     "best"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "fps",
+    "type": "select",
+    "def": "auto",
+    "on": "dl",
+    "options": [
+     "auto",
+     "30"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "subs",
+    "type": "select",
+    "def": "none",
+    "on": "dl",
+    "options": [
+     "none",
+     "fr",
+     "en",
+     "fr,en",
+     "all"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "nowm",
+    "type": "switch",
+    "def": true,
+    "on": "dl",
+    "options": null,
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "codec",
+    "type": "select",
+    "def": "h264",
+    "on": "cv",
+    "options": [
+     "h264",
+     "h265",
+     "copy"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "quality",
+    "type": "select",
+    "def": "high",
+    "on": "cv",
+    "options": [
+     "max",
+     "high",
+     "medium",
+     "low"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "height",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "cvfps",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "60",
+     "30",
+     "24"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "speed",
+    "type": "select",
+    "def": "fast",
+    "on": "cv",
+    "options": [
+     "fast",
+     "balanced",
+     "slow"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "sound",
+    "type": "select",
+    "def": "192",
+    "on": "cv",
+    "options": [
+     "320",
+     "256",
+     "192",
+     "128",
+     "none"
+    ],
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "mov": {
+  "kind": "video",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "res",
+    "type": "select",
+    "def": "best",
+    "on": "dl",
+    "options": [
+     "best",
+     "4320",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480",
+     "360"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "fps",
+    "type": "select",
+    "def": "auto",
+    "on": "dl",
+    "options": [
+     "auto",
+     "30"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "nowm",
+    "type": "switch",
+    "def": true,
+    "on": "dl",
+    "options": null,
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "codec",
+    "type": "select",
+    "def": "h264",
+    "on": null,
+    "options": [
+     "h264",
+     "h265",
+     "prores",
+     "prores_hq"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "quality",
+    "type": "select",
+    "def": "high",
+    "on": "cv",
+    "options": [
+     "max",
+     "high",
+     "medium",
+     "low"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "height",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "cvfps",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "60",
+     "30",
+     "24"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "speed",
+    "type": "select",
+    "def": "fast",
+    "on": "cv",
+    "options": [
+     "fast",
+     "balanced",
+     "slow"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "sound",
+    "type": "select",
+    "def": "192",
+    "on": "cv",
+    "options": [
+     "320",
+     "256",
+     "192",
+     "128",
+     "none"
+    ],
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "mkv": {
+  "kind": "video",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "res",
+    "type": "select",
+    "def": "best",
+    "on": "dl",
+    "options": [
+     "best",
+     "4320",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480",
+     "360"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "fps",
+    "type": "select",
+    "def": "auto",
+    "on": "dl",
+    "options": [
+     "auto",
+     "30"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "subs",
+    "type": "select",
+    "def": "none",
+    "on": "dl",
+    "options": [
+     "none",
+     "fr",
+     "en",
+     "fr,en",
+     "all"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "nowm",
+    "type": "switch",
+    "def": true,
+    "on": "dl",
+    "options": null,
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "codec",
+    "type": "select",
+    "def": "h264",
+    "on": "cv",
+    "options": [
+     "copy",
+     "h264",
+     "h265"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "quality",
+    "type": "select",
+    "def": "high",
+    "on": "cv",
+    "options": [
+     "max",
+     "high",
+     "medium",
+     "low"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "height",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "cvfps",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "60",
+     "30",
+     "24"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "speed",
+    "type": "select",
+    "def": "fast",
+    "on": "cv",
+    "options": [
+     "fast",
+     "balanced",
+     "slow"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "sound",
+    "type": "select",
+    "def": "192",
+    "on": "cv",
+    "options": [
+     "320",
+     "256",
+     "192",
+     "128",
+     "none"
+    ],
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "webm": {
+  "kind": "video",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "res",
+    "type": "select",
+    "def": "best",
+    "on": "dl",
+    "options": [
+     "best",
+     "4320",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480",
+     "360"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "fps",
+    "type": "select",
+    "def": "auto",
+    "on": "dl",
+    "options": [
+     "auto",
+     "30"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "nowm",
+    "type": "switch",
+    "def": true,
+    "on": "dl",
+    "options": null,
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "codec",
+    "type": "select",
+    "def": "vp9",
+    "on": null,
+    "options": [
+     "vp9",
+     "av1"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "quality",
+    "type": "select",
+    "def": "high",
+    "on": "cv",
+    "options": [
+     "max",
+     "high",
+     "medium",
+     "low"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "height",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "cvfps",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "60",
+     "30",
+     "24"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "sound",
+    "type": "select",
+    "def": "192",
+    "on": "cv",
+    "options": [
+     "320",
+     "256",
+     "192",
+     "128",
+     "none"
+    ],
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "avi": {
+  "kind": "video",
+  "cvOnly": true,
+  "fields": [
+   {
+    "id": "quality",
+    "type": "select",
+    "def": "high",
+    "on": "cv",
+    "options": [
+     "max",
+     "high",
+     "medium",
+     "low"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "height",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "2160",
+     "1440",
+     "1080",
+     "720",
+     "480"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "cvfps",
+    "type": "select",
+    "def": "auto",
+    "on": "cv",
+    "options": [
+     "auto",
+     "60",
+     "30",
+     "24"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "sound",
+    "type": "select",
+    "def": "192",
+    "on": "cv",
+    "options": [
+     "320",
+     "256",
+     "192",
+     "128",
+     "none"
+    ],
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "mp3": {
+  "kind": "audio",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "bitrate",
+    "type": "select",
+    "def": "320",
+    "on": null,
+    "options": [
+     "320",
+     "256",
+     "v0",
+     "192",
+     "160",
+     "128",
+     "96"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "rate",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "44100",
+     "48000"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "channels",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "2",
+     "1"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "normalize",
+    "type": "switch",
+    "def": false,
+    "on": null,
+    "options": null,
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "m4a": {
+  "kind": "audio",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "bitrate",
+    "type": "select",
+    "def": "320",
+    "on": null,
+    "options": [
+     "alac",
+     "512",
+     "448",
+     "384",
+     "320",
+     "256",
+     "192",
+     "128",
+     "source"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "rate",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "44100",
+     "48000"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "channels",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "2",
+     "1"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "normalize",
+    "type": "switch",
+    "def": false,
+    "on": null,
+    "options": null,
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "opus": {
+  "kind": "audio",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "bitrate",
+    "type": "select",
+    "def": "source",
+    "on": null,
+    "options": [
+     "source",
+     "510",
+     "448",
+     "384",
+     "320",
+     "256",
+     "192",
+     "128",
+     "64"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "channels",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "2",
+     "1"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "normalize",
+    "type": "switch",
+    "def": false,
+    "on": null,
+    "options": null,
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "ogg": {
+  "kind": "audio",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "bitrate",
+    "type": "select",
+    "def": "8",
+    "on": null,
+    "options": [
+     "10",
+     "9",
+     "8",
+     "6",
+     "4"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "rate",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "44100",
+     "48000"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "channels",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "2",
+     "1"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "normalize",
+    "type": "switch",
+    "def": false,
+    "on": null,
+    "options": null,
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "flac": {
+  "kind": "audio",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "depth",
+    "type": "select",
+    "def": "16",
+    "on": null,
+    "options": [
+     "16",
+     "24"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "rate",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "44100",
+     "48000",
+     "96000",
+     "192000"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "channels",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "2",
+     "1"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "normalize",
+    "type": "switch",
+    "def": false,
+    "on": null,
+    "options": null,
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "wav": {
+  "kind": "audio",
+  "cvOnly": false,
+  "fields": [
+   {
+    "id": "depth",
+    "type": "select",
+    "def": "16",
+    "on": null,
+    "options": [
+     "16",
+     "24",
+     "32"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "rate",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "44100",
+     "48000",
+     "96000",
+     "192000"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "channels",
+    "type": "select",
+    "def": "auto",
+    "on": null,
+    "options": [
+     "auto",
+     "2",
+     "1"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "normalize",
+    "type": "switch",
+    "def": false,
+    "on": null,
+    "options": null,
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "gif": {
+  "kind": "image",
+  "cvOnly": true,
+  "fields": [
+   {
+    "id": "width",
+    "type": "number",
+    "def": "480",
+    "on": "cv",
+    "options": null,
+    "min": 16,
+    "max": 7680
+   },
+   {
+    "id": "cvfps",
+    "type": "number",
+    "def": "15",
+    "on": "cv",
+    "options": null,
+    "min": 1,
+    "max": 50
+   },
+   {
+    "id": "colors",
+    "type": "select",
+    "def": "256",
+    "on": null,
+    "options": [
+     "256",
+     "128",
+     "64",
+     "32"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "dither",
+    "type": "select",
+    "def": "bayer",
+    "on": null,
+    "options": [
+     "bayer",
+     "sierra2_4a",
+     "none"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "loop",
+    "type": "select",
+    "def": "forever",
+    "on": "cv",
+    "options": [
+     "forever",
+     "once"
+    ],
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "webp": {
+  "kind": "image",
+  "cvOnly": true,
+  "fields": [
+   {
+    "id": "width",
+    "type": "number",
+    "def": "480",
+    "on": "cv",
+    "options": null,
+    "min": 16,
+    "max": 7680
+   },
+   {
+    "id": "cvfps",
+    "type": "number",
+    "def": "15",
+    "on": "cv",
+    "options": null,
+    "min": 1,
+    "max": 50
+   },
+   {
+    "id": "imgq",
+    "type": "select",
+    "def": "85",
+    "on": null,
+    "options": [
+     "lossless",
+     "95",
+     "85",
+     "70",
+     "50"
+    ],
+    "min": null,
+    "max": null
+   },
+   {
+    "id": "loop",
+    "type": "select",
+    "def": "forever",
+    "on": "cv",
+    "options": [
+     "forever",
+     "once"
+    ],
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "jpg": {
+  "kind": "image",
+  "cvOnly": true,
+  "fields": [
+   {
+    "id": "width",
+    "type": "number",
+    "def": "",
+    "on": "cv",
+    "options": null,
+    "min": 16,
+    "max": 7680
+   },
+   {
+    "id": "imgq",
+    "type": "select",
+    "def": "2",
+    "on": null,
+    "options": [
+     "1",
+     "2",
+     "5",
+     "12"
+    ],
+    "min": null,
+    "max": null
+   }
+  ]
+ },
+ "png": {
+  "kind": "image",
+  "cvOnly": true,
+  "fields": [
+   {
+    "id": "width",
+    "type": "number",
+    "def": "",
+    "on": "cv",
+    "options": null,
+    "min": 16,
+    "max": 7680
+   }
+  ]
+ }
+}

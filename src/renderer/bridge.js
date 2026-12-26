@@ -1,0 +1,55 @@
+// Bridge between the interface and the Rust engine (Tauri).
+// Exposes the same `window.konvert` API the interface has always used.
+(() => {
+  const T = window.__TAURI__;
+  if (!T || window.konvert) return;
+  const invoke = T.core.invoke;
+  const listen = T.event.listen;
+  const call = (name, ...args) => invoke('call', { name, args });
+  const on = (event) => (fn) => listen(event, (e) => fn(e.payload));
+  const ua = navigator.userAgent;
+  const platform = /Mac/.test(ua) ? 'darwin' : /Windows/.test(ua) ? 'win32' : 'linux';
+
+  // Each interface action maps to an engine action of the same name
+  const api = { platform };
+  const actions = {
+    appVersion: 'app:version', accountStatus: 'account:status', accountRefresh: 'account:refresh',
+    accountSignUp: 'account:signUp', accountSignIn: 'account:signIn', accountSignOut: 'account:signOut',
+    accountReset: 'account:reset', accountPseudo: 'account:pseudo', accountGoogle: 'account:google',
+    accountDiscord: 'account:discord', accountCancel: 'account:cancel', accountComplete: 'account:complete',
+    fetchPhoto: 'profile:fetchPhoto', getSettings: 'settings:get', setSettings: 'settings:set',
+    chooseFolder: 'dialog:folder', chooseFiles: 'dialog:files', readClipboard: 'clipboard:read',
+    showItem: 'shell:showItem', openPath: 'shell:openPath', openOutput: 'shell:openOutput',
+    download: 'download:start', convert: 'convert:start', cancel: 'job:cancel', pause: 'job:pause',
+    resume: 'job:resume', playlist: 'playlist:list', libraryFav: 'library:fav', statBump: 'stats:bump',
+    konvertoSave: 'konverto:save', konvertoPublish: 'konverto:publish', konvertoLookup: 'konverto:lookup',
+    announceGet: 'announce:get', announceSet: 'announce:set', report: 'report:send', reports: 'reports:list',
+    reportDelete: 'reports:delete', openFilesReady: 'open-files:ready', compact: 'window:compact',
+    stats: 'stats:get', showWindow: 'window:show', ytdlpStatus: 'ytdlp:status', ytdlpUpdate: 'ytdlp:update',
+    allowMedia: 'media:allow', thumb: 'media:thumb', mediaUrl: 'media:url', mediaStrip: 'media:strip',
+    rename: 'file:rename', startDrag: 'file:drag', libraryList: 'library:list', libraryAdd: 'library:add',
+    libraryRemove: 'library:remove', profileGet: 'profile:get', profileSave: 'profile:save',
+    pickPhoto: 'profile:pickPhoto', adminAccess: 'admin:access', adminActivate: 'admin:activate',
+    adminStats: 'admin:stats', adminList: 'admin:list', adminGrant: 'admin:grant', adminForget: 'admin:forget',
+    copyText: 'clipboard:write', cleanupResult: 'cleanup:result', formatSave: 'format:save',
+    backupStatus: 'backup:status', backupNow: 'backup:now', backupRestore: 'backup:restore',
+    backupExport: 'backup:export', backupImport: 'backup:import', backupMediaDir: 'backup:mediaDir',
+    backupMedia: 'backup:media', openLink: 'link:open',
+  };
+  for (const [fn, name] of Object.entries(actions)) api[fn] = (...args) => call(name, ...args);
+
+  api.onOpenFiles = on('open-files');
+  api.onStats = on('stats');
+  api.onTrayDownload = on('tray:download');
+  api.onBackup = on('backup');
+  api.onJob = on('job');
+  api.onSetup = on('setup');
+  // Files dropped on the window: the system gives their paths directly
+  api.pathForFile = () => '';
+  api.onDragDrop = (h) => {
+    listen('tauri://drag-enter', () => h.enter && h.enter());
+    listen('tauri://drag-leave', () => h.leave && h.leave());
+    listen('tauri://drag-drop', (e) => h.drop && h.drop(e.payload.paths || []));
+  };
+  window.konvert = api;
+})();

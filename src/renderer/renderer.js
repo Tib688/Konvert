@@ -712,6 +712,17 @@
     }
   });
   window.addEventListener('dragover', (e) => e.preventDefault());
+  // Rust version: the system hands over the paths of the dropped files
+  if (k.onDragDrop) k.onDragDrop({
+    enter: () => { overlay.classList.add('show'); $('#dropzone').classList.add('over'); },
+    leave: () => { dragDepth = 0; overlay.classList.remove('show'); $('#dropzone').classList.remove('over'); },
+    drop: (paths) => {
+      dragDepth = 0;
+      overlay.classList.remove('show');
+      $('#dropzone').classList.remove('over');
+      if (paths.length) addFiles(paths);
+    },
+  });
   window.addEventListener('drop', (e) => {
     e.preventDefault();
     dragDepth = 0;

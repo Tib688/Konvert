@@ -1,0 +1,357 @@
+// Everything that touches the system: window, tray icon, Dock progress, notifications,
+// dialogs, opening files, clipboard, and the kfile:// address for previews
+use crate::core::{output_dir, save_settings, set_setting, setting, APP};
+use crate::jobs::active_jobs;
+use crate::util::{js_str, mime, IS_MAC};
+use serde_json::{json, Value};
+use std::io::{Read, Seek, SeekFrom};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use tauri::http::{Request, Response, StatusCode};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+use tauri::window::{ProgressBarState, ProgressBarStatus};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
+
+pub fn app() -> &'static AppHandle {
+    APP.get().expect("app")
+}
+pub fn window() -> Option<WebviewWindow> {
+    APP.get().and_then(|a| a.get_webview_window("main"))
+}
+pub fn show_window() {
+    if let Some(w) = window() {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+pub fn window_focused() -> bool {
+    window().and_then(|w| w.is_focused().ok()).unwrap_or(false)
+}
+
+/* ---------- Dock / taskbar progress ---------- */
+
+static LAST_PROGRESS: Mutex<Option<i64>> = Mutex::new(Some(-2));
+pub fn set_progress(value: Option<f64>) {
+    let Some(w) = window() else { return };
+    // Only when it changes: the Dock does not like being redrawn ten times a second
+    let key = value.map(|v| if v > 0.0 { (v.min(0.99) * 100.0) as i64 } else { -1 });
+    {
+        let mut last = LAST_PROGRESS.lock().unwrap();
+        if *last == key {
+            return;
+        }
+        *last = key;
+    }
+    let state = match key {
+        None => ProgressBarState { status: Some(ProgressBarStatus::None), progress: None },
+        Some(-1) => ProgressBarState { status: Some(ProgressBarStatus::Indeterminate), progress: None },
+        Some(p) => ProgressBarState { status: Some(ProgressBarStatus::Normal), progress: Some(p as u64) },
+    };
+    let _ = w.set_progress_bar(state);
+}
+
+pub fn notify(title: &str, body: &str) {
+    let _ = app().notification().builder().title(title).body(body).show();
+}
+
+/* ---------- Tray icon (menu bar on Mac, notification area on Windows) ---------- */
+
+static TRAY: Mutex<Option<TrayIcon>> = Mutex::new(None);
+
+fn tray_status() -> (String, Option<i64>) {
+    let act = active_jobs();
+    if act.is_empty() {
+        return ("Rien en cours".into(), None);
+    }
+    let run: Vec<f64> = act
+        .iter()
+        .filter(|j| !["queued", "paused"].contains(&js_str(j.get("status")).as_str()))
+        .map(|j| j.get("percent").and_then(|p| p.as_f64()).unwrap_or(0.0))
+        .collect();
+    let pct = (!run.is_empty()).then(|| (run.iter().sum::<f64>() / run.len() as f64).round() as i64);
+    let n = act.len();
+    let line = format!("{n} {} en cours{}", if n > 1 { "tâches" } else { "tâche" }, pct.map(|p| format!(" · {p} %")).unwrap_or_default());
+    (line, pct)
+}
+fn clipboard_link() -> String {
+    let t = app().clipboard().read_text().unwrap_or_default().trim().to_string();
+    let ok = (t.starts_with("http://") || t.starts_with("https://")) && !t.contains(char::is_whitespace) && t.len() < 2000;
+    if ok { t } else { String::new() }
+}
+fn tray_menu() -> tauri::Result<Menu<tauri::Wry>> {
+    let a = app();
+    let (line, _) = tray_status();
+    let link = clipboard_link();
+    let dl_label = if link.is_empty() { "Télécharger le lien copié (aucun lien copié)" } else { "Télécharger le lien copié" };
+    Menu::with_items(
+        a,
+        &[
+            &MenuItem::with_id(a, "status", line, false, None::<&str>)?,
+            &PredefinedMenuItem::separator(a)?,
+            &MenuItem::with_id(a, "open", "Ouvrir Konvert", true, None::<&str>)?,
+            &MenuItem::with_id(a, "download", dl_label, !link.is_empty(), None::<&str>)?,
+            &MenuItem::with_id(a, "folder", "Ouvrir le dossier Konvert", true, None::<&str>)?,
+            &PredefinedMenuItem::separator(a)?,
+            &MenuItem::with_id(a, "quit", "Quitter Konvert", true, None::<&str>)?,
+        ],
+    )
+}
+pub fn create_tray() {
+    if TRAY.lock().unwrap().is_some() || setting("tray") == false {
+        return;
+    }
+    let bytes: &[u8] = if IS_MAC { include_bytes!("../../src/tray/trayTemplate.png") } else { include_bytes!("../../src/tray/tray.png") };
+    let Ok(icon) = Image::from_bytes(bytes) else { return };
+    let Ok(menu) = tray_menu() else { return };
+    let builder = TrayIconBuilder::with_id("konvert");
+    let builder = if IS_MAC { builder.icon_templated(icon) } else { builder.icon(icon) };
+    let built = builder
+        .tooltip("Konvert")
+        .menu(&menu)
+        .show_menu_on_left_click(IS_MAC)
+        .on_menu_event(|app, e| match e.id().as_ref() {
+            "open" => show_window(),
+            "download" => {
+                let link = clipboard_link();
+                show_window();
+                let _ = app.emit("tray:download", link);
+            }
+            "folder" => open_output(),
+            "quit" => {
+                crate::jobs::kill_all();
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|_tray, e| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                if !IS_MAC {
+                    show_window();
+                }
+            }
+        })
+        .build(app());
+    if let Ok(t) = built {
+        *TRAY.lock().unwrap() = Some(t);
+        update_tray();
+    }
+}
+pub fn destroy_tray() {
+    if let Some(t) = TRAY.lock().unwrap().take() {
+        let _ = t.set_visible(false);
+    }
+}
+static TRAY_LINE: Mutex<String> = Mutex::new(String::new());
+pub fn update_tray() {
+    let guard = TRAY.lock().unwrap();
+    let Some(t) = guard.as_ref() else { return };
+    let (line, pct) = tray_status();
+    let _ = t.set_tooltip(Some(format!("Konvert · {line}")));
+    // Mac: the percentage shows next to the icon while working
+    if IS_MAC {
+        let _ = t.set_title(if pct.is_some() && !active_jobs().is_empty() { Some(format!(" {} %", pct.unwrap())) } else { None });
+    }
+    let key = format!("{line}|{}", clipboard_link().is_empty());
+    let mut last = TRAY_LINE.lock().unwrap();
+    if *last != key {
+        *last = key;
+        if let Ok(m) = tray_menu() {
+            let _ = t.set_menu(Some(m));
+        }
+    }
+}
+
+/* ---------- Compact mode: small window always in front ---------- */
+
+static NORMAL_BOUNDS: Mutex<Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>)>> = Mutex::new(None);
+pub fn compact(on: bool) -> bool {
+    let Some(w) = window() else { return false };
+    let scale = w.scale_factor().unwrap_or(1.0);
+    if on {
+        if let (Ok(p), Ok(s)) = (w.outer_position(), w.outer_size()) {
+            *NORMAL_BOUNDS.lock().unwrap() = Some((p, s));
+        }
+        let _ = w.set_min_size(Some(tauri::LogicalSize::new(340.0, 300.0)));
+        let size = setting("compactSize");
+        let (wd, ht) = (size["width"].as_f64().unwrap_or(380.0), size["height"].as_f64().unwrap_or(540.0));
+        let _ = w.set_size(tauri::LogicalSize::new(wd, ht));
+        let _ = w.set_always_on_top(true);
+    } else {
+        if let Ok(s) = w.inner_size() {
+            let l = s.to_logical::<f64>(scale);
+            set_setting("compactSize", json!({ "width": l.width.round(), "height": l.height.round() }));
+            save_settings();
+        }
+        let _ = w.set_always_on_top(false);
+        let _ = w.set_min_size(Some(tauri::LogicalSize::new(720.0, 560.0)));
+        if let Some((p, s)) = *NORMAL_BOUNDS.lock().unwrap() {
+            let _ = w.set_size(s);
+            let _ = w.set_position(p);
+        }
+    }
+    on
+}
+
+/* ---------- Dialogs ---------- */
+
+fn as_path(f: tauri_plugin_dialog::FilePath) -> Option<PathBuf> {
+    f.into_path().ok()
+}
+pub async fn pick_folder(start: Option<PathBuf>, title: Option<&'static str>) -> Option<PathBuf> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut d = app().dialog().file().set_can_create_directories(true);
+        if let Some(s) = start {
+            d = d.set_directory(s);
+        }
+        if let Some(t) = title {
+            d = d.set_title(t);
+        }
+        if let Some(w) = window() {
+            d = d.set_parent(&w);
+        }
+        d.blocking_pick_folder().and_then(as_path)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+pub async fn pick_files(filters: Vec<(&'static str, Vec<&'static str>)>, many: bool) -> Vec<PathBuf> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut d = app().dialog().file();
+        for (name, exts) in &filters {
+            d = d.add_filter(*name, exts);
+        }
+        if let Some(w) = window() {
+            d = d.set_parent(&w);
+        }
+        if many {
+            d.blocking_pick_files().map(|v| v.into_iter().filter_map(as_path).collect()).unwrap_or_default()
+        } else {
+            d.blocking_pick_file().and_then(as_path).into_iter().collect()
+        }
+    })
+    .await
+    .unwrap_or_default()
+}
+pub async fn save_file(start: PathBuf, filter: (&'static str, Vec<&'static str>)) -> Option<PathBuf> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut d = app().dialog().file().add_filter(filter.0, &filter.1);
+        if let Some(dir) = start.parent() {
+            d = d.set_directory(dir);
+        }
+        if let Some(n) = start.file_name() {
+            d = d.set_file_name(n.to_string_lossy());
+        }
+        if let Some(w) = window() {
+            d = d.set_parent(&w);
+        }
+        d.blocking_save_file().and_then(as_path)
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+/* ---------- Opening things ---------- */
+
+const MISSING: &str = "Fichier introuvable : il a peut-être été déplacé ou supprimé.";
+pub fn show_item(p: &str) -> Value {
+    if p.is_empty() || !Path::new(p).exists() {
+        return json!(MISSING);
+    }
+    let _ = app().opener().reveal_item_in_dir(p);
+    json!("")
+}
+pub fn open_path(p: &str) -> Value {
+    if p.is_empty() || !Path::new(p).exists() {
+        return json!(MISSING);
+    }
+    match app().opener().open_path(p, None::<&str>) {
+        Ok(_) => json!(""),
+        Err(e) => json!(e.to_string()),
+    }
+}
+/// The folder does not exist until the first download: created before opening it
+pub fn open_output() {
+    let d = output_dir();
+    let _ = std::fs::create_dir_all(&d);
+    let _ = app().opener().open_path(d.to_string_lossy(), None::<&str>);
+}
+pub fn open_link(url: &str) {
+    if url.starts_with("http://") || url.starts_with("https://") {
+        let _ = app().opener().open_url(url, None::<&str>);
+    }
+}
+pub fn read_clipboard() -> String {
+    app().clipboard().read_text().unwrap_or_default()
+}
+pub fn write_clipboard(text: &str) {
+    let t: String = text.chars().take(2000).collect();
+    let _ = app().clipboard().write_text(t);
+}
+
+/// Drags a finished file to the desktop, an email, a chat…
+pub fn start_drag(p: &str) {
+    let abs = crate::core::absolute(Path::new(p));
+    if !crate::core::is_known(&abs) || !abs.exists() {
+        return;
+    }
+    let Some(w) = window() else { return };
+    let _ = app().run_on_main_thread(move || {
+        let icon = drag::Image::Raw(include_bytes!("../icons/32x32.png").to_vec());
+        let _ = drag::start_drag(&w, drag::DragItem::Files(vec![abs]), icon, |_, _| {}, drag::Options::default());
+    });
+}
+
+/* ---------- kfile:// : previews of the files the app knows, and nothing else ---------- */
+
+pub fn kfile(req: Request<Vec<u8>>) -> Response<Vec<u8>> {
+    use base64::Engine;
+    let empty = |code: StatusCode| Response::builder().status(code).body(Vec::new()).unwrap();
+    let raw = req.uri().path().trim_start_matches('/');
+    let Some(path) = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(raw).ok().and_then(|b| String::from_utf8(b).ok()).map(PathBuf::from) else {
+        return empty(StatusCode::BAD_REQUEST);
+    };
+    if !crate::core::is_known(&path) || !path.exists() {
+        return empty(StatusCode::NOT_FOUND);
+    }
+    let Ok(mut f) = std::fs::File::open(&path) else { return empty(StatusCode::NOT_FOUND) };
+    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let ty = mime(&path);
+    // Reading in parts (Range): needed to move around in a video or a sound
+    const CHUNK: u64 = 8 * 1024 * 1024;
+    let range = req.headers().get("range").and_then(|v| v.to_str().ok()).and_then(|r| {
+        let r = r.strip_prefix("bytes=")?;
+        let (a, b) = r.split_once('-')?;
+        Some((a.trim().parse::<u64>().ok(), b.trim().parse::<u64>().ok()))
+    });
+    let (start, end, partial) = match range {
+        None if size <= 4 * CHUNK => (0, size.saturating_sub(1), false),
+        None => (0, CHUNK - 1, true),
+        Some((Some(a), b)) => (a, b.unwrap_or(size - 1).min(size - 1).min(a + CHUNK - 1), true),
+        Some((None, Some(n))) => (size.saturating_sub(n), size - 1, true),
+        Some((None, None)) => (0, size.saturating_sub(1), false),
+    };
+    if size > 0 && (start >= size || start > end) {
+        return Response::builder().status(StatusCode::RANGE_NOT_SATISFIABLE).header("Content-Range", format!("bytes */{size}")).body(Vec::new()).unwrap();
+    }
+    let len = if size == 0 { 0 } else { end - start + 1 };
+    let mut buf = vec![0u8; len as usize];
+    if f.seek(SeekFrom::Start(start)).is_err() || f.read_exact(&mut buf).is_err() {
+        return empty(StatusCode::INTERNAL_SERVER_ERROR);
+    }
+    let mut b = Response::builder()
+        .header("Content-Type", ty)
+        .header("Content-Length", len.to_string())
+        .header("Accept-Ranges", "bytes")
+        .header("Access-Control-Allow-Origin", "*");
+    b = if partial { b.status(StatusCode::PARTIAL_CONTENT).header("Content-Range", format!("bytes {start}-{end}/{size}")) } else { b.status(StatusCode::OK) };
+    b.body(buf).unwrap()
+}

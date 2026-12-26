@@ -21,7 +21,7 @@ const MIME = {
 const { cleanOldVersions } = require('./cleanup');
 const os = require('os');
 const { buildConvertArgs, parseProbe } = require('./convert-args');
-const formats = require('./formats');
+const formats = require('./renderer/formats');
 const backup = require('./backup');
 
 const IS_WIN = process.platform === 'win32';

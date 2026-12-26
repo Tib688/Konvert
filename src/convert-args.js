@@ -1,5 +1,5 @@
 // Construit la ligne de commande ffmpeg pour chaque format de sortie
-const { clean } = require('./formats');
+const { clean } = require('./renderer/formats');
 
 function parseTime(t) {
   if (t === undefined || t === null || String(t).trim() === '') return null;

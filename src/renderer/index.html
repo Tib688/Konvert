@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https: data: kfile:; media-src 'self' kfile:; style-src 'self'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' https: data: kfile: http://kfile.localhost; media-src 'self' kfile: http://kfile.localhost; style-src 'self'; script-src 'self'" />
   <title>Konvert</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -54,7 +54,7 @@
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
   </svg>
 
-  <div class="titlebar" aria-hidden="true"></div>
+  <div class="titlebar" data-tauri-drag-region aria-hidden="true"></div>
 
   <div class="app">
     <!-- Barre latérale -->
@@ -1070,7 +1070,8 @@
   <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
     <div class="drop-card"><svg class="ic lg"><use href="#i-upload"/></svg>Lâche pour convertir</div>
   </div>
-  <script src="../formats.js"></script>
+  <script src="bridge.js"></script>
+  <script src="formats.js"></script>
   <script src="wardrobe.js"></script>
   <script src="renderer.js"></script>
 </body>
