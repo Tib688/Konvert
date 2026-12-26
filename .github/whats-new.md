@@ -14,3 +14,7 @@
 
 ### ⚡ Plus rapide
 - Konvert démarre plus vite : Konverto en 3D ne se charge que quand il sert
+
+### Corrections
+- Konverto s'affiche à nouveau quand on revient sur sa page
+- La garde-robe ne mélange plus les couleurs et les habits quand on change vite d'onglet

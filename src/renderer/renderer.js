@@ -2806,6 +2806,13 @@
     clearTimeout(bubbleTimer);
     bubbleTimer = setTimeout(() => (b.hidden = true), 2600);
   }
+  // Un canvas dont le contexte 3D a été libéré ne peut plus resservir : on en met un neuf à sa place
+  function freshCanvas(sel) {
+    const old = $(sel);
+    const c = old.cloneNode(false);
+    old.replaceWith(c);
+    return c;
+  }
   function cleanLook(l) {
     const owned = kvOwned();
     const out = { body: 'white', accent: 'orange' };
@@ -2824,7 +2831,7 @@
     renderWardrobe();
     const K = await whenK3D();
     if (currentView !== 'konverto' || kvViewer) return;
-    kvViewer = K.createKonverto($('#kv-canvas'), { look: kvLook });
+    kvViewer = K.createKonverto(freshCanvas('#kv-canvas'), { look: kvLook });
     $('#kv-canvas').onpointerdown = (e) => { tickleX = e.clientX; tickleY = e.clientY; };
     $('#kv-canvas').onpointerup = onTickle;
     setTimeout(() => say(kvNew.length ? 'J’ai de nouveaux habits ! On essaie ?' : 'Coucou ! On s’habille ?'), 500);
@@ -2933,7 +2940,8 @@
       }));
       return row;
     };
-    whenK3D().then((K) => box.replaceChildren(sw(W.BODY, 'body', K.BODY_COLORS), sw(W.ACCENT, 'accent', K.ACCENT_COLORS)));
+    // Si on a changé d'onglet entre-temps, on n'écrase pas la liste des habits
+    whenK3D().then((K) => kvSlot === 'colors' && box.replaceChildren(sw(W.BODY, 'body', K.BODY_COLORS), sw(W.ACCENT, 'accent', K.ACCENT_COLORS)));
   }
   function wear(slot, id) {
     const before = kvLook[slot] || null;
@@ -3043,7 +3051,7 @@
     m.classList.remove('leaving');
     const K = await whenK3D();
     otherViewer?.dispose();
-    otherViewer = K.createKonverto($('#kvv-canvas'), { look: r.look });
+    otherViewer = K.createKonverto(freshCanvas('#kvv-canvas'), { look: r.look });
     setTimeout(() => otherViewer?.react('joy'), 300);
   });
   $('#kvv-close').addEventListener('click', () => {
