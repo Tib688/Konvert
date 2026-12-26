@@ -136,18 +136,21 @@ button { cursor: pointer; }
 .update-pill b { font-size: 13px; font-weight: 600; }
 .update-pill em { font-style: normal; }
 
-/* Barre de profil : photo, nom et version à gauche, réglages à droite */
-.me { display: flex; align-items: center; gap: 0; padding: 4px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); }
-.me-profile { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px; border: 0; border-radius: 10px; background: none; text-align: left; }
+/* Bloc profil : photo, nom, badge et pseudo sur toute la largeur, aide et réglages dessous */
+.me { display: flex; flex-direction: column; gap: 4px; padding: 4px; border-radius: var(--r-lg); background: var(--card); border: 1px solid var(--line); }
+.me-profile { min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px; border: 0; border-radius: 10px; background: none; text-align: left; }
 .me-profile, .me-gear { transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease), transform var(--fast) var(--ease); }
 .me .me-avatar { width: 36px; height: 36px; font-size: 17px; }
-.me-text { display: flex; flex-direction: column; min-width: 0; }
+.me-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .me-text b { font-size: 14px; line-height: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me-sub { display: flex; align-items: center; gap: 6px; min-height: 16px; font-size: 12px; line-height: 16px; color: var(--text-3); white-space: nowrap; }
-.me-sub.ok::before, .me-sub.new::before { content: ""; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ok); }
-.me-sub.new::before { background: var(--sec-download); }
-.me-gear { display: grid; place-items: center; width: 34px; height: 40px; flex: none; border: 0; border-radius: 10px; background: none; color: var(--text-2); }
+.me-sub:not(:has(.role:not([hidden]))):has(.me-handle:empty) { display: none; }
+.me-handle { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.me-tools { display: flex; gap: 4px; padding-top: 4px; border-top: 1px solid var(--line); }
+.me-gear { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 0; height: 36px; padding: 0 6px; flex: 1 1 auto; font-size: 13px; white-space: nowrap; border: 0; border-radius: 10px; background: none; color: var(--text-2); }
 .me-profile:active, .me-gear:active { transform: scale(0.97); }
+.me-gear .qmark { flex: none; width: 20px; height: 20px; font-size: 12px; }
+.me-gear .ic { flex: none; }
 .me-profile[aria-current="page"], .me-gear[aria-current="page"] { background: var(--raised); color: var(--text); }
 @media (hover: hover) and (pointer: fine) { .me-profile:hover, .me-gear:hover { background: var(--raised); color: var(--text); } }
 
@@ -630,14 +633,16 @@ input[type="number"]::-webkit-inner-spin-button { opacity: 0.4; }
   .content { --pad: 28px; }
   .sidebar { align-items: center; }
   .brand { padding: 0 0 20px; }
-  .brand-name, .nav-label, .nav-live, .me-text, .update-pill span, .admin-link span { display: none; }
+  .brand-name, .nav-label, .nav-live, .me-text, .me-gear-label, .update-pill span, .admin-link span { display: none; }
   .admin-link { width: 44px; padding: 0; justify-content: center; }
   .nav-item { width: 56px; padding: 0; justify-content: center; }
   .nav-item .nav-dot { left: 38px; top: 6px; }
   .sidebar-foot { align-items: center; }
   .update-pill { width: 44px; height: 44px; justify-content: center; padding: 0; }
-  .me { flex-direction: column-reverse; padding: 4px; }
-  .me-profile { flex: none; padding: 4px; }
+  .me { flex-direction: column-reverse; align-items: center; padding: 4px; }
+  .me-tools { flex-direction: column; padding: 0 0 4px; border-top: 0; border-bottom: 1px solid var(--line); }
+  .me-gear { flex: none; width: 40px; padding: 0; }
+  .me-profile { padding: 4px; }
 }
 /* Encore plus étroite : l'activité passe sous la page */
 @media (max-width: 840px) {
@@ -1316,6 +1321,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   .nav-item[aria-current="page"] { background: var(--raised); color: var(--text); }
   .sidebar-foot { flex: 1; margin: 0; flex-direction: row; align-items: center; justify-content: center; }
   .me { padding: 0; border: 0; background: none; }
+  .me-tools { display: contents; }
   .me-profile { padding: 4px; }
   .me .me-avatar { width: 32px; height: 32px; font-size: 15px; }
   /* Aide et réglages en haut à droite */

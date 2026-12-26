@@ -102,10 +102,12 @@
         <div class="me">
           <button class="me-profile go" data-view="profile" type="button" title="Mon profil">
             <span class="avatar me-avatar" id="me-avatar"></span>
-            <span class="me-text"><span class="name-line"><b id="me-name" translate="no"></b><span class="role" id="me-role" hidden>Owner</span></span><span class="me-sub" id="me-sub"></span></span>
+            <span class="me-text"><b id="me-name" translate="no"></b><span class="me-sub"><span class="role" id="me-role" hidden>Owner</span><span class="me-handle" id="me-handle" translate="no"></span></span></span>
           </button>
-          <button class="me-gear me-help go" data-view="help" type="button" title="Aide" aria-label="Aide"><span class="qmark" aria-hidden="true">?</span></button>
-          <button class="me-gear go" data-view="settings" type="button" title="Réglages" aria-label="Réglages"><svg class="ic lg"><use href="#i-settings"/></svg></button>
+          <div class="me-tools">
+            <button class="me-gear me-help go" data-view="help" type="button" title="Aide" aria-label="Aide"><span class="qmark" aria-hidden="true">?</span><span class="me-gear-label">Aide</span></button>
+            <button class="me-gear go" data-view="settings" type="button" title="Réglages" aria-label="Réglages"><svg class="ic"><use href="#i-settings"/></svg><span class="me-gear-label">Réglages</span></button>
+          </div>
         </div>
       </div>
     </aside>

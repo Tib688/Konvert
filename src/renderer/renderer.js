@@ -1303,6 +1303,8 @@
     paintAvatar($('#avatar'), profile.name, profile.avatar);
     paintAvatar($('#me-avatar'), profile.name, profile.avatar);
     $('#me-name').textContent = name;
+    $('#me-name').title = name;
+    $('#me-handle').textContent = profile.handle ? `@${profile.handle}` : '';
     for (const el of [$('#p-role'), $('#me-role')]) {
       el.hidden = !profile.role;
       el.textContent = profile.role === 'owner' ? 'Owner' : 'Admin';
@@ -1634,7 +1636,7 @@
   }
   loadProfile();
 
-  // Sous le nom : la version, et si elle est à jour quand GitHub répond
+  // La version s'affiche dans les réglages ; le menu ne montre que les mises à jour à faire
   let version = { newer: false };
   let checkedAt = 0;
   async function checkVersion() {
@@ -1643,10 +1645,6 @@
     // Sans réponse, une mise à jour déjà trouvée reste affichée
     if (!v.latest && version.newer) return v;
     version = v;
-    const sub = $('#me-sub');
-    sub.classList.toggle('ok', !!v.latest && !v.newer);
-    sub.classList.toggle('new', v.newer);
-    sub.textContent = v.latest && !v.newer ? `À jour · ${v.current}` : `Version ${v.current}`;
     $('#update-pill').hidden = !v.newer;
     $('#update-text').textContent = v.newer ? `Télécharger la ${v.latest}` : '';
     $('#app-version').textContent = `Konvert ${v.current}`;
