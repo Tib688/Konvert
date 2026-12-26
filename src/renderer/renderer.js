@@ -7,7 +7,7 @@
   document.body.classList.add(`platform-${k.platform}`);
   // Couleur de Konvert : appliquée tout de suite (mémorisée ici) pour éviter un flash au démarrage
   const setAccent = (a) => {
-    document.documentElement.dataset.accent = a || 'lime';
+    document.documentElement.dataset.accent = ['lime', 'orange', 'pink', 'violet', 'blue', 'mint'].includes(a) ? a : 'lime';
     try { localStorage.setItem('kv-accent', a || 'lime'); } catch { /* sans gravité */ }
   };
   try { setAccent(localStorage.getItem('kv-accent')); } catch { /* sans gravité */ }
@@ -1410,7 +1410,7 @@
     $('#set-rate').value = s.rateLimit || '';
     $('#set-name').value = s.nameTemplate || 'title-id';
     $('#set-tips').checked = tipsOn = s.tips !== false;
-    paintLook(s.theme || 'auto', s.accent || 'lime');
+    paintLook(s.accent === 'white' ? 'lime' : s.accent || 'lime');
     checkNews(s);
     for (const key of Object.keys(formatOptions)) delete formatOptions[key];
     for (const [key, v] of Object.entries(s.formatOptions || {})) {
@@ -1437,19 +1437,13 @@
     $('#set-tray-title').textContent = 'Icône dans la zone de notification';
     $('#set-tray-hint').textContent = 'Fermer la fenêtre garde Konvert ouvert en bas à droite : les téléchargements continuent, et on colle un lien depuis l’icône';
   }
-  function paintLook(theme, accent) {
+  function paintLook(accent) {
     setAccent(accent);
-    $$('#set-theme .theme-opt').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === theme)));
     $$('#set-accent .swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.accent === accent)));
   }
-  $$('#set-theme .theme-opt').forEach((b) => b.addEventListener('click', () => {
-    settingsCache.theme = b.dataset.theme;
-    paintLook(settingsCache.theme, settingsCache.accent || 'lime');
-    k.setSettings({ theme: b.dataset.theme });
-  }));
   $$('#set-accent .swatch').forEach((b) => b.addEventListener('click', () => {
     settingsCache.accent = b.dataset.accent;
-    paintLook(settingsCache.theme || 'auto', b.dataset.accent);
+    paintLook(b.dataset.accent);
     k.setSettings({ accent: b.dataset.accent });
   }));
   $('#set-parallel').addEventListener('change', (e) => k.setSettings({ parallel: e.target.value }));
@@ -1723,8 +1717,8 @@
   const NEWS = {
     '2.0.0': [
       ['spark', 'Un tout nouveau Konvert', 'Nouveau look de la tête aux pieds : nouvelles polices, nouvelles couleurs, des boutons et des animations plus agréables.'],
-      ['search', 'Tout faire au clavier', 'Appuie sur ⌘K (Ctrl K sur Windows) : colle un lien, change de page, de format ou de thème en quelques lettres.'],
-      ['eye', 'Jour, nuit et ta couleur', 'Dans les réglages : thème clair, sombre ou comme l’ordinateur, et 7 couleurs pour Konvert.'],
+      ['search', 'Tout faire au clavier', 'Appuie sur ⌘K (Ctrl K sur Windows) : colle un lien, change de page, de format ou de couleur en quelques lettres.'],
+      ['eye', 'Ta couleur', 'Dans les réglages : choisis parmi 6 couleurs pour les boutons et la sélection.'],
       ['download', 'Plus rapide', 'Konvert démarre plus vite : Konverto en 3D ne se charge que quand il sert.'],
     ],
     '1.5.0': [
@@ -2334,9 +2328,6 @@
       go('konverto', 'Habiller Konverto', 'ghost'),
       ...dlFmt,
       ...presets,
-      { group: 'Apparence', label: 'Thème Nuit', ic: 'eye', words: 'sombre dark noir', run: () => $('#set-theme [data-theme="dark"]').click() },
-      { group: 'Apparence', label: 'Thème Jour', ic: 'eye', words: 'clair light blanc', run: () => $('#set-theme [data-theme="light"]').click() },
-      { group: 'Apparence', label: 'Thème comme l’ordinateur', ic: 'eye', words: 'auto système', run: () => $('#set-theme [data-theme="auto"]').click() },
       ...$$('#set-accent .swatch').map((b) => ({ group: 'Apparence', label: `Couleur ${b.title}`, ic: 'spark', words: 'accent couleur', swatch: b.dataset.accent, run: () => b.click() })),
       { group: 'Aide', label: 'Visite guidée avec Konverto', ic: 'ghost', words: 'tutoriel tour', run: () => { showView('help'); setTimeout(startTour, 200); } },
       { group: 'Aide', label: 'Voir les nouveautés', ic: 'spark', words: 'mise à jour version', run: () => openNews() },
