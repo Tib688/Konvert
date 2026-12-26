@@ -1,3 +1,4 @@
+#![cfg_attr(mobile, allow(unused))]
 // Konvert: download and convert videos and music. Rust engine (Tauri) behind the same interface.
 mod account;
 mod admin;
@@ -21,10 +22,12 @@ use crate::core::{setting, setting_str, APP, CORE};
 use tauri::webview::PageLoadEvent;
 use tauri::{Manager, RunEvent, WindowEvent};
 
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut builder = tauri::Builder::default();
     // Only one Konvert window at a time: files dropped on the icon go to the open one.
     // Development tests may run two at once (two accounts talking to each other).
+    #[cfg(desktop)]
     if !(cfg!(debug_assertions) && std::env::var("KONVERT_MULTI").is_ok()) {
         builder = builder.plugin(tauri_plugin_single_instance::init(|_app, argv, _cwd| {
             media::open_files(argv.into_iter().skip(1).collect());
@@ -36,6 +39,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(shell::files_plugin())
+        .plugin(tauri_plugin_fs::init())
         .register_uri_scheme_protocol("kfile", |_ctx, req| shell::kfile(req))
         .invoke_handler(tauri::generate_handler![commands::call, transfer::send_chunk, transfer::recv_chunk])
         .on_page_load(|webview, payload| {
@@ -52,6 +57,18 @@ pub fn run() {
         })
         .setup(|app| {
             let _ = APP.set(app.handle().clone());
+            // Phones: the app's private folder for its data, the shared Download folder for files
+            #[cfg(mobile)]
+            {
+                if let Ok(d) = app.path().app_data_dir() {
+                    std::env::set_var("KONVERT_DATA_DIR", d);
+                }
+                std::env::set_var("KONVERT_DOWNLOADS", "/storage/emulated/0/Download");
+                // Copies of files picked last time are no longer needed
+                if let Ok(c) = app.path().app_cache_dir() {
+                    let _ = std::fs::remove_dir_all(c.join("picked"));
+                }
+            }
             once_cell::sync::Lazy::force(&CORE);
             tools::unpack_ffmpeg();
             // The backup comes first: nothing is cleaned or changed before it
@@ -77,6 +94,22 @@ pub fn run() {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title("Konvert");
             }
+            // Android: a link shared to Konvert from another app starts its download
+            #[cfg(mobile)]
+            tauri::async_runtime::spawn(async {
+                let Ok(f) = std::env::var("KONVERT_ANDROID_SHARE") else { return };
+                tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+                loop {
+                    if let Ok(link) = std::fs::read_to_string(&f) {
+                        let _ = std::fs::remove_file(&f);
+                        let link = link.trim().to_string();
+                        if link.starts_with("http") {
+                            let _ = tauri::Emitter::emit(shell::app(), "tray:download", link);
+                        }
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+                }
+            });
             Ok(())
         })
         .build(tauri::generate_context!())

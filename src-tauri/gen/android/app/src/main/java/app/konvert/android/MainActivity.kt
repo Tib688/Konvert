@@ -1,0 +1,58 @@
+package app.konvert.android
+
+import android.content.Intent
+import android.os.Bundle
+import android.system.Os
+import android.util.Log
+import android.graphics.Color
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.yausername.ffmpeg.FFmpeg
+import com.yausername.youtubedl_android.YoutubeDL
+import java.io.File
+
+class MainActivity : TauriActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    // Light icons on the dark bars, whatever the phone's theme
+    enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+    prepareTools()
+    super.onCreate(savedInstanceState)
+    // The page stays between the status bar and the navigation bar
+    ViewCompat.setOnApplyWindowInsetsListener(findViewById(android.R.id.content)) { v, insets ->
+      val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime())
+      v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+      WindowInsetsCompat.CONSUMED
+    }
+    takeShared(intent)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    takeShared(intent)
+  }
+
+  // Python, yt-dlp's helpers and ffmpeg travel inside the app: unpacked once,
+  // then the Rust engine finds them through these environment variables
+  private fun prepareTools() {
+    try {
+      YoutubeDL.getInstance().init(applicationContext)
+      FFmpeg.getInstance().init(applicationContext)
+    } catch (e: Exception) {
+      Log.e("Konvert", "tools", e)
+    }
+    Os.setenv("KONVERT_ANDROID_NATIVE", applicationInfo.nativeLibraryDir, true)
+    Os.setenv("KONVERT_ANDROID_TOOLS", File(noBackupFilesDir, "youtubedl-android").absolutePath, true)
+    Os.setenv("KONVERT_ANDROID_CACHE", cacheDir.absolutePath, true)
+    Os.setenv("KONVERT_ANDROID_SHARE", File(filesDir, "shared-link.txt").absolutePath, true)
+  }
+
+  // A link shared to Konvert (from YouTube, TikTok, the browser…): left for the engine to download
+  private fun takeShared(intent: Intent?) {
+    if (intent?.action != Intent.ACTION_SEND) return
+    val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
+    val link = Regex("https?://\\S+").find(text)?.value ?: return
+    File(filesDir, "shared-link.txt").writeText(link)
+  }
+}

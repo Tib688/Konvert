@@ -8,7 +8,7 @@
   const call = (name, ...args) => invoke('call', { name, args });
   const on = (event) => (fn) => listen(event, (e) => fn(e.payload));
   const ua = navigator.userAgent;
-  const platform = /Mac/.test(ua) ? 'darwin' : /Windows/.test(ua) ? 'win32' : 'linux';
+  const platform = /Android/.test(ua) ? 'android' : /Mac/.test(ua) ? 'darwin' : /Windows/.test(ua) ? 'win32' : 'linux';
 
   // Each interface action maps to an engine action of the same name
   const api = { platform };

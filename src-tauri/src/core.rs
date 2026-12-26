@@ -31,6 +31,9 @@ pub fn backup_dir() -> PathBuf {
     data("backups")
 }
 pub fn downloads_dir() -> PathBuf {
+    if let Ok(d) = std::env::var("KONVERT_DOWNLOADS") {
+        return PathBuf::from(d);
+    }
     dirs::download_dir().or_else(|| dirs::home_dir().map(|h| h.join("Downloads"))).unwrap_or_else(std::env::temp_dir)
 }
 
@@ -194,7 +197,7 @@ fn normalize(p: &Path) -> PathBuf {
 pub fn file_url(p: &Path) -> String {
     use base64::Engine;
     let b64 = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(absolute(p).to_string_lossy().as_bytes());
-    if cfg!(windows) {
+    if cfg!(any(windows, target_os = "android")) {
         format!("http://kfile.localhost/{b64}")
     } else {
         format!("kfile://localhost/{b64}")

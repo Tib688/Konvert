@@ -83,6 +83,7 @@ async fn run() -> Value {
     let mut done = vec![];
     for p in found {
         // Locked file or no rights: dropped without bothering the start
+        #[cfg(desktop)]
         if trash::delete(&p).is_ok() {
             done.push(json!(p.file_name().map(|n| n.to_string_lossy().to_string())));
         }

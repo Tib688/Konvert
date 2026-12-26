@@ -9,8 +9,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::http::{Request, Response, StatusCode};
 use tauri::image::Image;
+#[cfg(desktop)]
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+#[cfg(desktop)]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
+#[cfg(desktop)]
 use tauri::window::{ProgressBarState, ProgressBarStatus};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_clipboard_manager::ClipboardExt;
@@ -26,6 +29,7 @@ pub fn window() -> Option<WebviewWindow> {
 }
 pub fn show_window() {
     if let Some(w) = window() {
+        #[cfg(desktop)]
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -37,7 +41,11 @@ pub fn window_focused() -> bool {
 
 /* ---------- Dock / taskbar progress ---------- */
 
+#[cfg(mobile)]
+pub fn set_progress(_value: Option<f64>) {}
+#[cfg(desktop)]
 static LAST_PROGRESS: Mutex<Option<i64>> = Mutex::new(Some(-2));
+#[cfg(desktop)]
 pub fn set_progress(value: Option<f64>) {
     let Some(w) = window() else { return };
     // Only when it changes: the Dock does not like being redrawn ten times a second
@@ -63,6 +71,17 @@ pub fn notify(title: &str, body: &str) {
 
 /* ---------- Tray icon (menu bar on Mac, notification area on Windows) ---------- */
 
+#[cfg(mobile)]
+pub fn create_tray() {}
+#[cfg(mobile)]
+pub fn destroy_tray() {}
+#[cfg(mobile)]
+pub fn update_tray() {}
+#[cfg(desktop)]
+pub use tray::*;
+#[cfg(desktop)]
+mod tray {
+use super::*;
 static TRAY: Mutex<Option<TrayIcon>> = Mutex::new(None);
 
 fn tray_status() -> (String, Option<i64>) {
@@ -168,9 +187,17 @@ pub fn update_tray() {
     }
 }
 
+}
+
 /* ---------- Compact mode: small window always in front ---------- */
 
+#[cfg(mobile)]
+pub fn compact(_on: bool) -> bool {
+    false
+}
+#[cfg(desktop)]
 static NORMAL_BOUNDS: Mutex<Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>)>> = Mutex::new(None);
+#[cfg(desktop)]
 pub fn compact(on: bool) -> bool {
     let Some(w) = window() else { return false };
     let scale = w.scale_factor().unwrap_or(1.0);
@@ -201,9 +228,56 @@ pub fn compact(on: bool) -> bool {
 
 /* ---------- Dialogs ---------- */
 
+#[cfg(desktop)]
 fn as_path(f: tauri_plugin_dialog::FilePath) -> Option<PathBuf> {
     f.into_path().ok()
 }
+
+/* Android: a picked file is a content:// address. It is copied into the app's cache
+   under its real name (asked to the Android side), and that copy is converted. */
+#[cfg(mobile)]
+static FILES: once_cell::sync::OnceCell<tauri::plugin::PluginHandle<tauri::Wry>> = once_cell::sync::OnceCell::new();
+pub fn files_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    let b = tauri::plugin::Builder::new("konvert-files");
+    #[cfg(target_os = "android")]
+    let b = b.setup(|_app, api| {
+        if let Ok(h) = api.register_android_plugin("app.konvert.android", "FilesPlugin") {
+            let _ = FILES.set(h);
+        }
+        Ok(())
+    });
+    b.build()
+}
+#[cfg(mobile)]
+fn as_path(f: tauri_plugin_dialog::FilePath) -> Option<PathBuf> {
+    use tauri_plugin_fs::{FsExt, OpenOptions};
+    let url = match f {
+        tauri_plugin_dialog::FilePath::Path(p) => return Some(p),
+        tauri_plugin_dialog::FilePath::Url(u) => u,
+    };
+    #[derive(serde::Deserialize)]
+    struct Name {
+        name: String,
+    }
+    let asked = FILES.get().and_then(|h| h.run_mobile_plugin::<Name>("displayName", json!({ "uri": url.to_string() })).ok()).map(|n| n.name).unwrap_or_default();
+    let clean: String = asked.chars().filter(|c| !matches!(c, '/' | '\\' | '\0')).collect();
+    let name = if clean.trim().is_empty() || clean.starts_with('.') { format!("fichier-{}", crate::util::now_ms()) } else { clean };
+    let dir = app().path().app_cache_dir().ok()?.join("picked").join(crate::util::now_ms().to_string());
+    std::fs::create_dir_all(&dir).ok()?;
+    let out = dir.join(name);
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    let mut src = app().fs().open(tauri_plugin_dialog::FilePath::Url(url), opts).ok()?;
+    let mut dst = std::fs::File::create(&out).ok()?;
+    std::io::copy(&mut src, &mut dst).ok()?;
+    Some(out)
+}
+/// Phones: no folder to choose, files go to the app's own Konvert folder
+#[cfg(mobile)]
+pub async fn pick_folder(_start: Option<PathBuf>, _title: Option<&'static str>) -> Option<PathBuf> {
+    None
+}
+#[cfg(desktop)]
 pub async fn pick_folder(start: Option<PathBuf>, title: Option<&'static str>) -> Option<PathBuf> {
     tauri::async_runtime::spawn_blocking(move || {
         let mut d = app().dialog().file().set_can_create_directories(true);
@@ -213,6 +287,7 @@ pub async fn pick_folder(start: Option<PathBuf>, title: Option<&'static str>) ->
         if let Some(t) = title {
             d = d.set_title(t);
         }
+        #[cfg(desktop)]
         if let Some(w) = window() {
             d = d.set_parent(&w);
         }
@@ -228,6 +303,7 @@ pub async fn pick_files(filters: Vec<(&'static str, Vec<&'static str>)>, many: b
         for (name, exts) in &filters {
             d = d.add_filter(*name, exts);
         }
+        #[cfg(desktop)]
         if let Some(w) = window() {
             d = d.set_parent(&w);
         }
@@ -249,6 +325,7 @@ pub async fn save_file(start: PathBuf, filter: (&'static str, Vec<&'static str>)
         if let Some(n) = start.file_name() {
             d = d.set_file_name(n.to_string_lossy());
         }
+        #[cfg(desktop)]
         if let Some(w) = window() {
             d = d.set_parent(&w);
         }
@@ -303,11 +380,14 @@ pub fn start_drag(p: &str) {
     if !crate::core::is_known(&abs) || !abs.exists() {
         return;
     }
+    #[cfg(desktop)]
+    {
     let Some(w) = window() else { return };
     let _ = app().run_on_main_thread(move || {
         let icon = drag::Image::Raw(include_bytes!("../icons/32x32.png").to_vec());
         let _ = drag::start_drag(&w, drag::DragItem::Files(vec![abs]), icon, |_, _| {}, drag::Options::default());
     });
+    }
 }
 
 /* ---------- kfile:// : previews of the files the app knows, and nothing else ---------- */

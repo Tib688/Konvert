@@ -2,6 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' https: data: kfile: http://kfile.localhost; media-src 'self' kfile: http://kfile.localhost; style-src 'self'; script-src 'self'" />
   <title>Konvert</title>
   <link rel="stylesheet" href="styles.css" />
@@ -698,15 +699,15 @@
           <div class="row">
             <div class="row-text"><b>Dossier des téléchargements</b><span class="path" id="out-dir"></span></div>
             <div class="row-actions">
-              <button class="btn ghost sm" id="open-out" type="button"><svg class="ic sm"><use href="#i-folder"/></svg>Ouvrir</button>
-              <button class="btn ghost sm" id="change-out" type="button">Changer…</button>
+              <button class="btn ghost sm desk-only" id="open-out" type="button"><svg class="ic sm"><use href="#i-folder"/></svg>Ouvrir</button>
+              <button class="btn ghost sm desk-only" id="change-out" type="button">Changer…</button>
             </div>
           </div>
           <label class="row">
             <div class="row-text"><b>Notification à la fin</b><span>Quand Konvert n’est pas au premier plan</span></div>
             <input type="checkbox" class="switch" id="set-notify" />
           </label>
-          <label class="row">
+          <label class="row desk-only">
             <div class="row-text"><b id="set-tray-title">Icône dans la barre des menus</b><span id="set-tray-hint">Fermer la fenêtre garde Konvert ouvert : les téléchargements continuent, et on colle un lien depuis l’icône</span></div>
             <input type="checkbox" class="switch" id="set-tray" />
           </label>
@@ -732,7 +733,7 @@
               <option value="title-id">Titre [identifiant]</option><option value="title">Titre</option><option value="artist-title">Artiste - Titre</option><option value="channel-title">Chaîne - Titre</option><option value="date-title">Date Titre</option>
             </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
           </div>
-          <label class="row">
+          <label class="row desk-only">
             <div class="row-text"><b>Conversions à côté de l’original</b><span>Sinon dans le dossier des téléchargements</span></div>
             <input type="checkbox" class="switch" id="set-next" />
           </label>
@@ -745,7 +746,7 @@
             <div class="row-text"><b>Profil, réglages et bibliothèque</b><span id="bk-last"></span></div>
             <button class="btn ghost sm" id="bk-now" type="button">Sauvegarder maintenant</button>
           </div>
-          <div class="row">
+          <div class="row desk-only">
             <div class="row-text"><b>Vidéos et sons de ta bibliothèque</b><span id="bk-media-hint"></span><span class="path" id="bk-media-dir" hidden></span></div>
             <div class="row-actions">
               <button class="btn ghost xs" id="bk-media-off" type="button" hidden>Arrêter</button>

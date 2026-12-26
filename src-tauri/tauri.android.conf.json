@@ -1,0 +1,17 @@
+{
+  "identifier": "app.konvert.android",
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Konvert",
+        "backgroundColor": "#07080c",
+        "theme": "Dark"
+      }
+    ]
+  },
+  "bundle": {
+    "externalBin": [],
+    "fileAssociations": []
+  }
+}

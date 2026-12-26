@@ -7,9 +7,26 @@ use rand::RngCore;
 
 const STD: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
+#[cfg(desktop)]
 fn entry() -> Option<keyring::Entry> {
     keyring::Entry::new("Konvert", "account-key").ok()
 }
+/// Phones: the app's own folder is already private to it, the key is kept there
+#[cfg(mobile)]
+fn key(create: bool) -> Option<[u8; 32]> {
+    let f = crate::core::DATA_DIR.join("device.key");
+    if let Ok(b) = std::fs::read(&f) {
+        return b.try_into().ok();
+    }
+    if !create {
+        return None;
+    }
+    let mut k = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut k);
+    std::fs::write(&f, k).ok()?;
+    Some(k)
+}
+#[cfg(desktop)]
 fn key(create: bool) -> Option<[u8; 32]> {
     let e = entry()?;
     if let Ok(k) = e.get_password() {

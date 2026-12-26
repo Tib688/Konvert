@@ -1296,3 +1296,40 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .fr-empty b { color: var(--text); font-weight: 600; }
 .fr-note { display: flex; gap: 8px; align-items: flex-start; margin: 32px 0 0; font-size: 12px; color: var(--text-3); max-width: 640px; }
 .fr-note .ic { flex: none; margin-top: 1px; }
+
+/* ---------- Téléphone : menu en bas, réglages en haut, activité sous la page ---------- */
+.platform-android .desk-only, .platform-android #compact-btn, .platform-android .cmdk-open, .platform-android .update-pill { display: none !important; }
+@media (max-width: 640px) {
+  .titlebar { display: none; }
+  .app, .app.act-mini { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  .content, .platform-win32 .content, .platform-linux .content { --pad: 16px; flex: 1; min-height: 0; padding: 60px var(--pad) 24px; }
+  /* Barre du bas */
+  .sidebar { order: 3; flex-direction: row; align-items: stretch; gap: 0; padding: 0 4px env(safe-area-inset-bottom); border-right: 0; border-top: 1px solid var(--line); }
+  .brand, .cmdk-open, .nav-sep, .nav-indicator, .update-pill, .admin-link { display: none; }
+  .nav { flex: 5; flex-direction: row; gap: 0; }
+  .nav-item, .nav-item.go { flex: 1; width: auto; height: 60px; flex-direction: column; justify-content: center; gap: 3px; padding: 0; border-radius: 12px; }
+  .nav-item .nav-label { display: flex; flex: none; align-items: center; }
+  .nav-label b { font-size: 11px; line-height: 13px; }
+  .nav-label small { display: none; }
+  .nav-item .nav-live { display: block; position: absolute; top: 4px; left: calc(50% + 6px); }
+  .nav-item .nav-dot { left: calc(50% + 8px); top: 8px; }
+  .nav-item[aria-current="page"] { background: var(--raised); color: var(--text); }
+  .sidebar-foot { flex: 1; margin: 0; flex-direction: row; align-items: center; justify-content: center; }
+  .me { padding: 0; border: 0; background: none; }
+  .me-profile { padding: 4px; }
+  .me .me-avatar { width: 32px; height: 32px; font-size: 15px; }
+  /* Aide et réglages en haut à droite */
+  .me-gear { position: fixed; top: 12px; z-index: 6; width: 40px; height: 40px; background: var(--card); border: 1px solid var(--line); }
+  .me-gear:not(.me-help) { right: 12px; }
+  .me-help { right: 60px; }
+  /* Activité repliable entre la page et le menu */
+  .activity, .platform-win32 .activity, .platform-linux .activity { order: 2; max-height: 38vh; padding-top: 0; border-left: 0; border-top: 1px solid var(--line); }
+  .act-mini .activity { max-height: 96px; }
+  .activity-head { padding-top: 8px; }
+  .view { max-width: none; }
+  .page-head h1 { font-size: 26px; line-height: 32px; }
+  .composer-row { flex-wrap: wrap; }
+  .composer-row #url { flex: 1 1 60%; }
+  .composer-row #download-btn { flex: 1 1 100%; justify-content: center; }
+  .page-head { padding-right: 96px; }
+}

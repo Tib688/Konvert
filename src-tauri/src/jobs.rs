@@ -421,7 +421,7 @@ pub fn start_convert(o: Value) -> String {
             if formats::get(&format).is_none() {
                 return Err(Fail::Msg(format!("Format non pris en charge : {format}")));
             }
-            let dir = if setting("convertNextToSource") != false { input.parent().map(Path::to_path_buf).unwrap_or_else(output_dir) } else { output_dir() };
+            let dir = if setting("convertNextToSource") != false && !cfg!(target_os = "android") { input.parent().map(Path::to_path_buf).unwrap_or_else(output_dir) } else { output_dir() };
             std::fs::create_dir_all(&dir).map_err(|e| Fail::Msg(e.to_string()))?;
             let out = {
                 let mut reserved = RESERVED.lock().unwrap();

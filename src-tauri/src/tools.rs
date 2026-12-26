@@ -11,9 +11,26 @@ use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
+/* ---------- Android: Python, yt-dlp's helpers and ffmpeg come inside the app ----------
+   The Android side unpacks them at start and gives their places through the environment:
+   KONVERT_ANDROID_NATIVE (the app's native libraries) and KONVERT_ANDROID_TOOLS (unpacked files). */
+const IS_ANDROID: bool = cfg!(target_os = "android");
+fn android_dir(key: &str) -> PathBuf {
+    PathBuf::from(std::env::var(key).unwrap_or_default())
+}
+fn android_native(name: &str) -> PathBuf {
+    android_dir("KONVERT_ANDROID_NATIVE").join(name)
+}
+pub fn android_ready() -> bool {
+    !IS_ANDROID || android_native("libpython.so").exists()
+}
+
 pub fn ffmpeg() -> PathBuf {
     if let Ok(p) = std::env::var("KONVERT_FFMPEG") {
         return PathBuf::from(p);
+    }
+    if IS_ANDROID {
+        return android_native("libffmpeg.so");
     }
     let name = if IS_WIN { "ffmpeg.exe" } else { "ffmpeg" };
     let exe = std::env::current_exe().unwrap_or_default();
@@ -48,13 +65,20 @@ pub fn bin_dir() -> PathBuf {
     data("bin")
 }
 pub fn ytdlp() -> PathBuf {
+    // Android: the copy shipped inside the app, kept up to date with « yt-dlp -U »
+    if IS_ANDROID {
+        return android_dir("KONVERT_ANDROID_TOOLS").join("yt-dlp/yt-dlp");
+    }
     bin_dir().join(if IS_WIN { "yt-dlp.exe" } else { "yt-dlp" })
 }
 pub fn deno() -> PathBuf {
     bin_dir().join(if IS_WIN { "deno.exe" } else { "deno" })
 }
 fn ytdlp_url() -> &'static str {
-    if IS_WIN {
+    if IS_ANDROID {
+        // The Python version, run by the Python the app carries
+        "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
+    } else if IS_WIN {
         "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
     } else if IS_MAC {
         "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_macos"
@@ -79,6 +103,17 @@ fn deno_url() -> String {
 pub fn command(program: &Path) -> Command {
     let mut c = Command::new(program);
     c.stdin(Stdio::null()).kill_on_drop(false);
+    if IS_ANDROID {
+        let tools = android_dir("KONVERT_ANDROID_TOOLS");
+        let python = tools.join("packages/python/usr");
+        let libs = ["python", "ffmpeg", "aria2c"].map(|d| tools.join(format!("packages/{d}/usr/lib")).display().to_string()).join(":");
+        c.env("LD_LIBRARY_PATH", libs)
+            .env("SSL_CERT_FILE", python.join("etc/tls/cert.pem"))
+            .env("PYTHONHOME", &python)
+            .env("HOME", &python)
+            .env("TMPDIR", std::env::var("KONVERT_ANDROID_CACHE").unwrap_or_default())
+            .env("PATH", format!("{}:{}", std::env::var("PATH").unwrap_or_default(), android_dir("KONVERT_ANDROID_NATIVE").display()));
+    }
     #[cfg(windows)]
     {
         c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
@@ -86,13 +121,21 @@ pub fn command(program: &Path) -> Command {
     c
 }
 pub fn ytdlp_command() -> Command {
-    let mut c = command(&ytdlp());
+    let mut c = if IS_ANDROID {
+        let mut c = command(&android_native("libpython.so"));
+        c.arg(ytdlp());
+        c
+    } else {
+        command(&ytdlp())
+    };
     c.env("PYTHONUTF8", "1").env("PYTHONIOENCODING", "utf-8");
     c
 }
 /// JavaScript engine yt-dlp needs for YouTube
 pub fn js_runtime_args() -> Vec<String> {
-    if deno().exists() {
+    if IS_ANDROID {
+        vec!["--js-runtimes".into(), format!("quickjs:{}", android_native("libqjs.so").display())]
+    } else if deno().exists() {
         vec!["--js-runtimes".into(), format!("deno:{}", deno().display())]
     } else {
         vec![]
@@ -122,12 +165,15 @@ pub async fn ensure_ytdlp() -> Result<(), String> {
     if *ready {
         return Ok(());
     }
+    if !android_ready() {
+        return Err("Konvert se prépare encore. Réessaie dans quelques secondes.".into());
+    }
     if !ytdlp().exists() {
         download_ytdlp().await?;
     } else if now_ms() - setting("lastYtdlpUpdate").as_i64().unwrap_or(0) > 24 * 3600 * 1000 {
         tokio::spawn(async { let _ = update_ytdlp().await; });
     }
-    if !deno().exists() {
+    if !IS_ANDROID && !deno().exists() {
         // Without it, some YouTube videos come in lower quality: never blocks a download
         let _ = download_deno().await;
     }

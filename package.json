@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
+    "tauri": "tauri",
     "formats-json": "node build/formats-json.js"
   },
   "dependencies": {
