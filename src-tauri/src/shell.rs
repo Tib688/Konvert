@@ -237,6 +237,7 @@ fn as_path(f: tauri_plugin_dialog::FilePath) -> Option<PathBuf> {
    under its real name (asked to the Android side), and that copy is converted. */
 #[cfg(mobile)]
 static FILES: once_cell::sync::OnceCell<tauri::plugin::PluginHandle<tauri::Wry>> = once_cell::sync::OnceCell::new();
+#[cfg(mobile)]
 pub fn files_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     let b = tauri::plugin::Builder::new("konvert-files");
     #[cfg(target_os = "android")]

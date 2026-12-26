@@ -18,5 +18,9 @@ cat <<NOTES
 - **[Recent Mac (M1, M2, M3, M4… chip)]($DL/Konvert-$V-mac-arm64.dmg)**
 - **[Older Mac (Intel)]($DL/Konvert-$V-mac-x64.dmg)**
 
+### Android version
+
+- **[Konvert for Android]($DL/Konvert-$V-android.apk)** <sub>older phone? take the [32-bit version]($DL/Konvert-$V-android-32bit.apk)</sub>
+
 First install, or your computer blocks the app? **[Follow the install guide](https://github.com/$REPO#1-which-file-to-download)**
 NOTES

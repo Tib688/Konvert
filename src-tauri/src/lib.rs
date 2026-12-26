@@ -34,13 +34,16 @@ pub fn run() {
             shell::show_window();
         }));
     }
+    // Phones: reading files picked in the system picker
+    #[cfg(mobile)]
+    {
+        builder = builder.plugin(shell::files_plugin()).plugin(tauri_plugin_fs::init());
+    }
     let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(shell::files_plugin())
-        .plugin(tauri_plugin_fs::init())
         .register_uri_scheme_protocol("kfile", |_ctx, req| shell::kfile(req))
         .invoke_handler(tauri::generate_handler![commands::call, transfer::send_chunk, transfer::recv_chunk])
         .on_page_load(|webview, payload| {

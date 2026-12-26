@@ -1295,7 +1295,7 @@
     else el.innerHTML = icon('user', 'ic lg');
   }
   function renderProfile() {
-    const name = profile.name || 'Mon profil';
+    const name = profile.name || KV.t('Mon profil');
     $('#p-name').textContent = name;
     $('#p-handle').textContent = profile.handle ? `@${profile.handle}` : '@' + (profile.name ? profile.name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]/g, '') || 'moi' : 'moi');
     $('#p-bio').textContent = profile.bio || 'Ajoute une bio avec « Modifier le profil »';
@@ -1755,10 +1755,11 @@
 
   const NEWS = {
     '2.0.0': [
-      ['spark', 'Un tout nouveau Konvert', 'Nouveau look de la tête aux pieds : nouvelles polices, nouvelles couleurs, des boutons et des animations plus agréables.'],
+      ['spark', 'Un tout nouveau Konvert', 'Nouveau look de la tête aux pieds, et un moteur refait à neuf : Konvert démarre plus vite et prend moins de place.'],
+      ['users', 'Des amis', 'Ajoute tes amis par leur pseudo, regarde leur Konverto et envoie-leur des fichiers directement, d’ordinateur à ordinateur.'],
       ['search', 'Tout faire au clavier', 'Appuie sur ⌘K (Ctrl K sur Windows) : colle un lien, change de page, de format ou de couleur en quelques lettres.'],
-      ['eye', 'Ta couleur', 'Dans les réglages : choisis parmi 6 couleurs pour les boutons et la sélection.'],
-      ['download', 'Plus rapide', 'Konvert démarre plus vite : Konverto en 3D ne se charge que quand il sert.'],
+      ['eye', 'English, français, Deutsch', 'Konvert parle anglais, français et allemand : change de langue dans Réglages > Apparence.'],
+      ['download', 'Konvert sur Android', 'Installe Konvert sur ton téléphone et partage un lien depuis n’importe quelle app pour le télécharger.'],
     ],
     '1.5.0': [
       ['trophy', 'Hall of Fame et défis de la semaine', 'Relève des succès et 3 défis qui changent chaque lundi pour gagner des habits, de l’expérience et des niveaux.'],
