@@ -1,21 +1,24 @@
 name: Build & Release
 
-# Crée une release GitHub publique avec les installateurs Mac et Windows
-# à chaque tag "v*" (ex : npm version patch && git push --follow-tags).
+# Creates a public GitHub release with the Mac and Windows installers
+# for each "v*" tag (e.g. npm version minor && git push --follow-tags).
 on:
   push:
     tags: ['v*']
+  # Manual run: builds everything and keeps the files on the run page, without publishing
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  # Une seule release, créée avant les builds pour qu'ils y déposent tous leurs fichiers
+  # One release, created before the builds so they all put their files in it
   release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Créer la release
+      - name: Create the release
         run: |
           .github/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > notes.md
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
@@ -28,20 +31,21 @@ jobs:
 
   build:
     needs: release
+    if: always() && (needs.release.result == 'success' || github.event_name == 'workflow_dispatch')
     strategy:
       fail-fast: false
       matrix:
         include:
           - os: macos-latest
             arch: arm64
-            target: --mac --arm64
-          # Le Mac Intel se construit aussi sur un Mac Apple Silicon (moins d'attente)
+            target: aarch64-apple-darwin
+          # The Intel Mac is also built on an Apple Silicon Mac (shorter wait)
           - os: macos-latest
             arch: x64
-            target: --mac --x64
+            target: x86_64-apple-darwin
           - os: windows-latest
             arch: x64
-            target: --win --x64
+            target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -51,41 +55,72 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Installer les dépendances
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+
+      - name: Install dependencies
         run: npm ci
         env:
-          # ffmpeg-static télécharge le binaire de l'architecture ciblée
+          # ffmpeg-static downloads the binary of the target architecture
           npm_config_arch: ${{ matrix.arch }}
 
-      - name: Construire
-        run: npx electron-builder ${{ matrix.target }} --publish never
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-
-      - name: Ajouter les fichiers à la release
+      - name: Put ffmpeg next to the app
         shell: bash
         run: |
-          shopt -s nullglob
-          files=(dist/Konvert-*.dmg dist/Konvert-*.exe)
-          ls -la "${files[@]}"
-          gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          mkdir -p src-tauri/binaries
+          ext=""; [ "$RUNNER_OS" = "Windows" ] && ext=".exe"
+          cp "node_modules/ffmpeg-static/ffmpeg$ext" "src-tauri/binaries/ffmpeg-${{ matrix.target }}$ext"
+
+      - name: Build
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          mkdir -p out
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            npx tauri build --target ${{ matrix.target }} --bundles nsis
+            cp src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*-setup.exe "out/Konvert-Setup-$V.exe"
+            # Portable version: a single file, ffmpeg inside
+            export KONVERT_FFMPEG_EMBED="$PWD/src-tauri/binaries/ffmpeg-${{ matrix.target }}.exe"
+            npx tauri build --target ${{ matrix.target }} --no-bundle --features portable
+            cp src-tauri/target/${{ matrix.target }}/release/konvert.exe "out/Konvert-Portable-$V.exe"
+          else
+            npx tauri build --target ${{ matrix.target }} --bundles dmg
+            cp src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg "out/Konvert-$V-mac-${{ matrix.arch }}.dmg"
+          fi
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: konvert-${{ matrix.arch }}-${{ runner.os }}
+          path: out/*
+
+      - name: Add the files to the release
+        if: github.event_name == 'push'
+        shell: bash
+        run: gh release upload "$GITHUB_REF_NAME" out/* --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Garde-fou : la release doit contenir les 4 fichiers, Mac compris
+  # Safety check: the release must hold the 4 files, Mac included
   check:
     needs: build
-    if: always()
+    if: always() && github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - name: Vérifier que Mac et Windows sont bien publiés
+      - name: Check that Mac and Windows are published
         run: |
           V="${GITHUB_REF_NAME#v}"
           have=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
           echo "$have"
           missing=0
           for f in "Konvert-$V-mac-arm64.dmg" "Konvert-$V-mac-x64.dmg" "Konvert-Setup-$V.exe" "Konvert-Portable-$V.exe"; do
-            grep -qx "$f" <<< "$have" || { echo "::error::Fichier manquant dans la release : $f"; missing=1; }
+            grep -qx "$f" <<< "$have" || { echo "::error::Missing file in the release: $f"; missing=1; }
           done
           exit $missing
         env:

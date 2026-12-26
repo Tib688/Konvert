@@ -451,8 +451,8 @@ pub fn build_convert_args(o: &Value, output: &str, src: &Probe, svtav1: bool, ct
     Ok(Built { args, start, end, tempo })
 }
 
-/// Same results as the JavaScript of Konvert 1.x, on thousands of random cases:
-///   node gen-cases.js <repo> cases.json && KONVERT_ARGS_CASES=cases.json cargo test parity
+/// Same results as the JavaScript of Konvert 1.x, on random cases it produced
+/// (tests/args-cases.json, or KONVERT_ARGS_CASES for another file): cargo test parity
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -460,7 +460,7 @@ mod tests {
 
     #[test]
     fn parity() {
-        let Ok(file) = std::env::var("KONVERT_ARGS_CASES") else { return };
+        let file = std::env::var("KONVERT_ARGS_CASES").unwrap_or(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/args-cases.json").into());
         let all: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
         let mut bad = 0;
         for c in all["cases"].as_array().unwrap() {

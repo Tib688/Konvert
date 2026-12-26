@@ -15,9 +15,34 @@ pub fn ffmpeg() -> PathBuf {
     if let Ok(p) = std::env::var("KONVERT_FFMPEG") {
         return PathBuf::from(p);
     }
+    let name = if IS_WIN { "ffmpeg.exe" } else { "ffmpeg" };
     let exe = std::env::current_exe().unwrap_or_default();
-    let dir = exe.parent().map(Path::to_path_buf).unwrap_or_default();
-    dir.join(if IS_WIN { "ffmpeg.exe" } else { "ffmpeg" })
+    let next_to_app = exe.parent().map(Path::to_path_buf).unwrap_or_default().join(name);
+    if next_to_app.exists() {
+        return next_to_app;
+    }
+    // Portable version: ffmpeg is inside the program, put in the data folder at first use
+    bin_dir().join(name)
+}
+
+#[cfg(feature = "portable")]
+static EMBEDDED_FFMPEG: &[u8] = include_bytes!(env!("KONVERT_FFMPEG_EMBED"));
+
+/// Portable version: writes the ffmpeg it carries if missing or from another version
+pub fn unpack_ffmpeg() {
+    #[cfg(feature = "portable")]
+    {
+        let out = bin_dir().join(if IS_WIN { "ffmpeg.exe" } else { "ffmpeg" });
+        let same = std::fs::metadata(&out).map(|m| m.len() == EMBEDDED_FFMPEG.len() as u64).unwrap_or(false);
+        if !same {
+            let _ = std::fs::create_dir_all(bin_dir());
+            let tmp = out.with_extension("part");
+            if std::fs::write(&tmp, EMBEDDED_FFMPEG).is_ok() {
+                let _ = std::fs::rename(&tmp, &out);
+                make_executable(&out);
+            }
+        }
+    }
 }
 pub fn bin_dir() -> PathBuf {
     data("bin")

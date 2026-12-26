@@ -47,6 +47,7 @@ pub fn run() {
         .setup(|app| {
             let _ = APP.set(app.handle().clone());
             once_cell::sync::Lazy::force(&CORE);
+            tools::unpack_ffmpeg();
             // The backup comes first: nothing is cleaned or changed before it
             let startup = commands::auto_backup();
             let updated = startup["updated"] == true;
