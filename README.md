@@ -1,112 +1,114 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Konvert : télécharge et convertis tes vidéos et tes sons" width="100%">
+  <img src="assets/banner.png" alt="Konvert: download and convert your videos and music" width="100%">
 </p>
 
 <p align="center">
-  Enregistre une vidéo depuis un lien, ou change le format d'un fichier.<br>
-  Gratuit, sans pub, pour Windows et Mac.
+  Save a video from a link, or change the format of a file.<br>
+  Free, no ads, for Windows and Mac.
 </p>
 
 <p align="center">
-  <a href="https://github.com/Tib688/Konvert/releases/latest"><b>Télécharger la dernière version</b></a>
+  <a href="https://github.com/Tib688/Konvert/releases/latest"><b>Download the latest version</b></a>
 </p>
 
 ---
 
-## Ce que fait Konvert
+## What Konvert does
 
-- **Télécharger** une vidéo ou un son depuis YouTube, TikTok, X, Instagram, Twitch, SoundCloud et plus de 1 000 autres sites
-- **Convertir** tes fichiers : une vidéo en GIF, un clip en MP3, un MOV en MP4, avec des réglages tout prêts pour Discord, WhatsApp, Instagram ou TikTok
-- **Couper, accélérer, tourner** une vidéo, ou lui enlever le son
-- Tout se passe **sur ton ordinateur** : tes fichiers ne sont envoyés nulle part
-- Et **Konverto**, le petit fantôme, à habiller en relevant des défis
+- **Download** a video or a song from YouTube, TikTok, X, Instagram, Twitch, SoundCloud and 1,000+ other sites
+- **Convert** your files: a video to a GIF, a clip to MP3, a MOV to MP4, with ready-made presets for Discord, WhatsApp, Instagram and TikTok
+- **Trim, speed up, rotate** a video, or remove its sound
+- Everything happens **on your computer**: your files are never uploaded anywhere
+- And **Konverto**, the little ghost you can dress up by completing challenges
 
-## Sommaire
+> Konvert's interface is in French for now.
 
-1. [Quel fichier prendre](#1-quel-fichier-prendre)
-2. [Installer sur Windows](#2-installer-sur-windows)
-3. [Installer sur Mac](#3-installer-sur-mac)
-4. [Mettre à jour](#4-mettre-à-jour)
-5. [Questions fréquentes](#5-questions-fréquentes)
+## Contents
+
+1. [Which file to download](#1-which-file-to-download)
+2. [Install on Windows](#2-install-on-windows)
+3. [Install on Mac](#3-install-on-mac)
+4. [Update](#4-update)
+5. [FAQ](#5-faq)
 
 ---
 
-## 1. Quel fichier prendre
+## 1. Which file to download
 
-Ouvre la **[page de la dernière version](https://github.com/Tib688/Konvert/releases/latest)**, descends jusqu'à **Télécharger** et clique sur le lien qui correspond à ton ordinateur :
+Open the **[latest release page](https://github.com/Tib688/Konvert/releases/latest)**, scroll down to **Download** and click the link that matches your computer:
 
-| Ton ordinateur | Le lien à prendre |
+| Your computer | The link to pick |
 | --- | --- |
-| Windows | **Konvert pour Windows** |
-| Windows, sans rien installer (clé USB, PC du travail) | **sans installation** |
-| Mac avec une puce Apple (M1, M2, M3, M4…) | **Mac récent** |
-| Mac avec un processeur Intel | **Mac plus ancien** |
+| Windows | **Konvert for Windows** |
+| Windows, without installing anything (USB stick, work PC) | **portable version** |
+| Mac with an Apple chip (M1, M2, M3, M4…) | **Recent Mac** |
+| Mac with an Intel processor | **Older Mac** |
 
-> **Tu ne sais pas quel Mac tu as ?** Clique sur la pomme en haut à gauche de l'écran, puis sur **À propos de ce Mac**. Si la ligne « Puce » dit **Apple M…**, prends **Mac récent**. Si elle dit **Intel**, prends **Mac plus ancien**.
+> **Not sure which Mac you have?** Click the Apple menu in the top-left corner of the screen, then **About This Mac**. If the "Chip" line says **Apple M…**, pick **Recent Mac**. If it says **Intel**, pick **Older Mac**.
 
-## 2. Installer sur Windows
+## 2. Install on Windows
 
-1. Ouvre le fichier **Konvert-Setup** que tu viens de télécharger (en général dans le dossier **Téléchargements**).
-2. Windows peut afficher un écran bleu **« Windows a protégé votre ordinateur »**. C'est normal pour une petite app gratuite : clique sur **Informations complémentaires**, puis sur **Exécuter quand même**.
-3. Konvert s'installe tout seul et s'ouvre. Tu le retrouves ensuite dans le menu Démarrer.
+1. Open the **Konvert-Setup** file you just downloaded (usually in your **Downloads** folder).
+2. Windows may show a blue screen saying **"Windows protected your PC"**. This is normal for a small free app: click **More info**, then **Run anyway**.
+3. Konvert installs itself and opens. You'll find it in the Start menu afterwards.
 
 <details>
-<summary>Tu as pris la version <b>sans installation</b> ?</summary>
+<summary>Picked the <b>portable version</b>?</summary>
 
-Range le fichier **Konvert-Portable** où tu veux (bureau, clé USB…) et double-clique dessus pour lancer Konvert. Rien n'est installé sur l'ordinateur.
+Put the **Konvert-Portable** file wherever you like (desktop, USB stick…) and double-click it to start Konvert. Nothing gets installed on the computer.
 
 </details>
 
-## 3. Installer sur Mac
+## 3. Install on Mac
 
-1. Ouvre le fichier **.dmg** que tu viens de télécharger.
-2. Dans la fenêtre qui s'ouvre, fais glisser l'icône **Konvert** sur le dossier **Applications**.
-3. Konvert n'est pas vendu sur l'App Store, donc macOS le bloque la première fois. Pour le débloquer, une seule fois :
-   1. Appuie sur **Cmd + Espace**, tape **Terminal** et appuie sur **Entrée**.
-   2. Copie cette ligne, colle-la dans le Terminal et appuie sur **Entrée** :
+1. Open the **.dmg** file you just downloaded.
+2. In the window that opens, drag the **Konvert** icon onto the **Applications** folder.
+3. Konvert isn't sold on the App Store, so macOS blocks it the first time. To unblock it, just once:
+   1. Press **Cmd + Space**, type **Terminal** and press **Return**.
+   2. Copy this line, paste it into Terminal and press **Return**:
 
       ```bash
       xattr -cr /Applications/Konvert.app
       ```
 
-   3. Il ne se passe rien de visible : c'est normal, tu peux fermer le Terminal.
-4. Ouvre **Konvert** depuis le dossier **Applications** (ou avec **Cmd + Espace**, en tapant « Konvert »).
+   3. Nothing visible happens: that's normal, you can close Terminal.
+4. Open **Konvert** from the **Applications** folder (or press **Cmd + Space** and type "Konvert").
 
-## 4. Mettre à jour
+## 4. Update
 
-Konvert te prévient tout seul quand une nouvelle version sort.
+Konvert tells you when a new version is out.
 
-- **Windows** : télécharge la nouvelle version et ouvre-la, elle remplace l'ancienne.
-- **Mac** : télécharge le nouveau **.dmg**, glisse Konvert dans **Applications** et choisis **Remplacer**. Refais ensuite l'étape 3 du Terminal.
+- **Windows**: download the new version and open it, it replaces the old one.
+- **Mac**: download the new **.dmg**, drag Konvert into **Applications** and choose **Replace**. Then do step 3 (Terminal) again.
 
-Ton compte, tes réglages, ta bibliothèque et la garde-robe de Konverto sont gardés. Les nouveautés de chaque version sont sur la **[page des versions](https://github.com/Tib688/Konvert/releases)**.
+Your account, settings, library and Konverto's wardrobe are kept. What's new in each version is on the **[releases page](https://github.com/Tib688/Konvert/releases)**.
 
-## 5. Questions fréquentes
+## 5. FAQ
 
 <details>
-<summary><b>C'est vraiment gratuit ?</b></summary>
+<summary><b>Is it really free?</b></summary>
 
-Oui. Pas de pub, pas d'abonnement, pas de version payante.
+Yes. No ads, no subscription, no paid version.
 
 </details>
 
 <details>
-<summary><b>Mes vidéos sont-elles envoyées quelque part ?</b></summary>
+<summary><b>Are my videos sent anywhere?</b></summary>
 
-Non. Les téléchargements et les conversions se font sur ton ordinateur. Le compte sert seulement à garder ton profil et ton Konverto. Les détails sont dans la [politique de confidentialité](PRIVACY.md).
-
-</details>
-
-<details>
-<summary><b>Un lien ne marche pas</b></summary>
-
-Certains sites changent souvent leur façon de fonctionner. Konvert se met à jour tout seul pour suivre, mais si un lien bloque encore, utilise le bouton **« Ça ne marche pas »** sur le téléchargement pour le signaler.
+No. Downloads and conversions happen on your computer. The account only keeps your profile and your Konverto. Details are in the [privacy policy](PRIVACY.md).
 
 </details>
 
 <details>
-<summary><b>Où sont mes fichiers ?</b></summary>
+<summary><b>A link doesn't work</b></summary>
 
-Dans le dossier **Téléchargements**, sous-dossier **Konvert**. Tu peux changer ce dossier dans les **Réglages**, et le bouton **Ouvrir le dossier** de l'app t'y emmène directement.
+Some sites change the way they work quite often. Konvert updates itself to keep up, but if a link still fails, use the **« Ça ne marche pas »** ("It doesn't work") button on the download to report it.
+
+</details>
+
+<details>
+<summary><b>Where are my files?</b></summary>
+
+In your **Downloads** folder, inside a **Konvert** subfolder. You can change this folder in the **Settings**, and the app's **Open folder** button takes you straight there.
 
 </details>

@@ -1,5 +1,5 @@
-// Rend la bannière du README et l'aperçu social : fond noir, logo jaune néon, et l'app telle qu'elle est.
-//   npx electron build/make-banner.js   (assets/app.png = capture de l'app, 2480 × 1600)
+// Renders the README banner and the social preview: black background, neon logo, and the app itself.
+//   npx electron build/make-banner.js   (assets/app.png = app screenshot, 2480 × 1600)
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -24,8 +24,8 @@ const html = `<meta charset="utf-8"><style>
   .win img { display: block; width: 100%; }
 </style>
 <div class="logo"><div class="mark">${mark}</div><h1>Konvert</h1></div>
-<p>Télécharge et convertis tes vidéos et tes sons</p>
-<small>Gratuit, sans pub, tout reste sur ton ordinateur<br><b>Windows et Mac</b></small>
+<p>Download and convert your videos and music</p>
+<small>Free, no ads, everything stays on your computer<br><b>Windows and Mac</b></small>
 <div class="win"><img src="data:image/png;base64,${shot}"></div>`;
 app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1280, height: 640, useContentSize: true, show: false, webPreferences: { offscreen: true } });

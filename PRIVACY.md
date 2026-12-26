@@ -1,27 +1,27 @@
-# Confidentialité de Konvert
+# Konvert privacy policy
 
-Konvert est gratuit, sans pub, et ne vend aucune donnée.
+Konvert is free, has no ads, and never sells any data.
 
-## Ce qui reste sur ton ordinateur
+## What stays on your computer
 
-Tes téléchargements, tes conversions, ton historique et tes réglages restent sur ton ordinateur. Konvert ne les envoie nulle part.
+Your downloads, conversions, history and settings stay on your computer. Konvert never sends them anywhere.
 
-## Ton compte Konvert
+## Your Konvert account
 
-Si tu crées un compte, Konvert garde :
+If you create an account, Konvert keeps:
 
-- ton adresse mail (ou celle de ton compte Google ou Discord, si tu te connectes avec eux) ;
-- ton pseudo, ton nom, ta photo et ta bio, si tu les ajoutes ;
-- ta date de naissance, pour vérifier que tu as au moins 13 ans.
+- your email address (or the one from your Google or Discord account, if you sign in with them);
+- your username, name, picture and bio, if you add them;
+- your date of birth, to check that you are at least 13 years old.
 
-Ces informations sont rangées chez Google Firebase. Elles servent seulement à faire marcher ton compte. Seul toi peux lire ton profil.
+This information is stored with Google Firebase. It is only used to make your account work. Only you can read your profile.
 
-Avec Google ou Discord, Konvert reçoit uniquement ton nom, ton adresse mail et ta photo de profil. Il n'a jamais accès à ton mot de passe, ni à tes messages ou à tes fichiers.
+With Google or Discord, Konvert only receives your name, email address and profile picture. It never has access to your password, your messages or your files.
 
-## Supprimer ton compte
+## Deleting your account
 
-Pour supprimer ton compte et ses informations, ouvre une demande sur la page GitHub de Konvert : https://github.com/Tib688/konvert/issues
+To delete your account and its information, open a request on Konvert's GitHub page: https://github.com/Tib688/Konvert/issues
 
 ## Contact
 
-Pour toute question : https://github.com/Tib688/konvert/issues
+For any question: https://github.com/Tib688/Konvert/issues

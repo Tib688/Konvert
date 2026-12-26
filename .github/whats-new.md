@@ -1,34 +1,34 @@
-## Nouveautés
+## What's new
 
-### 🏆 Hall of Fame et Konverto
-- **Hall of Fame** : 22 succès à relever (basique, rare, épique, mythique), de l'expérience et des niveaux
-- **Défis de la semaine** : 3 défis qui changent chaque lundi, avec un habit exclusif à gagner
-- **Konverto en 3D** : fais-le tourner, chatouille-le, habille-le. Il réagit à chaque tenue
-- **Plus de 25 habits et des couleurs** à débloquer, et un bouton **Partager mon Konverto**
-- **Voir le Konverto des autres** depuis le profil, avec leur pseudo
+### Hall of Fame and Konverto
+- **Hall of Fame**: 22 achievements to unlock (basic, rare, epic, mythic), with XP and levels
+- **Weekly challenges**: 3 challenges that change every Monday, with an exclusive outfit to win
+- **Konverto in 3D**: spin him, tickle him, dress him up. He reacts to every outfit
+- **25+ outfits and colors** to unlock, and a **Share my Konverto** button
+- **See other people's Konverto** from their profile, with their username
 
-### ⬇️ Télécharger
-- **File d'attente** : choisis combien de téléchargements en même temps, les autres attendent leur tour
-- **Pause et reprise** d'un téléchargement
-- **Playlists** : choisis les vidéos à garder
-- **Sous-titres** dans un fichier à part, **limite de vitesse** et **noms de fichiers** au choix
-- **Icône dans la barre des menus (Mac) ou en bas à droite (Windows)** : ferme la fenêtre, Konvert continue. Télécharge un lien copié en un clic
-- **« Ça ne marche pas »** : signale un lien qui ne fonctionne pas
+### Download
+- **Queue**: choose how many downloads run at once, the others wait their turn
+- **Pause and resume** a download
+- **Playlists**: pick the videos you want to keep
+- **Subtitles** in a separate file, a **speed limit** and **file names** of your choice
+- **Icon in the menu bar (Mac) or bottom right (Windows)**: close the window and Konvert keeps going. Download a copied link in one click
+- **« Ça ne marche pas » (It doesn't work)**: report a link that fails
 
-### 🔄 Convertir
-- **Préréglages** en un clic : Discord, WhatsApp, Instagram, TikTok, le son seul, GIF
-- **Taille maximale** : la vidéo tient dans 8, 10, 25 Mo…
-- **Cadrage** carré, vertical ou portrait
-- **Vitesse** : ralenti ou accéléré, jusqu'à ×2
-- **Rotation et miroir** pour les vidéos filmées de travers
-- **Couper le son** d'une vidéo en un clic
-- **Frise du passage** : fais glisser pour choisir le moment à garder, avec l'aperçu et la lecture
-- Taille avant / après affichée sur chaque fichier
+### Convert
+- One-click **presets**: Discord, WhatsApp, Instagram, TikTok, audio only, GIF
+- **Maximum size**: the video fits in 8, 10, 25 MB…
+- **Square, vertical or portrait** framing
+- **Speed**: slow motion or faster, up to ×2
+- **Rotate and mirror** videos filmed sideways
+- **Mute** a video in one click
+- **Timeline**: drag to pick the moment to keep, with preview and playback
+- Size before / after shown on every file
 
-### ✨ Et aussi
-- **Bibliothèque** : recherche, favoris et tes statistiques
-- **Mode compact** : une petite fenêtre toujours devant
-- **Sur Mac, ouvre un fichier avec Konvert** directement depuis le Finder
-- Une page **Aide** avec des guides en images
-- Des téléchargements plus clairs : l'étape en cours, la vitesse et le temps restant
-- Renforcement de la sécurité
+### And also
+- **Library**: search, favorites and your stats
+- **Compact mode**: a small window that stays on top
+- **On Mac, open a file with Konvert** straight from the Finder
+- A **Help** page with picture guides
+- Clearer downloads: the current step, the speed and the time left
+- Security improvements
