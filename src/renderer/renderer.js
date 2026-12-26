@@ -5,6 +5,12 @@
   const IS_MAC = k.platform === 'darwin';
 
   document.body.classList.add(`platform-${k.platform}`);
+  // Couleur de Konvert : appliquée tout de suite (mémorisée ici) pour éviter un flash au démarrage
+  const setAccent = (a) => {
+    document.documentElement.dataset.accent = a || 'lime';
+    try { localStorage.setItem('kv-accent', a || 'lime'); } catch { /* sans gravité */ }
+  };
+  try { setAccent(localStorage.getItem('kv-accent')); } catch { /* sans gravité */ }
 
   const icon = (name, cls = 'ic') => `<svg class="${cls}"><use href="#i-${name}"/></svg>`;
   // Famille d'un format, pour sa couleur : vidéo (bleu), son (rose), image (jaune)
@@ -1404,6 +1410,7 @@
     $('#set-rate').value = s.rateLimit || '';
     $('#set-name').value = s.nameTemplate || 'title-id';
     $('#set-tips').checked = tipsOn = s.tips !== false;
+    paintLook(s.theme || 'auto', s.accent || 'lime');
     checkNews(s);
     for (const key of Object.keys(formatOptions)) delete formatOptions[key];
     for (const [key, v] of Object.entries(s.formatOptions || {})) {
@@ -1430,6 +1437,21 @@
     $('#set-tray-title').textContent = 'Icône dans la zone de notification';
     $('#set-tray-hint').textContent = 'Fermer la fenêtre garde Konvert ouvert en bas à droite : les téléchargements continuent, et on colle un lien depuis l’icône';
   }
+  function paintLook(theme, accent) {
+    setAccent(accent);
+    $$('#set-theme .theme-opt').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.theme === theme)));
+    $$('#set-accent .swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.accent === accent)));
+  }
+  $$('#set-theme .theme-opt').forEach((b) => b.addEventListener('click', () => {
+    settingsCache.theme = b.dataset.theme;
+    paintLook(settingsCache.theme, settingsCache.accent || 'lime');
+    k.setSettings({ theme: b.dataset.theme });
+  }));
+  $$('#set-accent .swatch').forEach((b) => b.addEventListener('click', () => {
+    settingsCache.accent = b.dataset.accent;
+    paintLook(settingsCache.theme || 'auto', b.dataset.accent);
+    k.setSettings({ accent: b.dataset.accent });
+  }));
   $('#set-parallel').addEventListener('change', (e) => k.setSettings({ parallel: e.target.value }));
   $('#set-rate').addEventListener('change', (e) => k.setSettings({ rateLimit: e.target.value }));
   $('#set-name').addEventListener('change', (e) => k.setSettings({ nameTemplate: e.target.value }));
@@ -1699,6 +1721,12 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.0.0': [
+      ['spark', 'Un tout nouveau Konvert', 'Nouveau look de la tête aux pieds : nouvelles polices, nouvelles couleurs, des boutons et des animations plus agréables.'],
+      ['search', 'Tout faire au clavier', 'Appuie sur ⌘K (Ctrl K sur Windows) : colle un lien, change de page, de format ou de thème en quelques lettres.'],
+      ['eye', 'Jour, nuit et ta couleur', 'Dans les réglages : thème clair, sombre ou comme l’ordinateur, et 7 couleurs pour Konvert.'],
+      ['download', 'Plus rapide', 'Konvert démarre plus vite : Konverto en 3D ne se charge que quand il sert.'],
+    ],
     '1.5.0': [
       ['trophy', 'Hall of Fame et défis de la semaine', 'Relève des succès et 3 défis qui changent chaque lundi pour gagner des habits, de l’expérience et des niveaux.'],
       ['ghost', 'Konverto en 3D', 'Fais-le tourner, chatouille-le et habille-le. Partage-le et regarde celui des autres depuis le profil.'],
@@ -2271,6 +2299,138 @@
   $('#help-tour').addEventListener('click', startTour);
   window.__startTour = startTour; // pour les tests
 
+
+  /* ---------- Palette : tout faire au clavier (⌘K / Ctrl+K) ---------- */
+
+  const cmdk = $('#cmdk');
+  const cmdkQ = $('#cmdk-q');
+  const cmdkList = $('#cmdk-list');
+  let cmdkItems = [];
+  let cmdkAt = 0;
+  const fold = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const looksLikeLink = (t) => /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(t.trim()) && !/\s/.test(t.trim());
+
+  function cmdkCommands() {
+    const go = (view, label, ic, keys) => ({ group: 'Aller à', label, ic, keys, run: () => showView(view) });
+    const dlFmt = ['mp4', 'mov', 'mkv', 'webm', 'mp3', 'm4a', 'opus', 'ogg', 'flac', 'wav'].map((f) => ({
+      group: 'Télécharger en', label: `Télécharger en .${f}`, ic: kindOf(f) === 'audio' ? 'music' : 'film', words: `format ${f}`,
+      run: () => { showView('download'); $(`#dl-format [data-v="${f}"]`)?.click(); urlInput.focus(); },
+    }));
+    const presets = $$('#cv-presets button').map((b) => ({
+      group: 'Convertir pour', label: `Préréglage ${b.querySelector("b").textContent}`, ic: 'convert', words: b.textContent,
+      run: () => { showView('convert'); b.click(); },
+    }));
+    const mod = IS_MAC ? '⌘' : 'Ctrl+';
+    return [
+      { group: 'Faire', label: 'Télécharger le lien copié', ic: 'clipboard', words: 'coller presse-papiers', run: async () => { showView('download'); $('#paste').click(); setTimeout(() => urlInput.value.trim() && startDownloads(), 120); } },
+      { group: 'Faire', label: 'Choisir des fichiers à convertir', ic: 'upload', words: 'ouvrir fichier', run: () => { showView('convert'); $('#dropzone').click(); } },
+      { group: 'Faire', label: 'Ouvrir le dossier Konvert', ic: 'folder', words: 'téléchargements finder explorateur', run: () => run(k.openOutput()) },
+      go('download', 'Télécharger', 'download', `${mod}1`),
+      go('convert', 'Convertir', 'convert', `${mod}2`),
+      go('profile', 'Mon profil et ma bibliothèque', 'user', `${mod}3`),
+      go('settings', 'Réglages', 'settings', IS_MAC ? '⌘,' : `${mod}4`),
+      go('help', 'Aide', 'help', `${mod}5`),
+      go('fame', 'Hall of Fame et défis de la semaine', 'trophy'),
+      go('konverto', 'Habiller Konverto', 'ghost'),
+      ...dlFmt,
+      ...presets,
+      { group: 'Apparence', label: 'Thème Nuit', ic: 'eye', words: 'sombre dark noir', run: () => $('#set-theme [data-theme="dark"]').click() },
+      { group: 'Apparence', label: 'Thème Jour', ic: 'eye', words: 'clair light blanc', run: () => $('#set-theme [data-theme="light"]').click() },
+      { group: 'Apparence', label: 'Thème comme l’ordinateur', ic: 'eye', words: 'auto système', run: () => $('#set-theme [data-theme="auto"]').click() },
+      ...$$('#set-accent .swatch').map((b) => ({ group: 'Apparence', label: `Couleur ${b.title}`, ic: 'spark', words: 'accent couleur', swatch: b.dataset.accent, run: () => b.click() })),
+      { group: 'Aide', label: 'Visite guidée avec Konverto', ic: 'ghost', words: 'tutoriel tour', run: () => { showView('help'); setTimeout(startTour, 200); } },
+      { group: 'Aide', label: 'Voir les nouveautés', ic: 'spark', words: 'mise à jour version', run: () => openNews() },
+    ];
+  }
+
+  function cmdkRender() {
+    const q = cmdkQ.value.trim();
+    const f = fold(q);
+    let items = cmdkCommands();
+    if (f) {
+      const words = f.split(/\s+/);
+      items = items
+        .map((c) => {
+          const hay = fold(`${c.label} ${c.words || ''} ${c.group}`);
+          if (!words.every((w) => hay.includes(w))) return null;
+          return { ...c, score: fold(c.label).startsWith(f) ? 0 : fold(c.label).includes(f) ? 1 : 2 };
+        })
+        .filter(Boolean)
+        .sort((a, b) => a.score - b.score);
+      items.push({ group: 'Aide', label: `Chercher « ${q} » dans l’aide`, ic: 'search', run: () => { showView('help'); $('#help-q').value = q; filterHelp(); } });
+    }
+    if (looksLikeLink(q)) items.unshift({ group: 'Faire', label: 'Télécharger ce lien', hint: q, ic: 'download', run: () => { showView('download'); urlInput.value = q; urlInput.dispatchEvent(new Event('input')); startDownloads(); } });
+    cmdkItems = items.slice(0, 40);
+    cmdkAt = 0;
+    let last = '';
+    cmdkList.replaceChildren(...cmdkItems.flatMap((c, i) => {
+      const out = [];
+      if (!f && c.group !== last) {
+        const h = document.createElement('li');
+        h.className = 'cmdk-group';
+        h.textContent = c.group;
+        out.push(h);
+      }
+      last = c.group;
+      const li = document.createElement('li');
+      li.className = 'cmdk-item';
+      li.role = 'option';
+      li.dataset.i = i;
+      li.innerHTML = `<span class="cmdk-ic">${c.swatch ? `<i class="dot" data-accent-dot="${c.swatch}"></i>` : icon(c.ic)}</span><span class="cmdk-label"></span>${c.keys ? `<kbd>${c.keys}</kbd>` : ''}`;
+      li.querySelector('.cmdk-label').textContent = c.label;
+      if (c.hint) {
+        const h = document.createElement('em');
+        h.textContent = c.hint;
+        li.querySelector('.cmdk-label').append(h);
+      }
+      li.addEventListener('pointermove', () => cmdkMark(i));
+      li.addEventListener('click', () => cmdkRun(i));
+      out.push(li);
+      return out;
+    }));
+    cmdkMark(0);
+  }
+
+  function cmdkMark(i) {
+    cmdkAt = i;
+    $$('.cmdk-item', cmdkList).forEach((li) => li.setAttribute('aria-selected', String(+li.dataset.i === i)));
+    $(`.cmdk-item[data-i="${i}"]`, cmdkList)?.scrollIntoView({ block: 'nearest' });
+  }
+  function cmdkRun(i) {
+    const c = cmdkItems[i];
+    if (!c) return;
+    closeCmdk();
+    c.run();
+  }
+  function openCmdk() {
+    if (!cmdk.hidden) return;
+    cmdk.hidden = false;
+    cmdk.classList.remove('leaving');
+    cmdkQ.value = '';
+    cmdkRender();
+    cmdkQ.focus();
+  }
+  function closeCmdk() {
+    if (cmdk.hidden) return;
+    cmdk.hidden = true; // instantané : la palette sert souvent, pas d'animation de sortie
+  }
+  cmdkQ.addEventListener('input', cmdkRender);
+  cmdkQ.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); cmdkMark(Math.min(cmdkItems.length - 1, cmdkAt + 1)); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); cmdkMark(Math.max(0, cmdkAt - 1)); }
+    if (e.key === 'Enter') { e.preventDefault(); cmdkRun(cmdkAt); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeCmdk(); }
+  });
+  cmdk.addEventListener('pointerdown', (e) => e.target === cmdk && closeCmdk());
+  $('#cmdk-open').addEventListener('click', openCmdk);
+  $('#cmdk-key').textContent = IS_MAC ? '⌘K' : 'Ctrl K';
+  document.addEventListener('keydown', (e) => {
+    if (!(IS_MAC ? e.metaKey : e.ctrlKey)) return;
+    if (e.key.toLowerCase() === 'k') { e.preventDefault(); cmdk.hidden ? openCmdk() : closeCmdk(); }
+    if (e.key === ',') { e.preventDefault(); closeCmdk(); showView('settings', { animate: false }); }
+  });
+  window.__openCmdk = openCmdk; // pour les tests
+
   startAccount();
 
   /* ---------- Panneau admin ---------- */
@@ -2462,7 +2622,10 @@
   // Le niveau compte les succès et les défis de la semaine réussis
   const withWeekly = (r) => ({ ...r, level: W.levelOf(r.xp + (settingsCache.weeklyXp || 0)) });
   const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r].name}</span>`;
-  const whenK3D = () => new Promise((res) => (window.Konverto3D ? res(window.Konverto3D) : window.addEventListener('konverto3d-ready', () => res(window.Konverto3D), { once: true })));
+  // Konverto en 3D (Three.js) n'est chargé qu'au moment où on en a besoin : l'app démarre plus vite
+  let k3d;
+  const whenK3D = () => (k3d ||= import('./konverto3d.js').then(() => window.Konverto3D));
+  (window.requestIdleCallback || setTimeout)(() => whenK3D(), { timeout: 4000 });
 
   function fameOnStats(st) {
     fameStats = st || {};

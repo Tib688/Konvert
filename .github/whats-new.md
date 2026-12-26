@@ -1,34 +1,16 @@
-## What's new
+## Nouveautés
 
-### Hall of Fame and Konverto
-- **Hall of Fame**: 22 achievements to unlock (basic, rare, epic, mythic), with XP and levels
-- **Weekly challenges**: 3 challenges that change every Monday, with an exclusive outfit to win
-- **Konverto in 3D**: spin him, tickle him, dress him up. He reacts to every outfit
-- **25+ outfits and colors** to unlock, and a **Share my Konverto** button
-- **See other people's Konverto** from their profile, with their username
+### ✨ Un tout nouveau Konvert
+- **Nouveau look de la tête aux pieds** : nouvelles polices, nouvelles couleurs, boutons arrondis, animations plus douces
+- **Jour ou nuit** : thème clair, sombre ou comme l'ordinateur, dans **Réglages > Apparence**
+- **Ta couleur** : choisis parmi 7 couleurs pour les boutons et la sélection (citron, orange, rose, violet, bleu, menthe, fantôme)
 
-### Download
-- **Queue**: choose how many downloads run at once, the others wait their turn
-- **Pause and resume** a download
-- **Playlists**: pick the videos you want to keep
-- **Subtitles** in a separate file, a **speed limit** and **file names** of your choice
-- **Icon in the menu bar (Mac) or bottom right (Windows)**: close the window and Konvert keeps going. Download a copied link in one click
-- **« Ça ne marche pas » (It doesn't work)**: report a link that fails
+### ⌨️ Tout faire au clavier
+- **⌘K sur Mac, Ctrl K sur Windows** : une barre de recherche pour tout faire en quelques lettres
+- Colle un lien dedans et il se télécharge
+- Change de page, de format (« mp3 », « gif »…), de préréglage ou de thème sans la souris
+- Cherche directement dans l'aide
+- **⌘ ,** ouvre les réglages sur Mac
 
-### Convert
-- One-click **presets**: Discord, WhatsApp, Instagram, TikTok, audio only, GIF
-- **Maximum size**: the video fits in 8, 10, 25 MB…
-- **Square, vertical or portrait** framing
-- **Speed**: slow motion or faster, up to ×2
-- **Rotate and mirror** videos filmed sideways
-- **Mute** a video in one click
-- **Timeline**: drag to pick the moment to keep, with preview and playback
-- Size before / after shown on every file
-
-### And also
-- **Library**: search, favorites and your stats
-- **Compact mode**: a small window that stays on top
-- **On Mac, open a file with Konvert** straight from the Finder
-- A **Help** page with picture guides
-- Clearer downloads: the current step, the speed and the time left
-- Security improvements
+### ⚡ Plus rapide
+- Konvert démarre plus vite : Konverto en 3D ne se charge que quand il sert

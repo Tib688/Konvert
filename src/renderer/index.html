@@ -70,6 +70,10 @@
         </div>
       </div>
 
+      <button class="cmdk-open" id="cmdk-open" type="button" title="Tout faire au clavier">
+        <svg class="ic"><use href="#i-search"/></svg><span>Rechercher</span><kbd id="cmdk-key">⌘K</kbd>
+      </button>
+
       <nav class="nav" aria-label="Sections">
         <span class="nav-indicator" aria-hidden="true"></span>
         <button class="nav-item go" data-view="download" data-c="download" aria-current="page" title="Télécharger">
@@ -612,7 +616,7 @@
           <details data-topic="download"><summary>Télécharger toute une playlist</summary><div class="faq-a"><p>Colle le lien de la playlist et active « Playlist entière ». La carte affiche quelle vidéo est en cours.</p></div></details>
           <details data-topic="download"><summary>Annuler, renommer ou retrouver un fichier</summary><div class="faq-a"><p>Sur la carte : la croix annule, le crayon renomme, le dossier montre le fichier sur ton ordinateur. Tu peux aussi glisser la carte vers le Bureau ou un mail.</p></div></details>
           <details data-topic="settings"><summary>Comment avoir la dernière version ?</summary><div class="faq-a"><p>Konvert vérifie toutes les 5 minutes. Quand une version est prête, « Mise à jour disponible » apparaît en bas à gauche. Tu peux aussi aller dans Réglages → Version → « Rechercher une mise à jour ».</p></div></details>
-          <details data-topic="settings"><summary>Raccourcis clavier</summary><div class="faq-a"><p><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>1</kbd> Télécharger</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>2</kbd> Convertir</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>3</kbd> Profil</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>4</kbd> Réglages</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>5</kbd> Aide</span></p></div></details>
+          <details data-topic="settings"><summary>Raccourcis clavier</summary><div class="faq-a"><p><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>K</kbd> Tout faire au clavier : coller un lien, changer de page, de format, de thème…</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>1</kbd> Télécharger</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>2</kbd> Convertir</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>3</kbd> Profil</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>4</kbd> Réglages</span><span class="kbd-line"><kbd class="mod-key">⌘</kbd><kbd>5</kbd> Aide</span></p></div></details>
           <details data-topic="settings"><summary>Konverto et ses astuces</summary><div class="faq-a"><p>Konverto sort parfois du bas de l’écran pour donner un conseil, puis repart tout seul. La croix le cache jusqu’au prochain lancement. Pour ne plus le voir : Réglages → « Astuces de Konverto ».</p></div></details>
           <details data-topic="profile settings"><summary>Mon compte : connexion, mot de passe, déconnexion</summary><div class="faq-a"><p>Tu te connectes une seule fois par ordinateur : Konvert s’en souvient, même après une mise à jour ou sans Internet. Mot de passe oublié ? Sur l’écran de connexion, « Mot de passe oublié ? » t’envoie un lien par mail. Pour te déconnecter : Réglages → Compte.</p></div></details>
           <details data-topic="profile settings"><summary>Konvert est vraiment gratuit ?</summary><div class="faq-a"><p>Oui. Pas de pub, pas de compte, pas d’abonnement. Tes fichiers restent sur ton ordinateur.</p></div></details>
@@ -645,6 +649,27 @@
             <div class="row-actions"><button class="btn ghost sm" id="acc-out" type="button">Se déconnecter</button></div>
           </div>
         </div>
+        </div>
+
+        <h2 class="section-title">Apparence</h2>
+        <div class="panel-card look-card">
+          <div class="theme-pick" id="set-theme" role="radiogroup" aria-label="Thème">
+            <button class="theme-opt" role="radio" data-theme="auto" aria-checked="true"><span class="theme-mini auto"><i></i><i></i></span><b>Auto</b><span>Comme l’ordinateur</span></button>
+            <button class="theme-opt" role="radio" data-theme="dark" aria-checked="false"><span class="theme-mini dark"><i></i><i></i></span><b>Nuit</b><span>Sombre, toujours</span></button>
+            <button class="theme-opt" role="radio" data-theme="light" aria-checked="false"><span class="theme-mini light"><i></i><i></i></span><b>Jour</b><span>Clair, toujours</span></button>
+          </div>
+          <div class="accent-pick">
+            <div class="row-text"><b>Couleur de Konvert</b><span>Boutons, sélection et petits détails</span></div>
+            <div class="swatches" id="set-accent" role="radiogroup" aria-label="Couleur">
+              <button class="swatch" role="radio" data-accent="lime" title="Citron" aria-label="Citron"></button>
+              <button class="swatch" role="radio" data-accent="orange" title="Orange" aria-label="Orange"></button>
+              <button class="swatch" role="radio" data-accent="pink" title="Rose" aria-label="Rose"></button>
+              <button class="swatch" role="radio" data-accent="violet" title="Violet" aria-label="Violet"></button>
+              <button class="swatch" role="radio" data-accent="blue" title="Bleu" aria-label="Bleu"></button>
+              <button class="swatch" role="radio" data-accent="mint" title="Menthe" aria-label="Menthe"></button>
+              <button class="swatch" role="radio" data-accent="white" title="Fantôme" aria-label="Fantôme"></button>
+            </div>
+          </div>
         </div>
 
         <div class="set-cols">
@@ -1035,12 +1060,24 @@
   </div>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <!-- Palette : tout faire au clavier -->
+  <div class="cmdk" id="cmdk" hidden>
+    <div class="cmdk-card" role="dialog" aria-modal="true" aria-label="Palette de commandes">
+      <div class="cmdk-search">
+        <svg class="ic"><use href="#i-search"/></svg>
+        <input id="cmdk-q" type="text" spellcheck="false" autocomplete="off" placeholder="Colle un lien, cherche une page, un format, un réglage…" aria-controls="cmdk-list" />
+        <kbd>Échap</kbd>
+      </div>
+      <ul class="cmdk-list" id="cmdk-list" role="listbox"></ul>
+      <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> choisir</span><span><kbd>Entrée</kbd> lancer</span><img src="img/peek.webp" alt="" /></div>
+    </div>
+  </div>
   <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
     <div class="drop-card"><svg class="ic lg"><use href="#i-upload"/></svg>Lâche pour convertir</div>
   </div>
   <script src="../formats.js"></script>
   <script src="wardrobe.js"></script>
   <script src="renderer.js"></script>
-  <script type="module" src="konverto3d.js"></script>
 </body>
 </html>

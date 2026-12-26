@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, Notification, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, protocol, net, Notification, Tray, Menu, nativeImage, nativeTheme } = require('electron');
 const { isNewer } = require('./version');
 const { readBadge } = require('./badge');
 const admin = require('./admin');
@@ -73,6 +73,8 @@ const DEFAULT_SETTINGS = {
   profileBio: '',
   profileAvatar: '',
   notify: true,
+  theme: 'auto', // apparence : auto, dark ou light
+  accent: 'lime', // couleur de signal
   tray: true, // icône dans la barre des menus / zone de notification
   tips: true,
   seenVersion: '', // dernière version dont on a montré les nouveautés // astuces de Konverto en bas de l'écran
@@ -84,6 +86,12 @@ const DEFAULT_SETTINGS = {
 };
 
 let win;
+// Thème choisi dans les réglages ; renvoie true si l'app est en sombre
+function applyTheme() {
+  const t = settings.theme;
+  nativeTheme.themeSource = t === 'dark' || t === 'light' ? t : 'system';
+  return nativeTheme.shouldUseDarkColors;
+}
 const firstRun = !fs.existsSync(SETTINGS_FILE); // tout premier lancement sur cet ordinateur
 let settings = loadSettings();
 const jobs = new Map(); // id -> ChildProcess
@@ -324,7 +332,7 @@ function createWindow() {
     height: 800,
     minWidth: 720,
     minHeight: 560,
-    backgroundColor: '#0b0c0f',
+    backgroundColor: applyTheme() ? '#07080c' : '#ebe8e0',
     titleBarStyle: IS_MAC ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 18, y: 18 },
     autoHideMenuBar: true,
@@ -1049,6 +1057,7 @@ ipcMain.handle('settings:set', (_e, patch) => {
   settings = { ...settings, ...patch };
   saveSettings();
   if ('tray' in patch) (patch.tray ? createTray : destroyTray)();
+  if ('theme' in patch) applyTheme();
   return settings;
 });
 // Réglages d'un format, retenus pour la prochaine fois
