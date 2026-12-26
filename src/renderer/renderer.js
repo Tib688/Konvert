@@ -74,6 +74,7 @@
     moveIndicator();
     scheduleTip(name);
     if (name === 'download') $('#url').focus();
+    if (name === 'friends') refreshFriends({ quiet: false });
     if (name === 'profile') {
       renderLibrary();
       refreshBackup();
@@ -2146,6 +2147,11 @@
     $('#acc-email').textContent = u ? u.email || `@${u.pseudo || profile.handle}` : 'Pas connecté';
     $('#acc-hint').textContent = u ? `@${u.pseudo || profile.handle} · connecté ${via ? `${via} ` : ''}sur cet ordinateur, même après les mises à jour` : '';
     $('#acc-out').hidden = !u;
+    setTimeout(scheduleFriends, 200);
+  }
+  function scheduleFriends() {
+    clearTimeout(friendsTimer);
+    friendsTimer = setTimeout(refreshFriends, 300);
   }
   $('#acc-out').addEventListener('click', async () => {
     account = await k.accountSignOut();
@@ -2682,7 +2688,6 @@
   }
   function updateFameBadges() {
     $('#kv-new').hidden = !kvNew.length;
-    $('#p-kv-sub') && ($('#p-kv-sub').textContent = `Niveau ${fame.level.level} · ${fame.done.length} succès`);
   }
 
   // Petite fête quand un succès tombe
@@ -2874,14 +2879,8 @@
   }
   function closeKonverto() {
     if (!kvViewer) return;
-    saveSnapshot();
     kvViewer.dispose();
     kvViewer = null;
-  }
-  function saveSnapshot() {
-    if (!kvViewer) return;
-    const url = kvViewer.snapshot(320);
-    $('#p-kv-img').src = url;
   }
   $('#kv-left').addEventListener('click', () => kvViewer?.turn(-0.12));
   $('#kv-right').addEventListener('click', () => kvViewer?.turn(0.12));
@@ -3067,26 +3066,356 @@
 
   /* --- Le Konverto des autres --- */
   let otherViewer = null;
-  $('#kv-find').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const q = $('#kv-find-q').value.trim();
-    if (!q) return;
-    const r = await k.konvertoLookup(q);
-    if (r.error) return toast(r.error, 'err');
-    $('#kvv-kicker').textContent = `Niveau ${r.level} · ${r.trophies} succès`;
-    $('#kvv-title').textContent = `Le Konverto de @${r.pseudo}`;
+  async function showFriendKonverto(f) {
+    $('#kvv-kicker').textContent = `Niveau ${f.level} · ${f.trophies} succès`;
+    $('#kvv-title').textContent = `Le Konverto de @${f.pseudo}`;
     const m = $('#kv-view-modal');
     m.hidden = false;
     m.classList.remove('leaving');
     const K = await whenK3D();
     otherViewer?.dispose();
-    otherViewer = K.createKonverto(freshCanvas('#kvv-canvas'), { look: r.look });
+    otherViewer = K.createKonverto(freshCanvas('#kvv-canvas'), { look: f.look || {} });
     setTimeout(() => otherViewer?.react('joy'), 300);
-  });
+  }
   $('#kvv-close').addEventListener('click', () => {
     closeModal('#kv-view-modal');
     setTimeout(() => { otherViewer?.dispose(); otherViewer = null; }, 160);
   });
+
+  /* ---------- Amis ---------- */
+  // Demandes, liste d'amis, leur Konverto et l'envoi de fichiers d'ordinateur à ordinateur
+  let friends = { friends: [], incoming: [], outgoing: [], transfers: [] };
+  let friendsTimer = 0;
+  let seenAsks = null;
+  const moves = new Map(); // envois et réceptions en cours
+  const signedIn = () => !!(account.user && profile.handle);
+
+  async function refreshFriends({ quiet = true } = {}) {
+    clearTimeout(friendsTimer);
+    if (signedIn()) {
+      const r = await k.friendsState();
+      if (r && !r.error) {
+        friends = r;
+        noticeNew();
+      } else if (!quiet && r?.error) toast(r.error, 'err');
+    }
+    renderFriends();
+    friendsTimer = setTimeout(refreshFriends, currentView === 'friends' ? 8000 : 30000);
+  }
+  // Une demande ou un fichier arrive : petit message, une seule fois
+  function noticeNew() {
+    const ids = new Set([...friends.incoming.map((x) => `r${x.uid}`), ...friends.transfers.map((x) => `t${x.id}`)]);
+    if (seenAsks) {
+      for (const x of friends.incoming) if (!seenAsks.has(`r${x.uid}`)) toast(`@${x.pseudo} veut être ton ami`);
+      for (const x of friends.transfers) if (!seenAsks.has(`t${x.id}`)) toast(`@${x.fromPseudo} veut t’envoyer ${x.name}`);
+    }
+    seenAsks = ids;
+  }
+
+  function personRow(pseudo, sub, buttons) {
+    const li = document.createElement('li');
+    li.className = 'fr-row';
+    li.innerHTML = `<span class="fr-av">${icon('user', 'ic sm')}</span><span class="row-text"><b translate="no"></b><span></span></span><span class="fr-acts"></span>`;
+    $('b', li).textContent = `@${pseudo}`;
+    $('.row-text span', li).textContent = sub;
+    for (const [label, cls, fn] of buttons) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `btn sm ${cls}`;
+      b.textContent = label;
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        await fn();
+        b.disabled = false;
+      });
+      $('.fr-acts', li).append(b);
+    }
+    return li;
+  }
+  const act = (fn, ok) => async () => {
+    const r = await fn();
+    if (r?.error) return toast(r.error, 'err');
+    if (ok) toast(ok, 'ok');
+    refreshFriends();
+  };
+
+  async function renderFriends() {
+    const on = signedIn();
+    $('#fr-out').hidden = on;
+    $('#fr-in').hidden = !on;
+    const asks = on ? friends.incoming.length + friends.transfers.length : 0;
+    $('#live-friends').hidden = !asks;
+    $('#live-friends').textContent = asks;
+    $('#p-fr-count').hidden = !on || !friends.friends.length;
+    $('#p-fr-count').textContent = friends.friends.length;
+    if (!on) return;
+
+    // Demandes reçues
+    $('#fr-request-list').replaceChildren(...friends.incoming.map((x) => personRow(x.pseudo, 'Veut être ton ami', [
+      ['Accepter', 'primary', act(() => k.friendsAccept(x.uid), `@${x.pseudo} est maintenant ton ami`)],
+      ['Refuser', 'ghost', act(() => k.friendsDecline(x.uid))],
+    ])));
+    $('#fr-requests').hidden = !friends.incoming.length;
+    // Demandes envoyées
+    $('#fr-sent-list').replaceChildren(...friends.outgoing.map((x) => personRow(x.pseudo, 'En attente de sa réponse', [
+      ['Annuler', 'ghost', act(() => k.friendsCancel(x.uid))],
+    ])));
+    $('#fr-sent').hidden = !friends.outgoing.length;
+    renderMoves();
+
+    // Amis, avec leur Konverto en petit
+    $('#fr-count').textContent = friends.friends.length || '';
+    $('#fr-empty').hidden = !!friends.friends.length;
+    const K = friends.friends.length ? await whenK3D() : null;
+    $('#fr-list').replaceChildren(...friends.friends.map((f) => {
+      const li = document.createElement('li');
+      li.className = 'fr-card';
+      li.innerHTML = `
+        <button class="fr-kv" type="button" title="Voir son Konverto"><img alt="" /></button>
+        <div class="fr-info"><b translate="no"></b><span></span></div>
+        <div class="fr-card-acts">
+          <button class="btn primary sm fr-send" type="button">${icon('send', 'ic sm')}Envoyer un fichier</button>
+          <button class="btn ghost sm icon-btn-sq fr-look" type="button" title="Voir son Konverto" aria-label="Voir son Konverto">${icon('ghost', 'ic sm')}</button>
+          <button class="btn ghost sm icon-btn-sq fr-remove" type="button" title="Retirer de mes amis" aria-label="Retirer de mes amis">${icon('x', 'ic sm')}</button>
+        </div>`;
+      $('b', li).textContent = `@${f.pseudo}`;
+      $('.fr-info span', li).textContent = f.look ? `Niveau ${f.level} · ${f.trophies} succès` : 'Konverto pas encore habillé';
+      try { $('img', li).src = K.renderLook({ body: 'white', accent: 'orange', ...(f.look || {}) }, 160); } catch { /* sans image */ }
+      const look = () => (f.look ? showFriendKonverto(f) : toast(`@${f.pseudo} n’a pas encore habillé son Konverto`));
+      $('.fr-kv', li).addEventListener('click', look);
+      $('.fr-look', li).addEventListener('click', look);
+      $('.fr-send', li).addEventListener('click', async () => {
+        const file = await k.sendPick();
+        if (!file) return;
+        if (file.error) return toast(file.error, 'err');
+        sendFile(f, file);
+      });
+      $('.fr-remove', li).addEventListener('click', async (e) => {
+        const b = e.currentTarget;
+        if (!b.classList.contains('sure')) {
+          b.classList.add('sure');
+          b.title = 'Clique encore pour retirer';
+          toast(`Clique encore pour retirer @${f.pseudo} de tes amis`);
+          setTimeout(() => b.classList.remove('sure'), 4000);
+          return;
+        }
+        act(() => k.friendsRemove(f.uid), `@${f.pseudo} n’est plus dans tes amis`)();
+      });
+      return li;
+    }));
+  }
+
+  $('#fr-signin').addEventListener('click', () => (account.user ? showView('profile') : openAuth('welcome')));
+  $('#fr-add').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const q = $('#fr-add-q').value.trim();
+    if (!q) return $('#fr-add-q').focus();
+    const r = await k.friendsAdd(q);
+    if (r.error) return toast(r.error, 'err');
+    $('#fr-add-q').value = '';
+    toast(r.accepted ? `@${r.accepted} est maintenant ton ami` : `Demande envoyée à @${r.sent}`, 'ok');
+    refreshFriends();
+  });
+
+  /* --- Envois : la liste --- */
+  function renderMoves() {
+    const rows = [];
+    for (const t of friends.transfers) {
+      if (moves.has(t.id)) continue;
+      rows.push(personRow(t.fromPseudo, `${t.name} · ${nice.size(t.size)}`, [
+        ['Recevoir', 'primary', () => receiveFile(t)],
+        ['Refuser', 'ghost', act(() => k.sendDelete(t.id))],
+      ]));
+    }
+    for (const m of moves.values()) {
+      const li = personRow(m.who, '', m.done ? [] : [['Annuler', 'ghost', async () => m.stop('Envoi annulé')]]);
+      li.classList.add('fr-move');
+      $('.row-text span', li).textContent = `${m.name} · ${m.text}`;
+      $('.fr-av', li).innerHTML = icon(m.out ? 'upload' : 'download', 'ic sm');
+      const bar = document.createElement('span');
+      bar.className = 'fr-bar';
+      bar.style.setProperty('--p', m.size ? Math.min(1, m.sent / m.size) : 0);
+      li.append(bar);
+      if (m.file) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn ghost sm';
+        b.textContent = 'Afficher';
+        b.addEventListener('click', () => k.showItem(m.file));
+        $('.fr-acts', li).append(b);
+      }
+      rows.push(li);
+    }
+    $('#fr-move-list').replaceChildren(...rows);
+    $('#fr-moves').hidden = !rows.length;
+  }
+  let movePaint = 0;
+  const paintMoves = () => { if (!movePaint) movePaint = requestAnimationFrame(() => { movePaint = 0; renderMoves(); }); };
+
+  /* --- Envois : la connexion directe --- */
+  const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
+  const PIECE = 16 * 1024; // morceaux que les deux systèmes acceptent
+  const READ = 1024 * 1024;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const T = window.__TAURI__;
+  function gathered(pc) {
+    return new Promise((res) => {
+      if (pc.iceGatheringState === 'complete') return res();
+      const t = setTimeout(res, 5000);
+      pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); res(); } });
+    });
+  }
+  function opened(dc, ms) {
+    return new Promise((res, rej) => {
+      if (dc.readyState === 'open') return res();
+      const t = setTimeout(() => rej(new Error('Connexion directe impossible avec ton ami. Réessaie, ou depuis un autre réseau.')), ms);
+      dc.addEventListener('open', () => { clearTimeout(t); res(); }, { once: true });
+    });
+  }
+  const drained = (dc) => new Promise((res) => { dc.bufferedAmountLowThreshold = READ; dc.addEventListener('bufferedamountlow', res, { once: true }); });
+  function newMove(m) {
+    const move = { sent: 0, text: 'Connexion…', done: false, stopped: false, ...m };
+    move.stop = (why) => { if (move.done) return; move.stopped = why; move.finish(why, true); };
+    move.finish = (text, bad) => {
+      if (move.done) return;
+      move.done = true;
+      move.text = text;
+      try { move.pc?.close(); } catch { /* déjà fermée */ }
+      move.cleanup?.(!bad);
+      if (bad) toast(text, 'err');
+      paintMoves();
+      setTimeout(() => { moves.delete(move.id); paintMoves(); }, bad ? 8000 : 60000);
+    };
+    moves.set(move.id, move);
+    paintMoves();
+    return move;
+  }
+  const rate = (m) => {
+    const s = (performance.now() - m.t0) / 1000;
+    return `${Math.floor((m.sent / Math.max(1, m.size)) * 100)} % · ${nice.size(s > 0.5 ? m.sent / s : 0)}/s`;
+  };
+
+  async function sendFile(f, file) {
+    if (!window.RTCPeerConnection || !T) return toast('L’envoi direct n’est pas disponible sur cet ordinateur', 'err');
+    const m = newMove({ id: `out-${Date.now()}`, out: true, who: f.pseudo, name: file.name, size: file.size });
+    try {
+      const pc = (m.pc = new RTCPeerConnection(ICE));
+      const dc = pc.createDataChannel('konvert', { ordered: true });
+      dc.binaryType = 'arraybuffer';
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
+      const r = await k.sendCreate(f.uid, file.name, file.size, pc.localDescription.sdp);
+      if (r.error) throw new Error(r.error);
+      m.doc = r.id;
+      m.cleanup = () => k.sendDelete(r.id);
+      m.text = `En attente de @${f.pseudo}…`;
+      paintMoves();
+      const until = Date.now() + 5 * 60e3;
+      for (;;) {
+        await wait(2000);
+        if (m.stopped) return;
+        const g = await k.sendGet(r.id);
+        if (g.status === 'answer') { await pc.setRemoteDescription({ type: 'answer', sdp: g.answer }); break; }
+        if (g.status === 'gone') return m.finish(`@${f.pseudo} a refusé le fichier`, true);
+        if (Date.now() > until) return m.finish(`@${f.pseudo} n’a pas répondu`, true);
+      }
+      await opened(dc, 25000);
+      const ack = new Promise((res) => dc.addEventListener('message', (e) => res(typeof e.data === 'string' ? JSON.parse(e.data) : {})));
+      dc.send(JSON.stringify({ name: file.name, size: file.size }));
+      m.t0 = performance.now();
+      while (m.sent < file.size) {
+        if (m.stopped) return;
+        if (dc.readyState !== 'open') throw new Error('La connexion avec ton ami a été coupée');
+        const buf = new Uint8Array(await T.core.invoke('send_chunk', { path: file.path, offset: m.sent, len: READ }));
+        if (!buf.length) throw new Error('Le fichier n’a pas pu être lu');
+        for (let i = 0; i < buf.length; i += PIECE) {
+          if (dc.bufferedAmount > 4 * READ) await drained(dc);
+          dc.send(buf.subarray(i, i + PIECE));
+        }
+        m.sent += buf.length;
+        m.text = rate(m);
+        paintMoves();
+      }
+      dc.send(JSON.stringify({ end: true }));
+      m.text = 'Vérification…';
+      paintMoves();
+      const done = await Promise.race([ack, wait(120000).then(() => ({}))]);
+      if (!done.ok) throw new Error(done.error || 'Ton ami n’a pas reçu le fichier en entier');
+      m.finish(`Envoyé à @${f.pseudo}`);
+      toast(`${file.name} envoyé à @${f.pseudo}`, 'ok');
+    } catch (e) {
+      m.finish(e.message || 'L’envoi n’a pas marché', true);
+    }
+  }
+
+  async function receiveFile(t) {
+    if (!window.RTCPeerConnection || !T) return toast('L’envoi direct n’est pas disponible sur cet ordinateur', 'err');
+    const m = newMove({ id: t.id, out: false, who: t.fromPseudo, name: t.name, size: t.size });
+    let begun = false;
+    m.cleanup = (ok) => { if (begun && !ok) k.recvEnd(t.id, false); k.sendDelete(t.id); };
+    try {
+      const g = await k.sendGet(t.id);
+      if (g.status !== 'offer') throw new Error('Cet envoi n’existe plus');
+      const b = await k.recvBegin(t.id, g.name, g.size);
+      if (b.error) throw new Error(b.error);
+      begun = true;
+      const pc = (m.pc = new RTCPeerConnection(ICE));
+      const channel = new Promise((res) => (pc.ondatachannel = (e) => res(e.channel)));
+      await pc.setRemoteDescription({ type: 'offer', sdp: g.offer });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      const a = await k.sendAnswer(t.id, pc.localDescription.sdp);
+      if (a.error) throw new Error(a.error);
+      const dc = await Promise.race([channel, wait(30000).then(() => null)]);
+      if (!dc) throw new Error('Connexion directe impossible avec ton ami. Réessaie, ou depuis un autre réseau.');
+      dc.binaryType = 'arraybuffer';
+      m.t0 = performance.now();
+      let pending = [];
+      let pendingLen = 0;
+      let chain = Promise.resolve();
+      const flush = () => {
+        if (!pendingLen) return chain;
+        const all = new Uint8Array(pendingLen);
+        let o = 0;
+        for (const p of pending) { all.set(p, o); o += p.length; }
+        pending = [];
+        pendingLen = 0;
+        chain = chain.then(() => T.core.invoke('recv_chunk', all, { headers: { 'x-id': t.id } }));
+        return chain;
+      };
+      await new Promise((res, rej) => {
+        dc.addEventListener('close', () => rej(new Error('La connexion avec ton ami a été coupée')));
+        dc.addEventListener('message', async (e) => {
+          if (typeof e.data === 'string') {
+            const msg = JSON.parse(e.data);
+            if (!msg.end) return;
+            try {
+              await flush();
+              const r = await k.recvEnd(t.id, true);
+              begun = false;
+              dc.send(JSON.stringify(r.error ? { ok: false, error: r.error } : { ok: true }));
+              if (r.error) return rej(new Error(r.error));
+              m.file = r.file;
+              res();
+            } catch (err) { rej(err); }
+            return;
+          }
+          const piece = new Uint8Array(e.data);
+          pending.push(piece);
+          pendingLen += piece.length;
+          m.sent += piece.length;
+          if (pendingLen >= READ) flush().catch(rej);
+          m.text = rate(m);
+          paintMoves();
+        });
+      });
+      m.finish(`Reçu de @${t.fromPseudo}`);
+      toast(`${t.name} reçu de @${t.fromPseudo}`, 'ok');
+      refreshLibrary();
+    } catch (e) {
+      m.finish(e.message || 'La réception n’a pas marché', true);
+    }
+  }
 
   // Démarrage : réglages puis statistiques
   (async () => {
@@ -3097,8 +3426,6 @@
     fame = withWeekly(W.evaluate({}, fameEarned));
     kvLook = s.konvertoLook || kvLook;
     fameOnStats(await k.stats());
-    const K = await whenK3D();
-    if (!$('#p-kv-img').src) $('#p-kv-img').src = K.renderLook(cleanLook(kvLook), 320);
   })();
 
   urlInput.focus();

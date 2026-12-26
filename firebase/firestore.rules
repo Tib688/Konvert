@@ -69,9 +69,9 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // Konverto : chacun montre le sien aux comptes connectés
+    // Konverto : chacun montre le sien à ses amis seulement
     match /looks/{uid} {
-      allow get: if request.auth != null;
+      allow get: if signedIn(uid) || (request.auth != null && areFriends(request.auth.uid, uid));
       allow list: if false;
       allow write: if signedIn(uid)
         && request.resource.data.keys().hasOnly(['pseudo', 'look', 'level', 'trophies'])
@@ -80,6 +80,69 @@ service cloud.firestore {
         && request.resource.data.level is string && request.resource.data.level.size() <= 2
         && request.resource.data.trophies is string && request.resource.data.trophies.size() <= 2;
     }
+
+    /* ---------- Amis ---------- */
+    function areFriends(x, y) {
+      return exists(/databases/$(db)/documents/friends/$(x + '_' + y)) || exists(/databases/$(db)/documents/friends/$(y + '_' + x));
+    }
+    function shortText(v, n) {
+      return v is string && v.size() <= n;
+    }
+    function isMine(id) {
+      return request.auth != null && request.auth.uid in id.split('_');
+    }
+
+    // Demande d'ami : requests/{de}_{pour}
+    match /requests/{id} {
+      allow get, delete: if isMine(id);
+      allow list: if request.auth != null && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['from', 'to', 'fromPseudo', 'toPseudo', 'at'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string && request.resource.data.to != request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.to
+        && pseudoOk(request.resource.data.fromPseudo) && ownsPseudoNow(request.resource.data.fromPseudo, request.auth.uid)
+        && pseudoOk(request.resource.data.toPseudo) && ownsPseudoNow(request.resource.data.toPseudo, request.resource.data.to)
+        && shortText(request.resource.data.at, 16)
+        && !areFriends(request.auth.uid, request.resource.data.to);
+      allow update: if false;
+    }
+
+    // Amitié : friends/{a}_{b} avec a < b, créée par celui qui accepte une demande
+    match /friends/{id} {
+      allow get, delete: if isMine(id);
+      allow list: if request.auth != null && (resource.data.a == request.auth.uid || resource.data.b == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['a', 'b', 'pa', 'pb', 'at'])
+        && request.resource.data.a < request.resource.data.b
+        && id == request.resource.data.a + '_' + request.resource.data.b
+        && shortText(request.resource.data.pa, 24) && shortText(request.resource.data.pb, 24) && shortText(request.resource.data.at, 16)
+        && ((request.resource.data.a == request.auth.uid && exists(/databases/$(db)/documents/requests/$(request.resource.data.b + '_' + request.resource.data.a)))
+          || (request.resource.data.b == request.auth.uid && exists(/databases/$(db)/documents/requests/$(request.resource.data.a + '_' + request.resource.data.b))));
+      allow update: if false;
+    }
+
+    // Fichier proposé à un ami : seulement de quoi se connecter, le fichier passe d'ordinateur à ordinateur
+    match /transfers/{id} {
+      // Un envoi déjà fini se lit comme « absent » (l'identifiant est tiré au hasard)
+      allow get: if request.auth != null && (resource == null || resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow delete: if request.auth != null && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow list: if request.auth != null && resource.data.to == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['from', 'to', 'fromPseudo', 'name', 'size', 'offer', 'answer', 'status', 'at'])
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to is string
+        && areFriends(request.auth.uid, request.resource.data.to)
+        && shortText(request.resource.data.fromPseudo, 24) && shortText(request.resource.data.name, 200)
+        && shortText(request.resource.data.size, 16) && shortText(request.resource.data.offer, 18000)
+        && request.resource.data.answer == '' && request.resource.data.status == 'offer'
+        && shortText(request.resource.data.at, 16);
+      // Celui qui reçoit répond, rien d'autre ne change
+      allow update: if request.auth != null && resource.data.to == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'status'])
+        && shortText(request.resource.data.answer, 18000) && request.resource.data.status == 'answer';
+    }
+
     function ownsPseudoNow(p, uid) {
       return get(/databases/$(db)/documents/usernames/$(p)).data.uid == uid;
     }

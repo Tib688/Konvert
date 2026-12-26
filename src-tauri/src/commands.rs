@@ -197,7 +197,27 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "account:reset" => attempt(acc(account::reset_password(&s0).await)),
         "account:pseudo" => attempt(acc(account::check_pseudo_free(&s0).await)),
         "konverto:publish" => attempt(acc(account::publish_look(&a(0)).await).map(|ok| json!({ "ok": ok }))),
-        "konverto:lookup" => attempt(acc(account::get_look_by_pseudo(&s0).await)),
+        "friends:state" => attempt(acc(account::friends_state().await)),
+        "friends:add" => attempt(acc(account::friend_add(&s0).await)),
+        "friends:accept" => attempt(acc(account::friend_accept(&s0).await).map(|_| json!(true))),
+        "friends:decline" | "friends:cancel" | "friends:remove" => attempt(acc(account::friend_drop(name.trim_start_matches("friends:"), &s0).await).map(|_| json!(true))),
+        "send:pick" => {
+            let files = shell::pick_files(vec![(crate::i18n::ts("Tous les fichiers"), vec!["*"])], false).await;
+            match files.first() {
+                Some(f) => {
+                    crate::transfer::picked(f);
+                    crate::transfer::info(&f.to_string_lossy())
+                }
+                None => Value::Null,
+            }
+        }
+        "send:info" => crate::transfer::info(&s0),
+        "send:create" => attempt(acc(account::transfer_create(&s0, &js_str(args.get(1)), crate::util::js_int(args.get(2)).unwrap_or(0), &js_str(args.get(3))).await).map(|id| json!({ "id": id }))),
+        "send:get" => attempt(acc(account::transfer_get(&s0).await)),
+        "send:answer" => attempt(acc(account::transfer_answer(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
+        "send:delete" => attempt(acc(account::transfer_delete(&s0).await).map(|_| json!(true))),
+        "recv:begin" => crate::transfer::begin(&s0, &js_str(args.get(1)), crate::util::js_int(args.get(2)).unwrap_or(0).max(0) as u64),
+        "recv:end" => crate::transfer::end(&s0, truthy(args.get(1))),
         "announce:get" => account::get_announce().await,
         "announce:set" => attempt(async {
             if role().as_deref() != Some("owner") {

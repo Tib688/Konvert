@@ -665,24 +665,6 @@ pub async fn publish_look(d: &Value) -> R<bool> {
     commit(json!([{ "update": { "name": doc_path(&format!("looks/{}", uid())), "fields": fields } }]), &tok).await?;
     Ok(true)
 }
-pub async fn get_look_by_pseudo(pseudo: &str) -> R<Value> {
-    let p = clean_pseudo(pseudo.trim_start_matches('@'));
-    if !PSEUDO.is_match(&p) {
-        return Err(fail("Pseudo invalide", "BAD_PSEUDO"));
-    }
-    let tok = token().await?;
-    let owner = get_doc(&format!("usernames/{p}"), Some(&tok)).await?;
-    let Some(owner_uid) = owner.and_then(|o| o.get("uid").and_then(|u| u.as_str()).map(String::from)).filter(|u| !u.is_empty()) else {
-        return Err(fail(format!("Personne ne s’appelle @{p}"), "NOT_FOUND"));
-    };
-    let Some(d) = get_doc(&format!("looks/{owner_uid}"), Some(&tok)).await? else {
-        return Err(fail(format!("@{p} n’a pas encore habillé son Konverto"), "NO_LOOK"));
-    };
-    let look = serde_json::from_str::<Value>(&js_str(d.get("look"))).map(|l| clean_look(&l)).unwrap_or(json!({}));
-    let num = |k: &str, def: i64| js_str(d.get(k)).parse::<f64>().ok().filter(|n| *n != 0.0).map(|n| n as i64).unwrap_or(def);
-    Ok(json!({ "pseudo": p, "look": look, "level": num("level", 1), "trophies": num("trophies", 0) }))
-}
-
 /* ---------- Google and Discord: the sign-in page opens in the real browser ---------- */
 
 pub async fn google() -> R<Value> {
@@ -692,4 +674,212 @@ pub async fn google() -> R<Value> {
 pub async fn discord() -> R<Value> {
     let d = crate::oauth::discord(&CONFIG.discord_client_id, &CONFIG.auth_server).await?;
     sign_in_with_discord(d).await
+}
+
+/* ---------- Friends ---------- */
+// requests/{from}_{to}: a friend request waiting for an answer
+// friends/{a}_{b} (a < b): two accounts that are friends
+// transfers/{id}: a file one friend offers to another (sent directly, computer to computer)
+
+fn pair(x: &str, y: &str) -> String {
+    if x < y { format!("{x}_{y}") } else { format!("{y}_{x}") }
+}
+fn me_pseudo() -> String {
+    js_str(session_get("profile").get("pseudo"))
+}
+fn need_pseudo() -> R<String> {
+    let p = me_pseudo();
+    if p.is_empty() {
+        return Err(fail("Choisis d’abord un pseudo", "NO_PSEUDO"));
+    }
+    Ok(p)
+}
+static ID: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[A-Za-z0-9:-]{6,64}$").unwrap());
+fn check_id(id: &str) -> R<()> {
+    if ID.is_match(id) { Ok(()) } else { Err(fail("Compte introuvable", "BAD_ID")) }
+}
+/// Documents of a collection where one field equals a value
+async fn query(collection: &str, field: &str, value: &str, tok: &str) -> R<Vec<(String, Map<String, Value>)>> {
+    let body = json!({ "structuredQuery": {
+        "from": [{ "collectionId": collection }],
+        "where": { "fieldFilter": { "field": { "fieldPath": field }, "op": "EQUAL", "value": sv(value) } },
+        "limit": 200
+    }});
+    let r = post(&format!("{}:runQuery", root()), &body, Some(tok)).await?;
+    Ok(r.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|row| {
+            let d = row.get("document")?;
+            let id = d["name"].as_str()?.rsplit('/').next()?.to_string();
+            Some((id, from_fields(&d["fields"])))
+        })
+        .collect())
+}
+async fn uid_of(pseudo: &str, tok: &str) -> R<(String, String)> {
+    let p = clean_pseudo(pseudo.trim_start_matches('@'));
+    if !PSEUDO.is_match(&p) {
+        return Err(fail("Pseudo invalide", "BAD_PSEUDO"));
+    }
+    let owner = get_doc(&format!("usernames/{p}"), Some(tok)).await?;
+    match owner.and_then(|o| o.get("uid").and_then(|u| u.as_str()).map(String::from)).filter(|u| !u.is_empty()) {
+        Some(u) => Ok((u, p)),
+        None => Err(fail(format!("Personne ne s’appelle @{p}"), "NOT_FOUND")),
+    }
+}
+fn look_of(d: &Map<String, Value>) -> Value {
+    let look = serde_json::from_str::<Value>(&js_str(d.get("look"))).map(|l| clean_look(&l)).unwrap_or(json!({}));
+    let num = |k: &str, def: i64| js_str(d.get(k)).parse::<f64>().ok().filter(|n| *n != 0.0).map(|n| n as i64).unwrap_or(def);
+    json!({ "look": look, "level": num("level", 1), "trophies": num("trophies", 0) })
+}
+
+/// Friends, requests and files waiting, in one go
+pub async fn friends_state() -> R<Value> {
+    let tok = token().await?;
+    let me = uid();
+    let (fa, fb, inc, out, tr) = tokio::join!(
+        query("friends", "a", &me, &tok),
+        query("friends", "b", &me, &tok),
+        query("requests", "to", &me, &tok),
+        query("requests", "from", &me, &tok),
+        query("transfers", "to", &me, &tok),
+    );
+    let mut friends = vec![];
+    for (_, d) in fa?.into_iter().chain(fb?) {
+        let (other, pseudo) = if js_str(d.get("a")) == me { (js_str(d.get("b")), js_str(d.get("pb"))) } else { (js_str(d.get("a")), js_str(d.get("pa"))) };
+        friends.push((other, pseudo, js_str(d.get("at"))));
+    }
+    // Their Konverto, all at once
+    let looks = futures_util::future::join_all(friends.iter().map(|(u, _, _)| get_doc_owned(format!("looks/{u}"), tok.clone()))).await;
+    let friends: Vec<Value> = friends
+        .into_iter()
+        .zip(looks)
+        .map(|((u, p, at), l)| {
+            let mut v = l.ok().flatten().map(|d| look_of(&d)).unwrap_or(json!({ "look": null, "level": 1, "trophies": 0 }));
+            v["uid"] = json!(u);
+            v["pseudo"] = json!(p);
+            v["since"] = json!(at.parse::<i64>().unwrap_or(0));
+            v
+        })
+        .collect();
+    let person = |(_, d): (String, Map<String, Value>), side: &str| json!({ "uid": js_str(d.get(side)), "pseudo": js_str(d.get(if side == "from" { "fromPseudo" } else { "toPseudo" })) });
+    let incoming: Vec<Value> = inc?.into_iter().map(|r| person(r, "from")).collect();
+    let outgoing: Vec<Value> = out?.into_iter().map(|r| person(r, "to")).collect();
+    let now = now_ms();
+    let mut transfers = vec![];
+    for (id, d) in tr? {
+        let at = js_str(d.get("at")).parse::<i64>().unwrap_or(0);
+        if now - at > 15 * 60_000 {
+            let _ = commit(json!([{ "delete": doc_path(&format!("transfers/{id}")) }]), &tok).await; // forgotten
+            continue;
+        }
+        if js_str(d.get("status")) != "offer" {
+            continue;
+        }
+        transfers.push(json!({ "id": id, "from": js_str(d.get("from")), "fromPseudo": js_str(d.get("fromPseudo")), "name": js_str(d.get("name")), "size": js_str(d.get("size")).parse::<i64>().unwrap_or(0), "at": at }));
+    }
+    Ok(json!({ "friends": friends, "incoming": incoming, "outgoing": outgoing, "transfers": transfers }))
+}
+async fn get_doc_owned(p: String, tok: String) -> R<Option<Map<String, Value>>> {
+    get_doc(&p, Some(&tok)).await
+}
+
+/// Ask someone to be friends (or accept straight away if they already asked)
+pub async fn friend_add(pseudo: &str) -> R<Value> {
+    let mine = need_pseudo()?;
+    let tok = token().await?;
+    let me = uid();
+    let (other, p) = uid_of(pseudo, &tok).await?;
+    if other == me {
+        return Err(fail("C’est toi ! Ajoute plutôt un ami", "SELF"));
+    }
+    if get_doc(&format!("friends/{}", pair(&me, &other)), Some(&tok)).await?.is_some() {
+        return Err(fail(format!("@{p} est déjà ton ami"), "ALREADY"));
+    }
+    if get_doc(&format!("requests/{other}_{me}"), Some(&tok)).await?.is_some() {
+        friend_accept(&other).await?;
+        return Ok(json!({ "accepted": p }));
+    }
+    let fields = json!({ "from": sv(&me), "to": sv(&other), "fromPseudo": sv(mine), "toPseudo": sv(&p), "at": sv(now_ms().to_string()) });
+    match commit(json!([{ "update": { "name": doc_path(&format!("requests/{me}_{other}")), "fields": fields }, "currentDocument": { "exists": false } }]), &tok).await {
+        Err(e) if e.code == "FAILED_PRECONDITION" || e.code == "ALREADY_EXISTS" => Err(fail(format!("Tu as déjà demandé @{p} en ami"), "ALREADY")),
+        Err(e) => Err(e),
+        Ok(_) => Ok(json!({ "sent": p })),
+    }
+}
+pub async fn friend_accept(other: &str) -> R<()> {
+    check_id(other)?;
+    let mine = need_pseudo()?;
+    let tok = token().await?;
+    let me = uid();
+    let Some(req) = get_doc(&format!("requests/{other}_{me}"), Some(&tok)).await? else {
+        return Err(fail("Cette demande n’existe plus", "NOT_FOUND"));
+    };
+    let theirs = js_str(req.get("fromPseudo"));
+    let (a, b) = if me.as_str() < other { (me.clone(), other.to_string()) } else { (other.to_string(), me.clone()) };
+    let (pa, pb) = if a == me { (mine, theirs) } else { (theirs, mine) };
+    let fields = json!({ "a": sv(&a), "b": sv(&b), "pa": sv(pa), "pb": sv(pb), "at": sv(now_ms().to_string()) });
+    commit(
+        json!([
+            { "update": { "name": doc_path(&format!("friends/{a}_{b}")), "fields": fields } },
+            { "delete": doc_path(&format!("requests/{other}_{me}")) },
+        ]),
+        &tok,
+    )
+    .await?;
+    Ok(())
+}
+/// Refuse a request, cancel one, or remove a friend
+pub async fn friend_drop(kind: &str, other: &str) -> R<()> {
+    check_id(other)?;
+    let tok = token().await?;
+    let me = uid();
+    let path = match kind {
+        "decline" => format!("requests/{other}_{me}"),
+        "cancel" => format!("requests/{me}_{other}"),
+        _ => format!("friends/{}", pair(&me, other)),
+    };
+    commit(json!([{ "delete": doc_path(&path) }]), &tok).await?;
+    Ok(())
+}
+/* ---------- Files between friends ---------- */
+
+pub async fn transfer_create(to: &str, name: &str, size: i64, offer: &str) -> R<String> {
+    check_id(to)?;
+    let mine = need_pseudo()?;
+    if offer.len() > 18000 {
+        return Err(fail("Connexion impossible avec ton ami", "BIG_OFFER"));
+    }
+    let tok = token().await?;
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let fields = json!({ "from": sv(uid()), "to": sv(to), "fromPseudo": sv(mine), "name": sv(cut(name, 200)), "size": sv(size.max(0).to_string()), "offer": sv(offer), "answer": sv(""), "status": sv("offer"), "at": sv(now_ms().to_string()) });
+    commit(json!([{ "update": { "name": doc_path(&format!("transfers/{id}")), "fields": fields }, "currentDocument": { "exists": false } }]), &tok).await?;
+    Ok(id)
+}
+pub async fn transfer_get(id: &str) -> R<Value> {
+    check_id(id)?;
+    let tok = token().await?;
+    match get_doc(&format!("transfers/{id}"), Some(&tok)).await? {
+        Some(d) => Ok(json!({ "status": js_str(d.get("status")), "offer": js_str(d.get("offer")), "answer": js_str(d.get("answer")), "name": js_str(d.get("name")), "size": js_str(d.get("size")).parse::<i64>().unwrap_or(0), "fromPseudo": js_str(d.get("fromPseudo")) })),
+        None => Ok(json!({ "status": "gone" })),
+    }
+}
+pub async fn transfer_answer(id: &str, answer: &str) -> R<()> {
+    check_id(id)?;
+    if answer.len() > 18000 {
+        return Err(fail("Connexion impossible avec ton ami", "BIG_OFFER"));
+    }
+    let tok = token().await?;
+    commit(
+        json!([{ "update": { "name": doc_path(&format!("transfers/{id}")), "fields": { "answer": sv(answer), "status": sv("answer") } }, "updateMask": { "fieldPaths": ["answer", "status"] }, "currentDocument": { "exists": true } }]),
+        &tok,
+    )
+    .await?;
+    Ok(())
+}
+pub async fn transfer_delete(id: &str) -> R<()> {
+    check_id(id)?;
+    let tok = token().await?;
+    commit(json!([{ "delete": doc_path(&format!("transfers/{id}")) }]), &tok).await?;
+    Ok(())
 }

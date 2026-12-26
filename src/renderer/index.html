@@ -86,6 +86,9 @@
         <button class="nav-item go" data-view="konverto" data-c="konverto" title="Konverto">
           <span class="nav-ic"><svg class="ic"><use href="#i-ghost"/></svg></span><span class="nav-label"><b>Konverto</b><small>Garde-robe et looks</small></span><span class="nav-dot" id="kv-new" hidden></span>
         </button>
+        <button class="nav-item go" data-view="friends" data-c="friends" title="Amis">
+          <span class="nav-ic"><svg class="ic"><use href="#i-users"/></svg></span><span class="nav-label"><b>Amis</b><small>Konvertos et envois</small></span><span class="nav-live num" id="live-friends" hidden></span>
+        </button>
       </nav>
 
       <div class="sidebar-foot">
@@ -356,15 +359,11 @@
             </div>
             <p class="profile-bio" id="p-bio"></p>
             <div class="my-stats" id="my-stats" hidden></div>
-            <div class="p-konverto">
-              <button class="p-kv-card go" data-view="konverto" type="button" title="Habiller mon Konverto"><img id="p-kv-img" alt="Mon Konverto" /><span><b>Mon Konverto</b><em id="p-kv-sub">Niveau 1</em></span></button>
-              <form class="p-kv-find" id="kv-find"><span>Voir le Konverto de quelqu’un</span><div><input id="kv-find-q" type="text" placeholder="@pseudo" spellcheck="false" autocomplete="off" maxlength="25" /><button class="btn ghost sm" type="submit">Voir</button></div></form>
-            </div>
-
             <button class="profile-saved" id="p-saved" type="button" title="Voir les sauvegardes" hidden><svg class="ic sm"><use href="#i-check"/></svg><span></span></button>
             <div class="profile-actions">
               <button class="btn ghost sm" id="edit-profile" type="button"><svg class="ic sm"><use href="#i-pencil"/></svg>Modifier le profil</button>
-              <button class="btn ghost sm" type="button" disabled title="Bientôt"><svg class="ic sm"><use href="#i-users"/></svg>Amis · bientôt</button>
+              <button class="btn ghost sm go" data-view="friends" type="button"><svg class="ic sm"><use href="#i-users"/></svg>Amis<span class="num p-fr-count" id="p-fr-count" hidden></span></button>
+              <button class="btn ghost sm icon-btn-sq go p-kv-mini" data-view="konverto" type="button" title="Mon Konverto" aria-label="Mon Konverto"><svg class="ic sm"><use href="#i-ghost"/></svg></button>
             </div>
           </div>
         </header>
@@ -430,6 +429,31 @@
       </section>
 
       <!-- Hall of Fame -->
+      <!-- Amis -->
+      <section class="view" id="view-friends" data-view="friends" hidden>
+        <header class="view-head page-head">
+          <h1>Tes amis</h1><p>Ajoute tes amis avec leur pseudo, regarde leur Konverto et envoie-leur des fichiers</p>
+        </header>
+        <div class="panel-card fr-out" id="fr-out" hidden>
+          <span class="fr-out-ic"><svg class="ic lg"><use href="#i-users"/></svg></span>
+          <div class="row-text"><b>Connecte-toi pour avoir des amis</b><span>Il faut un compte Konvert avec un pseudo</span></div>
+          <button class="btn primary sm" id="fr-signin" type="button">Se connecter</button>
+        </div>
+        <div id="fr-in" hidden>
+          <form class="panel-card fr-add" id="fr-add">
+            <div class="row-text"><b>Ajouter un ami</b><span>Il reçoit ta demande dans son Konvert</span></div>
+            <div class="fr-add-field"><input id="fr-add-q" type="text" placeholder="@pseudo" spellcheck="false" autocomplete="off" maxlength="25" aria-label="Pseudo de ton ami" /><button class="btn primary sm" type="submit"><svg class="ic sm"><use href="#i-user"/></svg>Ajouter</button></div>
+          </form>
+          <div class="fr-block" id="fr-moves" hidden><h2 class="section-title">Envois</h2><ul class="fr-list" id="fr-move-list"></ul></div>
+          <div class="fr-block" id="fr-requests" hidden><h2 class="section-title">Demandes d’amis</h2><ul class="fr-list" id="fr-request-list"></ul></div>
+          <h2 class="section-title">Amis <span class="num fr-count" id="fr-count"></span></h2>
+          <ul class="fr-grid" id="fr-list"></ul>
+          <div class="fr-empty" id="fr-empty" hidden><img src="img/peek.webp" alt="" /><b>Pas encore d’amis</b><span>Ajoute quelqu’un avec son pseudo pour voir son Konverto et lui envoyer des fichiers</span></div>
+          <div class="fr-block" id="fr-sent" hidden><h2 class="section-title">Demandes envoyées</h2><ul class="fr-list" id="fr-sent-list"></ul></div>
+          <p class="fr-note"><svg class="ic sm"><use href="#i-lock"/></svg><span>Les fichiers passent directement de ton ordinateur à celui de ton ami, sans être gardés en ligne. Vous devez avoir Konvert ouvert tous les deux.</span></p>
+        </div>
+      </section>
+
       <section class="view" id="view-fame" data-view="fame" hidden>
         <header class="fame-hero">
           <div class="fame-cup" aria-hidden="true">

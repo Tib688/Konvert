@@ -8,6 +8,7 @@ mod convert_args;
 mod core;
 mod formats;
 mod i18n;
+mod transfer;
 mod jobs;
 mod media;
 mod oauth;
@@ -32,7 +33,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .register_uri_scheme_protocol("kfile", |_ctx, req| shell::kfile(req))
-        .invoke_handler(tauri::generate_handler![commands::call])
+        .invoke_handler(tauri::generate_handler![commands::call, transfer::send_chunk, transfer::recv_chunk])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 let _ = webview.window().show();

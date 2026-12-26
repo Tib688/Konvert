@@ -22,7 +22,7 @@
     showItem: 'shell:showItem', openPath: 'shell:openPath', openOutput: 'shell:openOutput',
     download: 'download:start', convert: 'convert:start', cancel: 'job:cancel', pause: 'job:pause',
     resume: 'job:resume', playlist: 'playlist:list', libraryFav: 'library:fav', statBump: 'stats:bump',
-    konvertoSave: 'konverto:save', konvertoPublish: 'konverto:publish', konvertoLookup: 'konverto:lookup',
+    konvertoSave: 'konverto:save', konvertoPublish: 'konverto:publish',
     announceGet: 'announce:get', announceSet: 'announce:set', report: 'report:send', reports: 'reports:list',
     reportDelete: 'reports:delete', openFilesReady: 'open-files:ready', compact: 'window:compact',
     stats: 'stats:get', showWindow: 'window:show', ytdlpStatus: 'ytdlp:status', ytdlpUpdate: 'ytdlp:update',
@@ -35,6 +35,10 @@
     backupStatus: 'backup:status', backupNow: 'backup:now', backupRestore: 'backup:restore',
     backupExport: 'backup:export', backupImport: 'backup:import', backupMediaDir: 'backup:mediaDir',
     backupMedia: 'backup:media', openLink: 'link:open',
+    friendsState: 'friends:state', friendsAdd: 'friends:add', friendsAccept: 'friends:accept',
+    friendsDecline: 'friends:decline', friendsCancel: 'friends:cancel', friendsRemove: 'friends:remove',
+    sendPick: 'send:pick', sendInfo: 'send:info', sendCreate: 'send:create', sendGet: 'send:get',
+    sendAnswer: 'send:answer', sendDelete: 'send:delete', recvBegin: 'recv:begin', recvEnd: 'recv:end',
   };
   for (const [fn, name] of Object.entries(actions)) api[fn] = (...args) => call(name, ...args);
 
