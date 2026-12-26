@@ -3230,7 +3230,7 @@
     for (const m of moves.values()) {
       const li = personRow(m.who, '', m.done ? [] : [['Annuler', 'ghost', async () => m.stop('Envoi annulé')]]);
       li.classList.add('fr-move');
-      $('.row-text span', li).textContent = `${m.name} · ${m.text}`;
+      $('.row-text span', li).textContent = `${m.name} · ${KV.t(m.text)}`;
       $('.fr-av', li).innerHTML = icon(m.out ? 'upload' : 'download', 'ic sm');
       const bar = document.createElement('span');
       bar.className = 'fr-bar';
@@ -3250,7 +3250,8 @@
     $('#fr-moves').hidden = !rows.length;
   }
   let movePaint = 0;
-  const paintMoves = () => { if (!movePaint) movePaint = requestAnimationFrame(() => { movePaint = 0; renderMoves(); }); };
+  // Pas de requestAnimationFrame : il s'arrête quand la fenêtre est cachée, et l'envoi continue
+  const paintMoves = () => { if (!movePaint) movePaint = setTimeout(() => { movePaint = 0; renderMoves(); }, 120); };
 
   /* --- Envois : la connexion directe --- */
   const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };

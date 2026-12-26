@@ -22,12 +22,16 @@ use tauri::webview::PageLoadEvent;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 pub fn run() {
-    let app = tauri::Builder::default()
-        // Only one Konvert window at a time: files dropped on the icon go to the open one
-        .plugin(tauri_plugin_single_instance::init(|_app, argv, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // Only one Konvert window at a time: files dropped on the icon go to the open one.
+    // Development tests may run two at once (two accounts talking to each other).
+    if !(cfg!(debug_assertions) && std::env::var("KONVERT_MULTI").is_ok()) {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|_app, argv, _cwd| {
             media::open_files(argv.into_iter().skip(1).collect());
             shell::show_window();
-        }))
+        }));
+    }
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
