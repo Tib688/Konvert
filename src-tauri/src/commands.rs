@@ -243,8 +243,11 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             println!("TEST|{}", a(0));
             Value::Null
         }
+        #[cfg(all(debug_assertions, target_os = "android"))]
+        "test:install" => attempt(shell::install_apk(std::path::Path::new(&s0)).map(|_| json!({ "ok": true }))),
         /* ---------- Updates ---------- */
         "app:version" => app_version().await,
+        "app:update" => attempt(crate::update::start().await),
         _ => json!({ "error": format!("Action inconnue : {name}") }),
     }
 }
@@ -646,7 +649,7 @@ async fn admin_stats(force: bool) -> Res {
 
 /* ---------- Installed version, and latest published version (no answer: nothing said) ---------- */
 
-async fn latest_version() -> Option<String> {
+pub async fn latest_version() -> Option<String> {
     let c = account::client();
     if let Ok(res) = c.get("https://api.github.com/repos/Tib688/Konvert/releases/latest").timeout(Duration::from_secs(8)).send().await {
         if res.status().is_success() {
@@ -668,12 +671,7 @@ async fn latest_version() -> Option<String> {
 }
 /// A version comes out a few minutes before its files: only announced if this computer's is online
 async fn is_downloadable(v: &str) -> bool {
-    let file = if IS_MAC {
-        format!("Konvert-{v}-mac-{}.dmg", if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" })
-    } else {
-        format!("Konvert-Setup-{v}.exe")
-    };
-    match account::client().head(format!("https://github.com/Tib688/Konvert/releases/download/v{v}/{file}")).timeout(Duration::from_secs(8)).send().await {
+    match account::client().head(crate::update::asset_url(v)).timeout(Duration::from_secs(8)).send().await {
         Ok(r) => r.status().as_u16() != 404,
         Err(_) => true, // when in doubt, better to tell
     }

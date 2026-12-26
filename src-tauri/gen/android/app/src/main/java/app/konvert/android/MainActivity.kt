@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.system.Os
 import android.util.Log
 import android.graphics.Color
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
@@ -26,6 +27,12 @@ class MainActivity : TauriActivity() {
       WindowInsetsCompat.CONSUMED
     }
     takeShared(intent)
+    // The Back button puts Konvert in the background instead of closing it: downloads go on
+    onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+      override fun handleOnBackPressed() {
+        moveTaskToBack(true)
+      }
+    })
   }
 
   override fun onNewIntent(intent: Intent) {

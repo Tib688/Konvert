@@ -1638,6 +1638,7 @@
 
   // La version s'affiche dans les réglages ; le menu ne montre que les mises à jour à faire
   let version = { newer: false };
+  let updating = false;
   let checkedAt = 0;
   async function checkVersion() {
     checkedAt = Date.now();
@@ -1645,12 +1646,13 @@
     // Sans réponse, une mise à jour déjà trouvée reste affichée
     if (!v.latest && version.newer) return v;
     version = v;
+    if (updating) return v;
     $('#update-pill').hidden = !v.newer;
-    $('#update-text').textContent = v.newer ? `Télécharger la ${v.latest}` : '';
+    $('#update-text').textContent = v.newer ? `Installer la ${v.latest}` : '';
     $('#app-version').textContent = `Konvert ${v.current}`;
     $('#app-version-hint').textContent = v.newer ? `La version ${v.latest} est disponible`
       : v.latest ? 'Tu as la dernière version' : 'Impossible de vérifier. Regarde ta connexion internet.';
-    $('#check-update span').textContent = v.newer ? `Télécharger la ${v.latest}` : 'Rechercher une mise à jour';
+    $('#check-update span').textContent = v.newer ? `Installer la ${v.latest}` : 'Rechercher une mise à jour';
     $('#check-update use').setAttribute('href', v.newer ? '#i-download' : '#i-retry');
     return v;
   }
@@ -2621,10 +2623,38 @@
     toast('Tu es maintenant admin', 'ok');
   });
 
-  const openUpdate = () => k.openLink('https://github.com/Tib688/konvert/releases/latest');
-  $('#update-pill').addEventListener('click', openUpdate);
+  // Mise à jour en un clic : le moteur télécharge, remplace l'app et la relance
+  function showUpdate(title, hint, pct) {
+    $('#update-pill b').textContent = title;
+    $('#update-text').textContent = hint;
+    $('#check-update span').textContent = hint ? `${title} · ${hint}` : title;
+    $('#update-pill').style.setProperty('--up', pct == null ? 0 : pct / 100);
+  }
+  k.onUpdate((u) => {
+    if (!updating) return;
+    if (u.state === 'downloading') showUpdate('Mise à jour en cours', `${u.percent} %`, u.percent);
+    else showUpdate('Installation…', '', 100);
+  });
+  async function startUpdate() {
+    if (updating) return;
+    updating = true;
+    const btns = [$('#update-pill'), $('#check-update')];
+    btns.forEach((b) => { b.disabled = true; });
+    showUpdate('Mise à jour en cours', '0 %', 0);
+    const r = await k.appUpdate();
+    if (r?.restart) { showUpdate('Konvert redémarre…', '', 100); return; }
+    updating = false;
+    btns.forEach((b) => { b.disabled = false; });
+    showUpdate('Mise à jour disponible', '', null);
+    checkVersion();
+    if (r?.error) {
+      toast(r.error, 'err');
+      if (r.error.includes('sur GitHub')) k.openLink('https://github.com/Tib688/Konvert/releases/latest');
+    }
+  }
+  $('#update-pill').addEventListener('click', startUpdate);
   $('#check-update').addEventListener('click', async (e) => {
-    if (version.newer) return openUpdate();
+    if (version.newer) return startUpdate();
     const btn = e.currentTarget;
     btn.disabled = true;
     $('span', btn).textContent = 'Recherche…';

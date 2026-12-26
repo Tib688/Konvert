@@ -91,6 +91,8 @@ pub fn active_jobs() -> Vec<Map<String, Value>> {
 
 fn update_progress_bar() {
     crate::shell::update_tray();
+    #[cfg(mobile)]
+    crate::shell::keep_working();
     let active: Vec<f64> = JOB_INFO
         .lock()
         .unwrap()

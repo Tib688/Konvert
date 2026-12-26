@@ -16,6 +16,7 @@ mod oauth;
 mod secret;
 mod shell;
 mod tools;
+mod update;
 mod util;
 
 use crate::core::{setting, setting_str, APP, CORE};
@@ -24,6 +25,7 @@ use tauri::{Manager, RunEvent, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    update::finish_replace();
     let mut builder = tauri::Builder::default();
     // Only one Konvert window at a time: files dropped on the icon go to the open one.
     // Development tests may run two at once (two accounts talking to each other).
@@ -74,6 +76,7 @@ pub fn run() {
             }
             once_cell::sync::Lazy::force(&CORE);
             tools::unpack_ffmpeg();
+            update::clean();
             // The backup comes first: nothing is cleaned or changed before it
             let startup = commands::auto_backup();
             let updated = startup["updated"] == true;

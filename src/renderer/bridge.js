@@ -13,7 +13,7 @@
   // Each interface action maps to an engine action of the same name
   const api = { platform };
   const actions = {
-    appVersion: 'app:version', accountStatus: 'account:status', accountRefresh: 'account:refresh',
+    appVersion: 'app:version', appUpdate: 'app:update', accountStatus: 'account:status', accountRefresh: 'account:refresh',
     accountSignUp: 'account:signUp', accountSignIn: 'account:signIn', accountSignOut: 'account:signOut',
     accountReset: 'account:reset', accountPseudo: 'account:pseudo', accountGoogle: 'account:google',
     accountDiscord: 'account:discord', accountCancel: 'account:cancel', accountComplete: 'account:complete',
@@ -48,6 +48,7 @@
   api.onBackup = on('backup');
   api.onJob = on('job');
   api.onSetup = on('setup');
+  api.onUpdate = on('update');
   // Files dropped on the window: the system gives their paths directly
   api.pathForFile = () => '';
   api.onDragDrop = (h) => {

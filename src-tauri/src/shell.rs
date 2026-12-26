@@ -66,7 +66,10 @@ pub fn set_progress(value: Option<f64>) {
 }
 
 pub fn notify(title: &str, body: &str) {
-    let _ = app().notification().builder().title(title).body(body).show();
+    let n = app().notification().builder().title(title).body(body);
+    #[cfg(target_os = "android")]
+    let n = n.icon("ic_stat_konvert");
+    let _ = n.show();
 }
 
 /* ---------- Tray icon (menu bar on Mac, notification area on Windows) ---------- */
@@ -273,6 +276,47 @@ fn as_path(f: tauri_plugin_dialog::FilePath) -> Option<PathBuf> {
     std::io::copy(&mut src, &mut dst).ok()?;
     Some(out)
 }
+/// Android: the system installs the downloaded .apk, after asking the user
+#[cfg(target_os = "android")]
+pub fn install_apk(file: &Path) -> Result<(), String> {
+    let h = FILES.get().ok_or("Konvert se prépare encore. Réessaie dans quelques secondes.")?;
+    h.run_mobile_plugin::<Value>("installApk", json!({ "path": file.to_string_lossy() })).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Android: while something is in progress, a notification with the progress keeps Konvert
+/// running, even with another app in front or the screen off. Waiting tasks count too:
+/// the system refuses to start this again from the background.
+#[cfg(mobile)]
+pub fn keep_working() {
+    use std::sync::mpsc::{channel, Sender};
+    static WORK: once_cell::sync::Lazy<Mutex<Sender<(String, i64)>>> = once_cell::sync::Lazy::new(|| {
+        let (tx, rx) = channel::<(String, i64)>();
+        // One at a time and in order, without slowing the downloads down
+        std::thread::spawn(move || {
+            let mut last = (String::new(), -2);
+            while let Ok(mut now) = rx.recv() {
+                while let Ok(n) = rx.try_recv() {
+                    now = n;
+                }
+                if now != last {
+                    if let Some(h) = FILES.get() {
+                        let _ = h.run_mobile_plugin::<Value>("keepWorking", json!({ "text": now.0, "percent": now.1 }));
+                    }
+                    last = now;
+                    std::thread::sleep(std::time::Duration::from_millis(500));
+                }
+            }
+        });
+        Mutex::new(tx)
+    });
+    let jobs: Vec<_> = active_jobs().into_iter().filter(|j| js_str(j.get("status")) != "paused").collect();
+    let run: Vec<f64> = jobs.iter().filter(|j| js_str(j.get("status")) != "queued").map(|j| j.get("percent").and_then(|p| p.as_f64()).unwrap_or(0.0)).collect();
+    let pct = if run.is_empty() { -1 } else { (run.iter().sum::<f64>() / run.len() as f64).round() as i64 };
+    // Empty text: nothing left to do, the notification goes away
+    let text = if jobs.is_empty() { String::new() } else { crate::i18n::tasks_line(jobs.len(), (pct >= 0).then_some(pct)) };
+    let _ = WORK.lock().unwrap().send((text, pct));
+}
+
 /// Phones: no folder to choose, files go to the app's own Konvert folder
 #[cfg(mobile)]
 pub async fn pick_folder(_start: Option<PathBuf>, _title: Option<&'static str>) -> Option<PathBuf> {
