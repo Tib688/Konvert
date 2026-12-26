@@ -49,9 +49,9 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         }
         "dialog:folder" => json!(shell::pick_folder(Some(core::output_dir()), None).await.map(|p| p.to_string_lossy().to_string())),
         "dialog:files" => {
-            let mut filters = vec![("Vidéos et audios", vec!["mp4", "mov", "mkv", "webm", "avi", "m4v", "flv", "wmv", "gif", "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "mpg", "mpeg", "3gp", "ts"])];
+            let mut filters = vec![(crate::i18n::ts("Vidéos et audios"), vec!["mp4", "mov", "mkv", "webm", "avi", "m4v", "flv", "wmv", "gif", "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "mpg", "mpeg", "3gp", "ts"])];
             if IS_WIN {
-                filters.push(("Tous les fichiers", vec!["*"]));
+                filters.push((crate::i18n::ts("Tous les fichiers"), vec!["*"]));
             }
             let files = shell::pick_files(filters, true).await;
             for f in &files {
@@ -250,7 +250,7 @@ async fn konverto_save(data_url: &str) -> Value {
     use base64::Engine;
     let Some(b64) = data_url.strip_prefix("data:image/png;base64,") else { return json!({ "error": "Image invalide" }) };
     let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(b64) else { return json!({ "error": "Image invalide" }) };
-    let start = dirs::picture_dir().unwrap_or_else(core::downloads_dir).join("Mon Konverto.png");
+    let start = dirs::picture_dir().unwrap_or_else(core::downloads_dir).join(crate::i18n::t("Mon Konverto.png"));
     let Some(path) = shell::save_file(start, ("Image PNG", vec!["png"])).await else { return json!({ "canceled": true }) };
     if let Err(e) = std::fs::write(&path, bytes) {
         return json!({ "error": e.to_string() });
@@ -378,7 +378,7 @@ async fn backup_restore(id: &str) -> Res {
     apply_backup(data, (!media.is_empty()).then(|| PathBuf::from(media))).await
 }
 async fn backup_export() -> Res {
-    let start = dirs::document_dir().unwrap_or_else(core::downloads_dir).join("Sauvegarde Konvert.json");
+    let start = dirs::document_dir().unwrap_or_else(core::downloads_dir).join(crate::i18n::t("Sauvegarde Konvert.json"));
     let Some(path) = shell::save_file(start, ("Sauvegarde Konvert", vec!["json"])).await else { return Ok(Value::Null) };
     write_safe(&path, packed("export").as_bytes()).map_err(|e| e.to_string())?;
     Ok(json!({ "file": path.to_string_lossy() }))
@@ -672,7 +672,7 @@ async fn app_version() -> Value {
         if setting("notify") != false && setting_str("lastNotified") != l {
             set_setting("lastNotified", json!(l));
             save_settings();
-            shell::notify("Nouvelle mise à jour disponible", &format!("Konvert {l} est sorti. Ouvre Konvert pour le télécharger."));
+            shell::notify(&crate::i18n::t("Nouvelle mise à jour disponible"), &crate::i18n::new_version(&l));
         }
     }
     json!({ "current": current, "latest": latest, "newer": newer })

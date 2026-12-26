@@ -112,7 +112,7 @@ fn notify_done(j: &Map<String, Value>) {
         .and_then(|f| f.as_str())
         .and_then(|f| Path::new(f).file_name().map(|n| n.to_string_lossy().to_string()))
         .unwrap_or_else(|| js_str(j.get("title")));
-    crate::shell::notify(title, &body);
+    crate::shell::notify(&crate::i18n::t(title), &body);
 }
 
 fn base_stats() -> Map<String, Value> {

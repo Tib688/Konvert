@@ -7,6 +7,7 @@ mod commands;
 mod convert_args;
 mod core;
 mod formats;
+mod i18n;
 mod jobs;
 mod media;
 mod oauth;

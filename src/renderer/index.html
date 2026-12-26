@@ -64,10 +64,7 @@
           <path d="M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331" fill="none" stroke="currentColor" stroke-width="40"/>
           <path d="M411.9 226 417.1 163 354.7 199zM100.1 286 94.9 349 157.3 313zM226 192v128l104-64z" fill="currentColor"/>
         </svg>
-        <div>
-          <div class="brand-name">Konvert</div>
-          <div class="brand-sub">Gratuit, sans pub</div>
-        </div>
+        <div class="brand-name">Konvert</div>
       </div>
 
       <button class="cmdk-open" id="cmdk-open" type="button" title="Tout faire au clavier">
@@ -77,20 +74,17 @@
       <nav class="nav" aria-label="Sections">
         <span class="nav-indicator" aria-hidden="true"></span>
         <button class="nav-item go" data-view="download" data-c="download" aria-current="page" title="Télécharger">
-          <span class="nav-ic"><svg class="ic"><use href="#i-download"/></svg></span><span>Télécharger</span>
+          <span class="nav-ic"><svg class="ic"><use href="#i-download"/></svg></span><span class="nav-label"><b>Télécharger</b><small>Depuis un lien</small></span><span class="nav-live num" id="live-download" hidden></span>
         </button>
         <button class="nav-item go" data-view="convert" data-c="convert" title="Convertir">
-          <span class="nav-ic"><svg class="ic"><use href="#i-convert"/></svg></span><span>Convertir</span>
-        </button>
-        <button class="nav-item go" data-view="help" data-c="help" title="Aide">
-          <span class="nav-ic"><svg class="ic"><use href="#i-help"/></svg></span><span>Aide</span>
+          <span class="nav-ic"><svg class="ic"><use href="#i-convert"/></svg></span><span class="nav-label"><b>Convertir</b><small>Tes fichiers</small></span><span class="nav-live num" id="live-convert" hidden></span>
         </button>
         <span class="nav-sep" aria-hidden="true"></span>
         <button class="nav-item go" data-view="fame" data-c="fame" title="Hall of Fame">
-          <span class="nav-ic"><svg class="ic"><use href="#i-trophy"/></svg></span><span>Hall of Fame</span><span class="nav-badge num" id="fame-badge" hidden></span>
+          <span class="nav-ic"><svg class="ic"><use href="#i-trophy"/></svg></span><span class="nav-label"><b>Hall of Fame</b><small>Le classement</small></span><span class="nav-live num" id="fame-badge" hidden></span>
         </button>
         <button class="nav-item go" data-view="konverto" data-c="konverto" title="Konverto">
-          <span class="nav-ic"><svg class="ic"><use href="#i-ghost"/></svg></span><span>Konverto</span><span class="nav-dot" id="kv-new" hidden></span>
+          <span class="nav-ic"><svg class="ic"><use href="#i-ghost"/></svg></span><span class="nav-label"><b>Konverto</b><small>Garde-robe et looks</small></span><span class="nav-dot" id="kv-new" hidden></span>
         </button>
       </nav>
 
@@ -104,8 +98,9 @@
         <div class="me">
           <button class="me-profile go" data-view="profile" type="button" title="Mon profil">
             <span class="avatar me-avatar" id="me-avatar"></span>
-            <span class="me-text"><span class="name-line"><b id="me-name"></b><span class="role" id="me-role" hidden>Owner</span></span><span class="me-sub" id="me-sub"></span></span>
+            <span class="me-text"><span class="name-line"><b id="me-name" translate="no"></b><span class="role" id="me-role" hidden>Owner</span></span><span class="me-sub" id="me-sub"></span></span>
           </button>
+          <button class="me-gear me-help go" data-view="help" type="button" title="Aide" aria-label="Aide"><span class="qmark" aria-hidden="true">?</span></button>
           <button class="me-gear go" data-view="settings" type="button" title="Réglages" aria-label="Réglages"><svg class="ic lg"><use href="#i-settings"/></svg></button>
         </div>
       </div>
@@ -351,7 +346,7 @@
         <header class="profile-card">
           <div class="avatar xl" id="avatar"></div>
           <div class="profile-main">
-            <div class="name-line"><h1 class="profile-name" id="p-name"></h1><span class="role lg" id="p-role" hidden>Owner</span></div>
+            <div class="name-line"><h1 class="profile-name" id="p-name" translate="no"></h1><span class="role lg" id="p-role" hidden>Owner</span></div>
             <div class="profile-handle" id="p-handle"></div>
             <div class="stats">
               <div class="stat"><b class="num" id="st-all">0</b><span>Fichiers</span></div>
@@ -664,6 +659,12 @@
               <button class="swatch" role="radio" data-accent="mint" title="Menthe" aria-label="Menthe"></button>
             </div>
           </div>
+          <div class="row lang-row">
+            <div class="row-text"><b>Langue</b><span>Celle de toute l’application</span></div>
+            <div class="select"><select id="set-lang" translate="no" aria-label="Langue">
+              <option value="en">English</option><option value="fr">Français</option><option value="de">Deutsch</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
         </div>
 
         <div class="set-cols">
@@ -812,6 +813,7 @@
     <!-- Activité -->
     <aside class="activity">
       <div class="activity-head">
+        <button class="icon-btn act-fold" id="act-fold" type="button" title="Réduire l’activité" aria-pressed="false"><svg class="ic sm"><use href="#i-chevron"/></svg></button>
         <h2>Activité <span class="count mono" id="count" hidden>0</span></h2>
         <button class="icon-btn" id="compact-btn" type="button" title="Mode compact : petite fenêtre toujours devant" aria-pressed="false"><svg class="ic sm"><use href="#i-pip"/></svg></button>
         <button class="btn ghost xs" id="clear-done" type="button" disabled>Effacer</button>
@@ -822,7 +824,7 @@
         <b>Konverto est en pause</b>
         <span>Aucune tâche en cours. Tes téléchargements et conversions s’affichent ici</span>
       </div>
-      <button class="btn ghost activity-foot" id="open-out-2" type="button"><svg class="ic sm"><use href="#i-folder"/></svg>Ouvrir le dossier</button>
+      <button class="btn ghost activity-foot" id="open-out-2" type="button" title="Ouvrir le dossier"><svg class="ic sm"><use href="#i-folder"/></svg><span>Ouvrir le dossier</span></button>
     </aside>
   </div>
 
@@ -1070,6 +1072,8 @@
   <div id="drop-overlay" class="drop-overlay" aria-hidden="true">
     <div class="drop-card"><svg class="ic lg"><use href="#i-upload"/></svg>Lâche pour convertir</div>
   </div>
+  <script src="lang-data.js"></script>
+  <script src="i18n.js"></script>
   <script src="bridge.js"></script>
   <script src="formats.js"></script>
   <script src="wardrobe.js"></script>

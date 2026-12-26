@@ -51,7 +51,10 @@
     // Profil et Réglages sont dans la barre du bas : rien à surligner dans le menu
     const active = $(`.nav-item[data-view="${currentView}"]`);
     $('.nav-indicator').classList.toggle('off', !active);
-    if (active) $('.nav-indicator').style.transform = `translateY(${active.offsetTop}px)`;
+    if (active) {
+      $('.nav-indicator').style.transform = `translateY(${active.offsetTop}px)`;
+      $('.nav-indicator').style.setProperty('--ni', getComputedStyle(active).getPropertyValue('--nc'));
+    }
   }
 
   function showView(name, { animate = true } = {}) {
@@ -108,7 +111,7 @@
     saveTimers[key] = setTimeout(() => k.formatSave(ctx, fmt, formatOptions[key]), 250);
   }
 
-  const nb = (n, d = 0) => n.toLocaleString('fr-FR', { maximumFractionDigits: d });
+  const nb = (n, d = 0) => n.toLocaleString(KV_LOCALE, { maximumFractionDigits: d });
   function formatNote(ctx, fmt, opts) {
     if (FORMATS[fmt].kind !== 'audio') return '';
     const kbps = estimateKbps(fmt, opts);
@@ -666,6 +669,15 @@
     if (on) showView('download');
     await k.compact(on);
   }
+  // Activité réduite : une colonne étroite, une miniature et un pourcentage par tâche
+  function foldActivity(on) {
+    $('.app').classList.toggle('act-mini', on);
+    $('#act-fold').setAttribute('aria-pressed', String(on));
+    $('#act-fold').title = on ? 'Agrandir l’activité' : 'Réduire l’activité';
+    try { localStorage.setItem('kv-act-mini', on ? '1' : ''); } catch { /* sans gravité */ }
+  }
+  try { foldActivity(localStorage.getItem('kv-act-mini') === '1'); } catch { /* sans gravité */ }
+  $('#act-fold').addEventListener('click', () => foldActivity(!$('.app').classList.contains('act-mini')));
   $('#compact-btn').addEventListener('click', () => toggleCompact(!document.body.classList.contains('compact')));
 
   $('#convert-btn').addEventListener('click', () => {
@@ -759,7 +771,7 @@
       <div class="job-top">
         <div class="thumb"></div>
         <div class="job-info">
-          <div class="job-title"></div>
+          <div class="job-title" translate="no"></div>
           <div class="job-meta"><span class="status-icon">${icon('check')}</span><span class="badge"></span><span class="meta-text num"></span></div>
         </div>
         <div class="job-actions"></div>
@@ -816,6 +828,8 @@
     el.className = `job ${s.status || ''}${active && !known ? ' indeterminate' : ''}`;
     const fill = active && known ? Math.min(1, s.percent / 100) : 0;
     $('.bar i', el).style.transform = fill ? `scaleX(${fill})` : '';
+    el.style.setProperty('--p', s.status === 'done' ? 1 : fill);
+    $('.thumb', el).dataset.pct = active && known ? `${Math.round(s.percent)}%` : '';
 
     // Étapes d'un téléchargement : lien, téléchargement, finition
     const step = { preparing: 0, running: 1, processing: 2 }[s.status] ?? (s.status === 'done' ? 3 : -1);
@@ -1026,6 +1040,11 @@
   function refreshCounters() {
     const all = [...jobState.values()];
     const running = all.filter((s) => ACTIVE.includes(s.status)).length;
+    for (const kind of ['download', 'convert']) {
+      const n = all.filter((s) => s.kind === kind && ACTIVE.includes(s.status)).length;
+      $(`#live-${kind}`).hidden = !n;
+      $(`#live-${kind}`).textContent = n;
+    }
     $('#empty').hidden = all.length > 0;
     $('#jobs').hidden = all.length === 0;
     $('#clear-done').disabled = !all.some((s) => FINISHED.includes(s.status));
@@ -1209,7 +1228,7 @@
           ${it.sourceUrl ? `<button class="lib-again" type="button" title="Re-télécharger ce lien">${icon('retry', 'ic sm')}</button>` : ''}
           <button class="lib-remove" type="button" title="Retirer du profil">${icon('trash', 'ic sm')}</button>
         </div>
-        <div class="lib-info"><span class="lib-title"></span></div>`;
+        <div class="lib-info"><span class="lib-title" translate="no"></span></div>`;
       $('.lib-title', li).textContent = baseName(it.file);
       $('.lib-title', li).title = it.exists ? it.file : 'Fichier introuvable';
       $('.lib-ext', li).textContent = `.${it.format}`;
@@ -1419,6 +1438,8 @@
     $('#set-tray').checked = s.tray !== false;
     $('#set-parallel').value = String(s.parallel || 2);
     $('#set-rate').value = s.rateLimit || '';
+    if (s.lang && s.lang !== KV.lang) KV.setLang(s.lang);
+    $('#set-lang').value = KV.lang;
     $('#set-name').value = s.nameTemplate || 'title-id';
     $('#set-tips').checked = tipsOn = s.tips !== false;
     paintLook(s.accent === 'white' ? 'lime' : s.accent || 'lime');
@@ -1458,6 +1479,12 @@
     k.setSettings({ accent: b.dataset.accent });
   }));
   $('#set-parallel').addEventListener('change', (e) => k.setSettings({ parallel: e.target.value }));
+  // Langue : affichée tout de suite, gardée dans les réglages
+  $('#set-lang').value = KV.lang;
+  $('#set-lang').addEventListener('change', (e) => {
+    KV.setLang(e.target.value);
+    k.setSettings({ lang: e.target.value });
+  });
   $('#set-rate').addEventListener('change', (e) => k.setSettings({ rateLimit: e.target.value }));
   $('#set-name').addEventListener('change', (e) => k.setSettings({ nameTemplate: e.target.value }));
   $('#set-tips').addEventListener('change', (e) => {
@@ -1477,8 +1504,8 @@
   const when = (t) => {
     const d = new Date(t);
     const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(t).setHours(0, 0, 0, 0)) / 864e5);
-    const day = days === 0 ? 'aujourd’hui' : days === 1 ? 'hier' : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
-    return `${day} à ${d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`;
+    const day = days === 0 ? 'aujourd’hui' : days === 1 ? 'hier' : d.toLocaleDateString(KV_LOCALE, { day: 'numeric', month: 'long' });
+    return `${day} à ${d.toLocaleTimeString(KV_LOCALE, { hour: '2-digit', minute: '2-digit' })}`;
   };
   const plural = (n, one, many) => `${nb(n)} ${n > 1 ? many : one}`;
   let backupState = null;
@@ -1492,7 +1519,7 @@
     $('#p-saved').hidden = !last;
     if (last) $('#p-saved span').textContent = `Pseudo et profil sauvegardés ${when(last.createdAt)}`;
     const chosen = $('#bk-list').value;
-    $('#bk-list').replaceChildren(...b.list.map((x) => new Option(`${when(x.createdAt)} · ${WHY[x.reason]}${x.handle ? ` · @${x.handle}` : ''}`, x.id)));
+    $('#bk-list').replaceChildren(...b.list.map((x) => new Option(`${KV.t(when(x.createdAt))} · ${KV.t(WHY[x.reason])}${x.handle ? ` · @${x.handle}` : ''}`, x.id)));
     if (b.list.some((x) => x.id === chosen)) $('#bk-list').value = chosen;
     $('#bk-restore-row').hidden = !b.list.length;
     $('#bk-media-dir').hidden = $('#bk-media-off').hidden = !b.mediaDir;
@@ -2155,7 +2182,7 @@
     { at: '#view-download .col-format', view: 'download', text: 'Choisis le format. .mp4 pour une vidéo, .mp3 pour la musique. Dans le doute, garde .mp4.' },
     { at: '.activity', text: 'Tes téléchargements arrivent ici. Tu vois chaque étape, la vitesse et le temps restant.' },
     { at: '.nav-item[data-view="convert"]', text: 'Ici, tu changes le format d’un fichier que tu as déjà sur ton ordinateur.' },
-    { at: '.nav-item[data-view="help"]', text: 'Perdu ? L’Aide explique tout en images.' },
+    { at: '.me-help', text: 'Perdu ? L’Aide explique tout en images.' },
     { at: '.me', text: 'Ton profil est ici, et les réglages juste à côté.' },
     { title: 'À toi de jouer !', text: 'Je repasserai de temps en temps avec une astuce. Bon téléchargement !' },
   ];
@@ -2437,7 +2464,7 @@
 
   /* ---------- Panneau admin ---------- */
 
-  const day = (t) => new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+  const day = (t) => new Date(t).toLocaleDateString(KV_LOCALE, { day: 'numeric', month: 'long', year: 'numeric' });
   const copy = async (text, done) => {
     await k.copyText(text);
     toast(done, 'ok');
@@ -2456,9 +2483,9 @@
       $('#st-note').textContent = s.error;
       return;
     }
-    $('#st-total').textContent = s.total.toLocaleString('fr-FR');
-    $('#st-win').textContent = s.win.toLocaleString('fr-FR');
-    $('#st-mac').textContent = s.mac.toLocaleString('fr-FR');
+    $('#st-total').textContent = s.total.toLocaleString(KV_LOCALE);
+    $('#st-win').textContent = s.win.toLocaleString(KV_LOCALE);
+    $('#st-mac').textContent = s.mac.toLocaleString(KV_LOCALE);
     const max = Math.max(1, ...s.versions.map((v) => v.win + v.mac));
     $('#st-versions').replaceChildren(...s.versions.map((v) => {
       const li = document.createElement('li');
@@ -2470,7 +2497,7 @@
       $('b', li).textContent = v.win + v.mac;
       return li;
     }));
-    $('#st-note').textContent = `Compté par GitHub, mis à jour à ${new Date(s.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}. Une même personne peut compter plusieurs fois.`;
+    $('#st-note').textContent = `Compté par GitHub, mis à jour à ${new Date(s.at).toLocaleTimeString(KV_LOCALE, { hour: '2-digit', minute: '2-digit' })}. Une même personne peut compter plusieurs fois.`;
   }
   function renderAdmins({ canGrant, list }) {
     $$('#grant-form input, #grant-form select, #grant-form button').forEach((el) => { el.disabled = !canGrant; });
@@ -2508,7 +2535,7 @@
       row.className = 'row report';
       row.innerHTML = `<div class="row-text"><b class="mono"></b><span></span></div><button class="icon-btn" type="button" title="Ouvrir le lien">${icon('link', 'ic sm')}</button><button class="icon-btn" type="button" title="Traité, retirer">${icon('check', 'ic sm')}</button>`;
       $('b', row).textContent = it.url;
-      $('span', row).textContent = `${it.error || 'Sans message'} · ${it.pseudo ? `@${it.pseudo}` : 'anonyme'} · ${it.os} ${it.version} · ${it.at ? new Date(it.at).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : ''}`;
+      $('span', row).textContent = `${it.error || 'Sans message'} · ${it.pseudo ? `@${it.pseudo}` : 'anonyme'} · ${it.os} ${it.version} · ${it.at ? new Date(it.at).toLocaleString(KV_LOCALE, { dateStyle: 'short', timeStyle: 'short' }) : ''}`;
       const [open, done] = $$('button', row);
       open.addEventListener('click', () => k.openLink(it.url));
       done.addEventListener('click', async () => {
@@ -2782,7 +2809,7 @@
       $('b', li).textContent = t.name;
       $('p', li).textContent = t.desc;
       $('.trophy-prog i', li).style.transform = `scaleX(${val / t.goal})`;
-      $('.trophy-prog span', li).textContent = ok ? `Réussi le ${new Date(fameEarned[t.id] || Date.now()).toLocaleDateString('fr-FR')}` : `${val} / ${t.goal}`;
+      $('.trophy-prog span', li).textContent = ok ? `Réussi le ${new Date(fameEarned[t.id] || Date.now()).toLocaleDateString(KV_LOCALE)}` : `${val} / ${t.goal}`;
       $('.trophy-reward span', li).textContent = item ? item.name : 'Konverto en or';
       $('.trophy-reward', li).addEventListener('click', () => {
         if (item) kvSlot = item.slot; else kvSlot = 'colors';

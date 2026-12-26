@@ -68,7 +68,7 @@ static TRAY: Mutex<Option<TrayIcon>> = Mutex::new(None);
 fn tray_status() -> (String, Option<i64>) {
     let act = active_jobs();
     if act.is_empty() {
-        return ("Rien en cours".into(), None);
+        return (crate::i18n::t("Rien en cours"), None);
     }
     let run: Vec<f64> = act
         .iter()
@@ -77,7 +77,7 @@ fn tray_status() -> (String, Option<i64>) {
         .collect();
     let pct = (!run.is_empty()).then(|| (run.iter().sum::<f64>() / run.len() as f64).round() as i64);
     let n = act.len();
-    let line = format!("{n} {} en cours{}", if n > 1 { "tâches" } else { "tâche" }, pct.map(|p| format!(" · {p} %")).unwrap_or_default());
+    let line = crate::i18n::tasks_line(n, pct);
     (line, pct)
 }
 fn clipboard_link() -> String {
@@ -89,17 +89,17 @@ fn tray_menu() -> tauri::Result<Menu<tauri::Wry>> {
     let a = app();
     let (line, _) = tray_status();
     let link = clipboard_link();
-    let dl_label = if link.is_empty() { "Télécharger le lien copié (aucun lien copié)" } else { "Télécharger le lien copié" };
+    let dl_label = crate::i18n::t(if link.is_empty() { "Télécharger le lien copié (aucun lien copié)" } else { "Télécharger le lien copié" });
     Menu::with_items(
         a,
         &[
             &MenuItem::with_id(a, "status", line, false, None::<&str>)?,
             &PredefinedMenuItem::separator(a)?,
-            &MenuItem::with_id(a, "open", "Ouvrir Konvert", true, None::<&str>)?,
+            &MenuItem::with_id(a, "open", crate::i18n::t("Ouvrir Konvert"), true, None::<&str>)?,
             &MenuItem::with_id(a, "download", dl_label, !link.is_empty(), None::<&str>)?,
-            &MenuItem::with_id(a, "folder", "Ouvrir le dossier Konvert", true, None::<&str>)?,
+            &MenuItem::with_id(a, "folder", crate::i18n::t("Ouvrir le dossier Konvert"), true, None::<&str>)?,
             &PredefinedMenuItem::separator(a)?,
-            &MenuItem::with_id(a, "quit", "Quitter Konvert", true, None::<&str>)?,
+            &MenuItem::with_id(a, "quit", crate::i18n::t("Quitter Konvert"), true, None::<&str>)?,
         ],
     )
 }

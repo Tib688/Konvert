@@ -50,6 +50,7 @@ pub fn default_settings() -> Value {
         "profileAvatar": "",
         "notify": true,
         "accent": "lime",
+        "lang": "en",
         "tray": true,
         "tips": true,
         "seenVersion": "",

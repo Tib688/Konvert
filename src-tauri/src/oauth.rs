@@ -91,9 +91,9 @@ async fn wait_for_code(port: u16, path: &str, build: impl FnOnce(&str, &str) -> 
                 let q = |k: &str| u.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.to_string());
                 let code = q("code").filter(|_| q("state").as_deref() == Some(state.as_str()));
                 let html = if code.is_some() {
-                    page("C’est bon !", "Tu es connecté. Tu peux fermer cet onglet et retourner sur Konvert.")
+                    page(&crate::i18n::t("C’est bon !"), &crate::i18n::t("Tu es connecté. Tu peux fermer cet onglet et retourner sur Konvert."))
                 } else {
-                    page("Connexion annulée", "Retourne sur Konvert pour réessayer.")
+                    page(&crate::i18n::t("Connexion annulée"), &crate::i18n::t("Retourne sur Konvert pour réessayer."))
                 };
                 let head = format!("HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", html.len());
                 let _ = sock.write_all(head.as_bytes()).await;
