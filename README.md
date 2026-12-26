@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Konvert: download and convert your videos and music" width="100%">
+  <img src="assets/banner-2.png" alt="Konvert: download and convert your videos and music" width="100%">
 </p>
 
 <h3 align="center">KONVERT</h3>
