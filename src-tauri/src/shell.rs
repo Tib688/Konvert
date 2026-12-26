@@ -287,34 +287,76 @@ pub fn install_apk(file: &Path) -> Result<(), String> {
 /// running, even with another app in front or the screen off. Waiting tasks count too:
 /// the system refuses to start this again from the background.
 #[cfg(mobile)]
+static SIGNING_IN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(mobile)]
+fn show_work() {
+    static LAST: Mutex<Option<(String, i64)>> = Mutex::new(None);
+    let mut last = LAST.lock().unwrap();
+    // Read under the lock: the latest state always wins
+    let jobs: Vec<_> = active_jobs().into_iter().filter(|j| js_str(j.get("status")) != "paused").collect();
+    let run: Vec<f64> = jobs.iter().filter(|j| js_str(j.get("status")) != "queued").map(|j| j.get("percent").and_then(|p| p.as_f64()).unwrap_or(0.0)).collect();
+    let pct = if run.is_empty() { -1 } else { (run.iter().sum::<f64>() / run.len() as f64).round() as i64 };
+    let signing_in = SIGNING_IN.load(std::sync::atomic::Ordering::SeqCst) > 0;
+    // Empty text: nothing left to do, the notification goes away
+    let text = if !jobs.is_empty() {
+        crate::i18n::tasks_line(jobs.len(), (pct >= 0).then_some(pct))
+    } else if signing_in {
+        crate::i18n::t("Connexion en cours")
+    } else {
+        String::new()
+    };
+    let now = (text, pct);
+    if last.as_ref() == Some(&now) {
+        return;
+    }
+    if let Some(h) = FILES.get() {
+        // No permission question while the sign-in page is opening
+        let _ = h.run_mobile_plugin::<Value>("keepWorking", json!({ "text": now.0, "percent": now.1, "ask": !jobs.is_empty() }));
+        *last = Some(now);
+    }
+}
+
+#[cfg(mobile)]
 pub fn keep_working() {
     use std::sync::mpsc::{channel, Sender};
-    static WORK: once_cell::sync::Lazy<Mutex<Sender<(String, i64)>>> = once_cell::sync::Lazy::new(|| {
-        let (tx, rx) = channel::<(String, i64)>();
-        // One at a time and in order, without slowing the downloads down
+    static WORK: once_cell::sync::Lazy<Mutex<Sender<()>>> = once_cell::sync::Lazy::new(|| {
+        let (tx, rx) = channel::<()>();
+        // One at a time, without slowing the downloads down
         std::thread::spawn(move || {
-            let mut last = (String::new(), -2);
-            while let Ok(mut now) = rx.recv() {
-                while let Ok(n) = rx.try_recv() {
-                    now = n;
-                }
-                if now != last {
-                    if let Some(h) = FILES.get() {
-                        let _ = h.run_mobile_plugin::<Value>("keepWorking", json!({ "text": now.0, "percent": now.1 }));
-                    }
-                    last = now;
-                    std::thread::sleep(std::time::Duration::from_millis(500));
-                }
+            while rx.recv().is_ok() {
+                while rx.try_recv().is_ok() {}
+                show_work();
+                std::thread::sleep(std::time::Duration::from_millis(500));
             }
         });
         Mutex::new(tx)
     });
-    let jobs: Vec<_> = active_jobs().into_iter().filter(|j| js_str(j.get("status")) != "paused").collect();
-    let run: Vec<f64> = jobs.iter().filter(|j| js_str(j.get("status")) != "queued").map(|j| j.get("percent").and_then(|p| p.as_f64()).unwrap_or(0.0)).collect();
-    let pct = if run.is_empty() { -1 } else { (run.iter().sum::<f64>() / run.len() as f64).round() as i64 };
-    // Empty text: nothing left to do, the notification goes away
-    let text = if jobs.is_empty() { String::new() } else { crate::i18n::tasks_line(jobs.len(), (pct >= 0).then_some(pct)) };
-    let _ = WORK.lock().unwrap().send((text, pct));
+    let _ = WORK.lock().unwrap().send(());
+}
+
+/// Kept for as long as someone is signing in with Google or Discord. The browser is in front then,
+/// and a phone puts Konvert to sleep behind it: the sign-in page would load forever.
+pub struct SignIn;
+impl SignIn {
+    pub async fn start() -> SignIn {
+        #[cfg(mobile)]
+        {
+            SIGNING_IN.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            // Before the browser opens: Android refuses to start this from the background
+            let _ = tokio::task::spawn_blocking(show_work).await;
+        }
+        SignIn
+    }
+}
+impl Drop for SignIn {
+    fn drop(&mut self) {
+        #[cfg(mobile)]
+        {
+            SIGNING_IN.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            keep_working();
+        }
+    }
 }
 
 /// Phones: no folder to choose, files go to the app's own Konvert folder

@@ -668,10 +668,12 @@ pub async fn publish_look(d: &Value) -> R<bool> {
 /* ---------- Google and Discord: the sign-in page opens in the real browser ---------- */
 
 pub async fn google() -> R<Value> {
+    let _awake = crate::shell::SignIn::start().await;
     let post_body = crate::oauth::google(&CONFIG.google_client_id, &CONFIG.auth_server).await?;
     sign_in_with_google(post_body).await
 }
 pub async fn discord() -> R<Value> {
+    let _awake = crate::shell::SignIn::start().await;
     let d = crate::oauth::discord(&CONFIG.discord_client_id, &CONFIG.auth_server).await?;
     sign_in_with_discord(d).await
 }

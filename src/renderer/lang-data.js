@@ -1,6 +1,14 @@
 // Konvert's interface in English and German. Keys are the French texts of the interface.
 // Patterns: {1}, {2}… stand for the parts that change (numbers, names).
-window.KV_LANG_DATA = {"words":{"Mise à jour en cours":["Updating","Update läuft"],
+window.KV_LANG_DATA = {"words":{"Mise à jour en un clic":["One-click updates","Updates mit einem Klick"],
+"Dès la prochaine version, un clic sur « Mise à jour disponible » suffit : Konvert s’installe et redémarre tout seul.":["From the next version on, one click on “Update available” is enough: Konvert installs it and restarts on its own.","Ab der nächsten Version reicht ein Klick auf „Update verfügbar“: Konvert installiert sie und startet von selbst neu."],
+"Sur Android, ça continue sans toi":["On Android, it keeps going without you","Auf Android geht es ohne dich weiter"],
+"Change d’app ou éteins l’écran : tes téléchargements continuent, avec la progression dans une notification.":["Switch apps or turn the screen off: your downloads go on, with the progress in a notification.","Wechsle die App oder schalte den Bildschirm aus: Deine Downloads laufen weiter, mit dem Fortschritt in einer Benachrichtigung."],
+"Un menu de téléphone plus simple":["A simpler phone menu","Ein einfacheres Handy-Menü"],
+"Sur Android, le menu du bas n’a plus que des icônes, et la page de profil a plus de place.":["On Android, the bottom menu is now icons only, and the profile page has more room.","Auf Android besteht das Menü unten nur noch aus Symbolen, und die Profilseite hat mehr Platz."],
+"Un profil plus lisible":["A clearer profile","Ein übersichtlicheres Profil"],
+"Dans le menu, ton nom et ton pseudo ont toute la place. L’aide et les réglages sont juste en dessous.":["In the menu, your name and username get all the room. Help and settings are right below.","Im Menü haben dein Name und dein Benutzername genug Platz. Hilfe und Einstellungen stehen direkt darunter."],
+"Mise à jour en cours":["Updating","Update läuft"],
 "Installation…":["Installing…","Wird installiert …"],
 "Konvert redémarre…":["Konvert is restarting…","Konvert startet neu …"],
 "Mise à jour impossible. Vérifie ta connexion internet.":["Couldn’t update. Check your internet connection.","Update nicht möglich. Prüfe deine Internetverbindung."],

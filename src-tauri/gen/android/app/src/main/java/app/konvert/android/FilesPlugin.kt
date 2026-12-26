@@ -33,6 +33,7 @@ class InstallArgs {
 class WorkArgs {
   var text: String = ""
   var percent: Int = -1
+  var ask: Boolean = true
 }
 
 // What the engine asks to the phone: file names, background work, installing an update
@@ -64,7 +65,7 @@ class FilesPlugin(private val activity: Activity) : Plugin(activity) {
       if (args.text.isEmpty()) {
         activity.stopService(Intent(activity, WorkService::class.java))
       } else {
-        askNotifications()
+        if (args.ask) askNotifications()
         val i = Intent(activity, WorkService::class.java).putExtra("text", args.text).putExtra("percent", args.percent)
         if (!WorkService.update(activity, args.text, args.percent)) ContextCompat.startForegroundService(activity, i)
       }

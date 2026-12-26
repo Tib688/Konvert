@@ -29,6 +29,13 @@
                 <!-- AndroidTV support -->
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
+            <!-- Back from the browser after signing in: only opens the app, carries nothing -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="konvert" android:host="open" />
+            </intent-filter>
             <!-- "Share" a link to Konvert from any app -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner-2.png" alt="Konvert: download and convert your videos and music" width="100%">
+  <img src="assets/banner-3.png" alt="Konvert: download and convert your videos and music" width="100%">
 </p>
 
 <h3 align="center">👻 KONVERT</h3>
@@ -41,7 +41,7 @@
 | 📥 **Download** | A video or a song from YouTube, TikTok, X, Instagram, Twitch, SoundCloud and **1,000+ other sites**. Pick the format (MP4, MP3, FLAC…), the quality, only part of the video, or subtitles |
 | 🔄 **Convert** | Your own files: a video to a GIF, a clip to MP3, a MOV to MP4. Presets for **Discord, WhatsApp, Instagram and TikTok**, a maximum file size, cropping, speed, rotation, or no sound |
 | 👥 **Friends** | Add your friends by their username, see their Konverto and **send them files directly**, from one computer to another |
-| 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own |
+| 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off** |
 | 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with **achievements and weekly challenges**, and climb the 🏆 Hall of Fame |
 | ⌨️ **Keyboard** | **⌘K / Ctrl K** to paste a link, switch page or format in a few letters |
 
@@ -124,6 +124,10 @@ Put the **Konvert-Portable** file wherever you like (desktop, USB stick…) and 
 ## 🔁 5. Update
 
 🔔 Konvert tells you when a new version is out.
+
+**From version 2.1 on**, click **Update available** at the bottom left (on Android: **Settings > Version**). Konvert downloads the new version, installs it and restarts on its own. On Android, your phone asks you to confirm.
+
+**Coming from 2.0 or older**, or if the button doesn't work, do it by hand:
 
 - 🪟 **Windows**: download the new version and open it, it replaces the old one.
 - 🍎 **Mac**: download the new **.dmg**, drag Konvert into **Applications** and choose **Replace**. Then do step 3 (Terminal) again.

@@ -38,7 +38,7 @@ app.whenReady().then(async () => {
   await win.loadFile(tmp);
   await new Promise((r) => setTimeout(r, 800));
   const img = (await win.webContents.capturePage()).resize({ width: 1280, height: 640, quality: 'best' }).toPNG();
-  for (const f of ['banner-2.png', 'social-preview.png']) fs.writeFileSync(path.join(root, 'assets', f), img);
+  for (const f of ['banner-3.png', 'social-preview.png']) fs.writeFileSync(path.join(root, 'assets', f), img);
   fs.unlinkSync(tmp);
   app.quit();
 });

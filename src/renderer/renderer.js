@@ -1755,6 +1755,12 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.1.0': [
+      ['download', 'Mise à jour en un clic', 'Dès la prochaine version, un clic sur « Mise à jour disponible » suffit : Konvert s’installe et redémarre tout seul.'],
+      ['convert', 'Sur Android, ça continue sans toi', 'Change d’app ou éteins l’écran : tes téléchargements continuent, avec la progression dans une notification.'],
+      ['spark', 'Un menu de téléphone plus simple', 'Sur Android, le menu du bas n’a plus que des icônes, et la page de profil a plus de place.'],
+      ['users', 'Un profil plus lisible', 'Dans le menu, ton nom et ton pseudo ont toute la place. L’aide et les réglages sont juste en dessous.'],
+    ],
     '2.0.0': [
       ['spark', 'Un tout nouveau Konvert', 'Nouveau look de la tête aux pieds, et un moteur refait à neuf : Konvert démarre plus vite et prend moins de place.'],
       ['users', 'Des amis', 'Ajoute tes amis par leur pseudo, regarde leur Konverto et envoie-leur des fichiers directement, d’ordinateur à ordinateur.'],

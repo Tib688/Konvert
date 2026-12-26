@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 use std::sync::Mutex;
 use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 
 const DISCORD_PORT: u16 = 53134; // declared as is in the Discord app
@@ -25,11 +25,18 @@ fn random_b64(n: usize) -> String {
 }
 
 fn page(title: &str, text: &str) -> String {
+    // On a phone, straight back to the app; the button is for browsers that wait for a tap
+    let back = if cfg!(target_os = "android") {
+        format!("<a href=\"konvert://open\">{}</a><script>location.href='konvert://open'</script>", crate::i18n::t("Ouvrir Konvert pour continuer"))
+    } else {
+        String::new()
+    };
     format!(
-        "<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>{title}</title>\
+        "<!doctype html><html lang=\"{}\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>{title}</title>\
 <style>body{{margin:0;height:100vh;display:grid;place-items:center;background:#141414;color:#f2f2f2;font:15px/1.5 -apple-system,system-ui,\"Segoe UI\",sans-serif}}\
-main{{text-align:center;max-width:360px;padding:24px}}h1{{font-size:22px;margin:0 0 8px}}p{{margin:0;color:#a3a3a3}}</style>\
-<main><h1>{title}</h1><p>{text}</p></main></html>"
+main{{text-align:center;max-width:360px;padding:24px}}h1{{font-size:22px;margin:0 0 8px}}p{{margin:0;color:#a3a3a3}}a{{display:inline-block;margin-top:24px;padding:12px 20px;border-radius:12px;background:#c6f45c;color:#0c0e13;font-weight:600;text-decoration:none}}</style>\
+<main><h1>{title}</h1><p>{text}</p>{back}</main></html>",
+        crate::i18n::lang()
     )
 }
 
@@ -40,6 +47,27 @@ pub fn cancel() -> bool {
             true
         }
         None => false,
+    }
+}
+
+/// Reads one request. None when it is not the sign-in coming back (icon, empty connection…)
+async fn read_return(mut sock: TcpStream, path: &str) -> Option<(TcpStream, url::Url)> {
+    let (mut req, mut buf) = (Vec::new(), [0u8; 4096]);
+    while !req.windows(4).any(|w| w == b"\r\n\r\n") {
+        let n = sock.read(&mut buf).await.ok()?;
+        if n == 0 || req.len() > 64 * 1024 {
+            return None;
+        }
+        req.extend_from_slice(&buf[..n]);
+    }
+    let req = String::from_utf8_lossy(&req).to_string();
+    let target = req.split_whitespace().nth(1).unwrap_or("/");
+    match url::Url::parse(&format!("http://127.0.0.1{target}")).ok().filter(|u| u.path() == path) {
+        Some(u) => Some((sock, u)),
+        None => {
+            let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
+            None
+        }
     }
 }
 
@@ -70,6 +98,7 @@ async fn wait_for_code(port: u16, path: &str, build: impl FnOnce(&str, &str) -> 
     }
     let deadline = tokio::time::sleep(Duration::from_secs(5 * 60));
     tokio::pin!(deadline);
+    let (answer, mut answers) = tokio::sync::mpsc::channel::<(TcpStream, url::Url)>(4);
     loop {
         tokio::select! {
             _ = &mut cancelled => return Err(fail("Connexion annulée", "CANCELLED")),
@@ -78,20 +107,21 @@ async fn wait_for_code(port: u16, path: &str, build: impl FnOnce(&str, &str) -> 
                 return Err(fail("Connexion trop longue. Réessaie.", "TIMEOUT"));
             }
             conn = listener.accept() => {
-                let Ok((mut sock, _)) = conn else { continue };
-                let mut buf = vec![0u8; 8192];
-                let n = sock.read(&mut buf).await.unwrap_or(0);
-                let req = String::from_utf8_lossy(&buf[..n]).to_string();
-                let target = req.split_whitespace().nth(1).unwrap_or("/").to_string();
-                let parsed = url::Url::parse(&format!("http://127.0.0.1{target}")).ok();
-                let Some(u) = parsed.filter(|u| u.path() == path) else {
-                    let _ = sock.write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await;
-                    continue;
-                };
+                let Ok((sock, _)) = conn else { continue };
+                // Each connection on its own: browsers also open empty ones in advance,
+                // and waiting for those would hold up the real answer
+                let (tx, path) = (answer.clone(), path.to_string());
+                tokio::spawn(async move {
+                    if let Ok(Some(found)) = tokio::time::timeout(Duration::from_secs(15), read_return(sock, &path)).await {
+                        let _ = tx.send(found).await;
+                    }
+                });
+            }
+            Some((mut sock, u)) = answers.recv() => {
                 let q = |k: &str| u.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.to_string());
                 let code = q("code").filter(|_| q("state").as_deref() == Some(state.as_str()));
                 let html = if code.is_some() {
-                    page(&crate::i18n::t("C’est bon !"), &crate::i18n::t("Tu es connecté. Tu peux fermer cet onglet et retourner sur Konvert."))
+                    page(&crate::i18n::t("C’est bon !"), &crate::i18n::t(if cfg!(target_os = "android") { "Tu es connecté. Retourne sur Konvert." } else { "Tu es connecté. Tu peux fermer cet onglet et retourner sur Konvert." }))
                 } else {
                     page(&crate::i18n::t("Connexion annulée"), &crate::i18n::t("Retourne sur Konvert pour réessayer."))
                 };
