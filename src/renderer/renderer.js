@@ -273,17 +273,23 @@
     updateDownloadOptions();
     urlInput.focus();
   });
-  $('#download-btn').addEventListener('click', startDownloads);
+  $('#download-btn').addEventListener('click', () => startDownloads());
 
   // Lien copié puis « Télécharger » depuis l'icône de la barre des menus : la fenêtre peut rester fermée
-  k.onTrayDownload((url) => {
+  // Lien copié (barre des menus), partagé (Android) ou envoyé par l'extension du navigateur
+  function receiveLink(ask) {
+    const { url, kind } = typeof ask === 'string' ? { url: ask } : ask || {};
     if (!url) return;
+    showView('download');
+    // « Vidéo » ou « Son » demandé : ton format s'il convient, sinon le plus courant
+    const fmt = !kind || FORMATS[dlFormat].kind === kind ? dlFormat : kind === 'audio' ? 'mp3' : 'mp4';
     urlInput.value = url;
     updateDownloadOptions();
-    startDownloads();
+    startDownloads(fmt);
     // Si Konvert a besoin d'un choix (playlist…), on montre la fenêtre
     setTimeout(() => { if ($$('.modal').some((m) => !m.hidden)) k.showWindow(); }, 2500);
-  });
+  }
+  k.onTrayDownload(receiveLink);
 
   // Playlist : on montre les vidéos et on garde celles qui sont cochées
   async function choosePlaylist(url) {
@@ -336,7 +342,7 @@
     setTimeout(() => { m.hidden = true; m.classList.remove('leaving'); }, 150);
   }
 
-  async function startDownloads() {
+  async function startDownloads(fmt = dlFormat) {
     const urls = parseUrls(urlInput.value);
     if (!urls.length) {
       const c = $('#composer');
@@ -359,9 +365,9 @@
         filename: baseName ? (urls.length > 1 ? `${baseName} ${i + 1}` : baseName) : '',
         clipStart: $('#dl-from').value,
         clipEnd: $('#dl-to').value,
-        format: dlFormat,
-        options: { ...optionsOf('dl', dlFormat) },
-        noWatermark: isTikTok(url) && !!optionsOf('dl', dlFormat).nowm,
+        format: fmt,
+        options: { ...optionsOf('dl', fmt) },
+        noWatermark: isTikTok(url) && !!optionsOf('dl', fmt).nowm,
         metadata: $('#dl-meta').checked,
         playlist: $('#dl-playlist').checked,
         playlistItems,
@@ -660,7 +666,7 @@
     addFiles(paths);
   };
   k.onOpenFiles(openFromIcon);
-  setTimeout(() => k.openFilesReady().then(openFromIcon), 300);
+  setTimeout(() => k.openFilesReady().then(openFromIcon).then(() => k.linkReady()).then(receiveLink), 300);
 
   // Mode compact : le lien et l'activité, dans une petite fenêtre toujours devant
   async function toggleCompact(on) {

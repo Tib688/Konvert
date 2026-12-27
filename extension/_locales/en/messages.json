@@ -1,0 +1,38 @@
+{
+  "name": {
+    "message": "Konvert"
+  },
+  "description": {
+    "message": "Send the video you are watching to Konvert, in one click."
+  },
+  "button": {
+    "message": "Download with Konvert"
+  },
+  "menuVideo": {
+    "message": "Download the video with Konvert"
+  },
+  "menuAudio": {
+    "message": "Download only the sound with Konvert"
+  },
+  "video": {
+    "message": "Video"
+  },
+  "audio": {
+    "message": "Sound only"
+  },
+  "sent": {
+    "message": "Sent to Konvert"
+  },
+  "sentHint": {
+    "message": "If your browser asks, choose to open Konvert"
+  },
+  "nothing": {
+    "message": "Nothing to download here"
+  },
+  "nothingHint": {
+    "message": "Open a video on YouTube, TikTok, Instagram or another site"
+  },
+  "get": {
+    "message": "Konvert doesn’t open? Get the latest version"
+  }
+}

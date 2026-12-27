@@ -22,5 +22,9 @@ cat <<NOTES
 
 - **[Konvert for Android]($DL/Konvert-$V-android.apk)** <sub>older phone? take the [32-bit version]($DL/Konvert-$V-android-32bit.apk)</sub>
 
+### Browser extension
+
+- **[Konvert for Chrome, Edge, Brave and Opera]($DL/Konvert-$V-extension.zip)** <sub>on a computer, with Konvert installed. [How to add it](https://github.com/$REPO#5-browser-extension)</sub>
+
 First install, or your computer blocks the app? **[Follow the install guide](https://github.com/$REPO#1-which-file-to-download)**
 NOTES

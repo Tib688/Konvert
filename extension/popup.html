@@ -1,0 +1,34 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <main id="ready" hidden>
+    <h1 data-t="button"></h1>
+    <p class="page" id="page"></p>
+    <div class="buttons">
+      <button class="primary" data-kind="video">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M5 19.5h14"/></svg>
+        <span data-t="video"></span>
+      </button>
+      <button data-kind="audio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Zm10-2a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z"/></svg>
+        <span data-t="audio"></span>
+      </button>
+    </div>
+  </main>
+  <main id="sent" role="status" hidden>
+    <h1 data-t="sent"></h1>
+    <p data-t="sentHint"></p>
+  </main>
+  <main id="nothing" hidden>
+    <h1 data-t="nothing"></h1>
+    <p data-t="nothingHint"></p>
+  </main>
+  <a id="get" href="https://github.com/Tib688/Konvert/releases/latest" target="_blank" rel="noreferrer" data-t="get"></a>
+  <script src="link.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

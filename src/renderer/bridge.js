@@ -24,7 +24,7 @@
     resume: 'job:resume', playlist: 'playlist:list', libraryFav: 'library:fav', statBump: 'stats:bump',
     konvertoSave: 'konverto:save', konvertoPublish: 'konverto:publish',
     announceGet: 'announce:get', announceSet: 'announce:set', report: 'report:send', reports: 'reports:list',
-    reportDelete: 'reports:delete', openFilesReady: 'open-files:ready', compact: 'window:compact',
+    reportDelete: 'reports:delete', openFilesReady: 'open-files:ready', linkReady: 'link:ready', compact: 'window:compact',
     stats: 'stats:get', showWindow: 'window:show', ytdlpStatus: 'ytdlp:status', ytdlpUpdate: 'ytdlp:update',
     allowMedia: 'media:allow', thumb: 'media:thumb', mediaUrl: 'media:url', mediaStrip: 'media:strip',
     rename: 'file:rename', startDrag: 'file:drag', libraryList: 'library:list', libraryAdd: 'library:add',

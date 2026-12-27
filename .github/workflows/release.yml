@@ -26,6 +26,10 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "Konvert $GITHUB_REF_NAME" --notes-file notes.md
           fi
+          # Browser extension: a folder to unzip, then "Load unpacked"
+          Z="Konvert-${GITHUB_REF_NAME#v}-extension.zip"
+          cp -r extension konvert-extension && zip -qr "$Z" konvert-extension
+          gh release upload "$GITHUB_REF_NAME" "$Z" --clobber --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -107,7 +111,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Safety check: the release must hold the 4 files, Mac included
+  # Safety check: the release must hold these 5 files, Mac included
   check:
     needs: build
     if: always() && github.event_name == 'push'
@@ -119,7 +123,7 @@ jobs:
           have=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
           echo "$have"
           missing=0
-          for f in "Konvert-$V-mac-arm64.dmg" "Konvert-$V-mac-x64.dmg" "Konvert-Setup-$V.exe" "Konvert-Portable-$V.exe"; do
+          for f in "Konvert-$V-mac-arm64.dmg" "Konvert-$V-mac-x64.dmg" "Konvert-Setup-$V.exe" "Konvert-Portable-$V.exe" "Konvert-$V-extension.zip"; do
             grep -qx "$f" <<< "$have" || { echo "::error::Missing file in the release: $f"; missing=1; }
           done
           exit $missing

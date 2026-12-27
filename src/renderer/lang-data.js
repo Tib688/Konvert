@@ -1,6 +1,8 @@
 // Konvert's interface in English and German. Keys are the French texts of the interface.
 // Patterns: {1}, {2}… stand for the parts that change (numbers, names).
-window.KV_LANG_DATA = {"words":{"Mise à jour en un clic":["One-click updates","Updates mit einem Klick"],
+window.KV_LANG_DATA = {"words":{"Télécharger depuis le navigateur, sans copier le lien":["Download from the browser, without copying the link","Direkt aus dem Browser herunterladen, ohne den Link zu kopieren"],
+"Ajoute l’extension Konvert à Chrome, Edge, Brave ou Opera : un bouton envoie la vidéo de la page à Konvert. Le fichier et les étapes sont sur la page GitHub de Konvert.":["Add the Konvert extension to Chrome, Edge, Brave or Opera: a button sends the video on the page to Konvert. The file and the steps are on Konvert’s GitHub page.","Füge die Konvert-Erweiterung zu Chrome, Edge, Brave oder Opera hinzu: Ein Knopf schickt das Video der Seite an Konvert. Die Datei und die Schritte stehen auf der GitHub-Seite von Konvert."],
+"Mise à jour en un clic":["One-click updates","Updates mit einem Klick"],
 "Dès la prochaine version, un clic sur « Mise à jour disponible » suffit : Konvert s’installe et redémarre tout seul.":["From the next version on, one click on “Update available” is enough: Konvert installs it and restarts on its own.","Ab der nächsten Version reicht ein Klick auf „Update verfügbar“: Konvert installiert sie und startet von selbst neu."],
 "Sur Android, ça continue sans toi":["On Android, it keeps going without you","Auf Android geht es ohne dich weiter"],
 "Change d’app ou éteins l’écran : tes téléchargements continuent, avec la progression dans une notification.":["Switch apps or turn the screen off: your downloads go on, with the progress in a notification.","Wechsle die App oder schalte den Bildschirm aus: Deine Downloads laufen weiter, mit dem Fortschritt in einer Benachrichtigung."],

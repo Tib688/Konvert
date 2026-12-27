@@ -1,0 +1,38 @@
+{
+  "name": {
+    "message": "Konvert"
+  },
+  "description": {
+    "message": "Schick das Video, das du gerade ansiehst, mit einem Klick an Konvert."
+  },
+  "button": {
+    "message": "Mit Konvert herunterladen"
+  },
+  "menuVideo": {
+    "message": "Video mit Konvert herunterladen"
+  },
+  "menuAudio": {
+    "message": "Nur den Ton mit Konvert herunterladen"
+  },
+  "video": {
+    "message": "Video"
+  },
+  "audio": {
+    "message": "Nur Ton"
+  },
+  "sent": {
+    "message": "An Konvert geschickt"
+  },
+  "sentHint": {
+    "message": "Falls dein Browser fragt, erlaube das Öffnen von Konvert"
+  },
+  "nothing": {
+    "message": "Hier gibt es nichts herunterzuladen"
+  },
+  "nothingHint": {
+    "message": "Öffne ein Video auf YouTube, TikTok, Instagram oder einer anderen Seite"
+  },
+  "get": {
+    "message": "Konvert öffnet sich nicht? Hol dir die neueste Version"
+  }
+}

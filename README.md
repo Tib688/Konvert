@@ -29,7 +29,7 @@
   &nbsp;·&nbsp;
   <a href="https://github.com/Tib688/Konvert/releases">✨ What's new</a>
   &nbsp;·&nbsp;
-  <a href="#6-faq">❓ FAQ</a>
+  <a href="#7-faq">❓ FAQ</a>
 </p>
 
 ---
@@ -42,6 +42,7 @@
 | 🔄 **Convert** | Your own files: a video to a GIF, a clip to MP3, a MOV to MP4. Presets for **Discord, WhatsApp, Instagram and TikTok**, a maximum file size, cropping, speed, rotation, or no sound |
 | 👥 **Friends** | Add your friends by their username, see their Konverto and **send them files directly**, from one computer to another |
 | 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off** |
+| 🧩 **In your browser** | A **Download with Konvert** button for Chrome, Edge, Brave and Opera, without copying the link |
 | 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with **achievements and weekly challenges**, and climb the 🏆 Hall of Fame |
 | ⌨️ **Keyboard** | **⌘K / Ctrl K** to paste a link, switch page or format in a few letters |
 
@@ -54,8 +55,9 @@
 2. [🪟 Install on Windows](#2-install-on-windows)
 3. [🍎 Install on Mac](#3-install-on-mac)
 4. [🤖 Install on Android](#4-install-on-android)
-5. [🔁 Update](#5-update)
-6. [❓ FAQ](#6-faq)
+5. [🧩 Browser extension](#5-browser-extension)
+6. [🔁 Update](#6-update)
+7. [❓ FAQ](#7-faq)
 
 ---
 
@@ -119,9 +121,22 @@ Put the **Konvert-Portable** file wherever you like (desktop, USB stick…) and 
 
 📂 Your files go to the phone's **Download > Konvert** folder.
 
-<a id="5-update"></a>
+<a id="5-browser-extension"></a>
 
-## 🔁 5. Update
+## 🧩 5. Browser extension
+
+A **Download with Konvert** button in **Chrome, Edge, Brave or Opera**. It needs Konvert **2.2 or newer** on your computer.
+
+1. Open the **[latest release page](https://github.com/Tib688/Konvert/releases/latest)**, download the **extension** file and unzip it. Keep the folder: the browser uses it.
+2. In your browser, open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and choose the **konvert-extension** folder.
+4. Open a video, click the Konvert icon, then **Video** or **Sound only**. You can also **right-click** a page or a link.
+
+> 🔒 The extension only looks at the address and title of the page when you click it. It sends nothing online.
+
+<a id="6-update"></a>
+
+## 🔁 6. Update
 
 🔔 Konvert tells you when a new version is out.
 
@@ -135,9 +150,9 @@ Put the **Konvert-Portable** file wherever you like (desktop, USB stick…) and 
 
 ✅ Your account, settings, library, friends and Konverto's wardrobe are kept. What's new in each version is on the **[releases page](https://github.com/Tib688/Konvert/releases)**.
 
-<a id="6-faq"></a>
+<a id="7-faq"></a>
 
-## ❓ 6. FAQ
+## ❓ 7. FAQ
 
 <details>
 <summary>💸 <b>Is it really free?</b></summary>

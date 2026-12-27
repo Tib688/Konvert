@@ -80,6 +80,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         }
         "window:compact" => json!(shell::compact(truthy(args.first()))),
         "open-files:ready" => media::open_files_ready(),
+        "link:ready" => crate::links::ready(),
         "cleanup:result" => crate::cleanup::result().await,
 
         /* ---------- Jobs ---------- */

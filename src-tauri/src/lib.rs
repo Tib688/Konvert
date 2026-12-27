@@ -11,6 +11,7 @@ mod formats;
 mod i18n;
 mod transfer;
 mod jobs;
+mod links;
 mod media;
 mod oauth;
 mod secret;
@@ -32,9 +33,14 @@ pub fn run() {
     #[cfg(desktop)]
     if !(cfg!(debug_assertions) && std::env::var("KONVERT_MULTI").is_ok()) {
         builder = builder.plugin(tauri_plugin_single_instance::init(|_app, argv, _cwd| {
+            argv.iter().skip(1).for_each(|a| links::open(a));
             media::open_files(argv.into_iter().skip(1).collect());
             shell::show_window();
         }));
+    }
+    #[cfg(desktop)]
+    {
+        builder = builder.plugin(tauri_plugin_deep_link::init());
     }
     // Phones: reading files picked in the system picker
     #[cfg(mobile)]
@@ -75,6 +81,11 @@ pub fn run() {
                 }
             }
             once_cell::sync::Lazy::force(&CORE);
+            // Started by the browser extension: the link is in the arguments (a Mac sends it as an event)
+            #[cfg(desktop)]
+            std::env::args().skip(1).for_each(|a| links::open(&a));
+            #[cfg(all(windows, feature = "portable"))]
+            links::register(app.handle());
             tools::unpack_ffmpeg();
             update::clean();
             // The backup comes first: nothing is cleaned or changed before it
@@ -138,6 +149,7 @@ pub fn run() {
         // Mac: file dropped on the Dock icon or « Open with »
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         RunEvent::Opened { urls } => {
+            urls.iter().for_each(|u| links::open(u.as_str()));
             let paths = urls.into_iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.to_string_lossy().to_string()).collect();
             media::open_files(paths);
         }
