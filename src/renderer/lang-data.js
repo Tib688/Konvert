@@ -1,6 +1,14 @@
 // Konvert's interface in English and German. Keys are the French texts of the interface.
 // Patterns: {1}, {2}… stand for the parts that change (numbers, names).
-window.KV_LANG_DATA = {"words":{"Conversion terminée":["Conversion finished", "Umwandlung fertig"],
+window.KV_LANG_DATA = {"words":{"Un tout nouveau Konverto":["A brand new Konverto", "Ein ganz neuer Konverto"],
+"Konverto a été entièrement redessiné et animé : il bouge, il réagit, et il est plus beau sous tous les angles.":["Konverto has been completely redrawn and animated: he moves, reacts and looks better from every angle.", "Konverto wurde komplett neu gezeichnet und animiert: Er bewegt sich, reagiert und sieht aus jedem Winkel besser aus."],
+"Des coffres surprises":["Surprise chests", "Überraschungstruhen"],
+"Gagne un coffre tous les 10 fichiers, à chaque niveau et à chaque semaine de défis terminée. Ouvre-les dans le Hall of Fame.":["Win a chest every 10 files, at each level and for each week of challenges you complete. Open them in the Hall of Fame.", "Gewinne eine Truhe alle 10 Dateien, bei jedem Level und für jede geschaffte Woche mit Herausforderungen. Öffne sie in der Hall of Fame."],
+"Une garde-robe bien plus grande":["A much bigger wardrobe", "Ein viel größerer Kleiderschrank"],
+"Plus de 90 habits et skins. Les skins changent Konverto de la tête aux pieds, et ce que tu n’as pas gagné reste une surprise.":["More than 90 outfits and skins. Skins change Konverto from head to toe, and what you haven’t won yet stays a surprise.", "Mehr als 90 Outfits und Skins. Skins verändern Konverto von Kopf bis Fuß, und was du noch nicht gewonnen hast, bleibt eine Überraschung."],
+"Télécharger depuis ton navigateur":["Download from your browser", "Aus dem Browser herunterladen"],
+"Sur ordinateur, l’extension pour Chrome, Edge, Brave et Opera envoie la vidéo de la page à Konvert en un clic.":["On a computer, the extension for Chrome, Edge, Brave and Opera sends the video on the page to Konvert in one click.", "Am Computer schickt die Erweiterung für Chrome, Edge, Brave und Opera das Video der Seite mit einem Klick an Konvert."],
+"Conversion terminée":["Conversion finished", "Umwandlung fertig"],
 "Casquette":["Cap", "Kappe"],
 "Paillettes":["Glitter", "Glitzer"],
 "Couronne":["Crown", "Krone"],

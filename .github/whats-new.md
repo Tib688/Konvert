@@ -1,19 +1,22 @@
-## What's new in Konvert 2.1
+## What's new in Konvert 2.2
 
-### One-click updates
-- From the next version on, **one click on "Update available"** is enough: Konvert downloads it, installs it and restarts on its own
-- On Android, your phone asks you to confirm, and a dot on **Settings** tells you when a version is ready
-- Coming from 2.0? **Install this version by hand one last time**, with the links below
+### 👻 A brand new Konverto
+- Konverto has been **completely redrawn and animated**: he moves, reacts and looks better from every angle
+- New pictures of him all over the app and in the **Help** page, now in English, French and German
 
-### On Android
-- **Downloads and conversions keep going** when you switch apps or turn the screen off, with the progress in a notification
-- **A simpler bottom menu**: icons only, like in your other apps
-- The **Back** button no longer closes Konvert
-- The **profile page** has more room
+### 🎁 Surprise chests
+- Win a chest **every 10 files**, **at each new level** and **for each week of challenges you complete**
+- Already using Konvert? **A few chests are waiting for you** in the Hall of Fame
+- Each one holds an outfit or a skin you don't have yet, from Basic to Mythic
 
-### On your computer
-- Your **name and username** are easy to read again in the side menu, with **Help** and **Settings** right below
+### 👕 A much bigger wardrobe
+- **More than 90 outfits and skins**: hats, glasses, real clothes, wings, a samurai helmet, a tiger skin, ruby, chrome, frost…
+- **Skins change Konverto from head to toe**, face included
+- What you haven't won yet **stays a surprise**
 
-### Fixes
-- **Signing in with Google or Discord on Android** no longer gets stuck on a page that loads forever, and brings you straight back to Konvert
-- Buttons and words that were cut off on phones
+### 🧩 Download from your browser
+- A new **extension for Chrome, Edge, Brave and Opera**: one click sends the video on the page to Konvert, without copying the link
+- It works on a computer, with Konvert 2.2 installed. The file is at the bottom of this page
+
+### 🛠️ Fixes
+- The last texts that were still in French now show up in **English and German**

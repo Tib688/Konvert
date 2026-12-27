@@ -1761,6 +1761,12 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.2.0': [
+      ['ghost', 'Un tout nouveau Konverto', 'Konverto a été entièrement redessiné et animé : il bouge, il réagit, et il est plus beau sous tous les angles.'],
+      ['trophy', 'Des coffres surprises', 'Gagne un coffre tous les 10 fichiers, à chaque niveau et à chaque semaine de défis terminée. Ouvre-les dans le Hall of Fame.'],
+      ['spark', 'Une garde-robe bien plus grande', 'Plus de 90 habits et skins. Les skins changent Konverto de la tête aux pieds, et ce que tu n’as pas gagné reste une surprise.'],
+      ['download', 'Télécharger depuis ton navigateur', 'Sur ordinateur, l’extension pour Chrome, Edge, Brave et Opera envoie la vidéo de la page à Konvert en un clic.'],
+    ],
     '2.1.0': [
       ['download', 'Mise à jour en un clic', 'Dès la prochaine version, un clic sur « Mise à jour disponible » suffit : Konvert s’installe et redémarre tout seul.'],
       ['convert', 'Sur Android, ça continue sans toi', 'Change d’app ou éteins l’écran : tes téléchargements continuent, avec la progression dans une notification.'],
