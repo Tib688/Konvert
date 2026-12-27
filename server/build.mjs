@@ -1,14 +1,24 @@
-// Polices et images de l'app iPhone : reprises du dépôt de Konvert, à une version fixe.
-import { mkdirSync, writeFileSync } from 'node:fs';
+// Ce que l'app iPhone partage avec celle de l'ordinateur (polices, images, formats, garde-robe, Konverto en 3D) :
+// pris à côté sur un ordinateur de travail, sinon dans le dépôt de Konvert, à une version fixe.
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { deflateSync, inflateSync, crc32 } from 'node:zlib';
 
-const FROM = 'https://raw.githubusercontent.com/Tib688/Konvert/v2.2.0/';
+const REF = process.env.KONVERT_REF || 'v2.3.1';
 const TO = 'public/app/';
-const take = async (p) => {
-  const r = await fetch(FROM + p);
-  if (!r.ok) throw new Error(`${p} : ${r.status}`);
-  return Buffer.from(await r.arrayBuffer());
-};
+async function home() {
+  if (existsSync('../src/renderer/wardrobe.js')) return '..';
+  const r = await fetch(`https://codeload.github.com/Tib688/Konvert/tar.gz/${REF}`);
+  if (!r.ok) throw new Error(`${REF} : ${r.status}`);
+  const dir = mkdtempSync(join(tmpdir(), 'konvert-'));
+  writeFileSync(join(dir, 'k.tgz'), Buffer.from(await r.arrayBuffer()));
+  execFileSync('tar', ['-xzf', 'k.tgz', '--strip-components=1'], { cwd: dir });
+  return dir;
+}
+const SRC = await home();
+const take = (p) => readFileSync(join(SRC, p));
 
 // L'icône aux couleurs du logo de l'app, sans transparence (l'iPhone mettrait du noir) :
 // le fond sombre devient vert, le dessin blanc devient sombre.
@@ -68,6 +78,18 @@ function fill(png) {
 }
 
 mkdirSync(`${TO}fonts`, { recursive: true });
-for (const f of ['onest.woff2', 'bricolage.woff2', 'LICENSES.txt']) writeFileSync(`${TO}fonts/${f}`, await take(`src/renderer/fonts/${f}`));
-writeFileSync(`${TO}ghost.webp`, await take('src/renderer/img/peek.webp'));
-writeFileSync(`${TO}icon.png`, fill(await take('src-tauri/icons/icon.png')));
+for (const f of ['onest.woff2', 'bricolage.woff2', 'LICENSES.txt']) writeFileSync(`${TO}fonts/${f}`, take(`src/renderer/fonts/${f}`));
+writeFileSync(`${TO}ghost.webp`, take('src/renderer/img/peek.webp'));
+writeFileSync(`${TO}icon.png`, fill(take('src-tauri/icons/icon.png')));
+mkdirSync(`${TO}k`, { recursive: true });
+for (const f of ['formats.js', 'wardrobe.js', 'extra.js', 'progress.js', 'lang-data.js', 'i18n.js', 'konverto3d.js', 'konverto.glb', 'vendor', 'konverto']) cpSync(join(SRC, 'src/renderer', f), `${TO}k/${f}`, { recursive: true });
+
+// Version, nouveautés et questions fréquentes : reprises de l'app d'ordinateur
+const code = take('src/renderer/renderer.js').toString();
+const news = new Function(`return ${code.match(/const NEWS = (\{[\s\S]*?\n {2}\});/)[1]}`)();
+const plain = (h) => h.split(/<[^>]+>/).map((x) => x.replace(/&nbsp;/g, '\u00a0').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')).filter(Boolean);
+const faq = [...take('src/renderer/index.html').toString().matchAll(/<details data-topic="[^"]*"><summary>(.*?)<\/summary><div class="faq-a">(.*?)<\/div><\/details>/g)]
+  .filter(([, , a]) => !a.includes('<kbd')).map(([, q, a]) => [plain(q).join(''), plain(a)]);
+if (!faq.length) throw new Error('questions introuvables');
+const { version } = JSON.parse(take('package.json'));
+writeFileSync(`${TO}k/about.js`, `window.VERSION = ${JSON.stringify(version)};\nwindow.ABOUT = ${JSON.stringify({ news: news[version] || [], faq })};\n`);

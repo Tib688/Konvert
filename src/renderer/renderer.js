@@ -1776,6 +1776,9 @@
 
   const NEWS = {
     '2.3.1': [
+      ['spark', 'Tout Konvert sur iPhone', 'Réglages, tous les formats, bibliothèque, profil, coffres, défis et garde-robe de Konverto : ouvre Profil dans Konvert sur ton iPhone.'],
+      ['trophy', 'La même progression partout', 'Connecté à ton compte, tu retrouves tes niveaux, tes coffres et tes habits sur ton ordinateur et ton téléphone.'],
+      ['convert', 'Convertis tes vidéos depuis l’iPhone', 'Choisis une vidéo : ton ordinateur la convertit et te la renvoie. Konvert doit être ouvert dessus.'],
       ['chat', 'Des images et des fichiers dans tes discussions', 'Touche le trombone à côté de ton message, ou colle une image. Ton ami la voit dans la discussion, même s’il ouvre Konvert plus tard.'],
       ['spark', 'Des notifications sur iPhone', 'Ton iPhone te prévient quand un ami t’écrit ou quand ton fichier est prêt, même si Konvert est fermé. Active-les dans ton profil, sur l’iPhone.'],
       ['download', 'Un îlot pour suivre tes téléchargements', 'Sur iPhone, l’avancée s’affiche autour de la Dynamic Island tant que Konvert est à l’écran.'],
@@ -2753,6 +2756,7 @@
     const first = fame.done.length === 0 && r.fresh.length > 2 && !settingsCache.trophiesSeen;
     fame = r;
     handleWeekly(fameStats);
+    syncSoon();
     if (r.fresh.length) {
       const now = Date.now();
       r.fresh.forEach((t) => (fameEarned[t.id] = now));
@@ -3212,8 +3216,8 @@
     if (id) kvLook[slot] = id; else delete kvLook[slot];
     kvLook = W.compatible(kvLook, slot);
     if (slot === 'body' || slot === 'accent') delete kvLook.skin; // choisir une couleur enlève le skin
-    settingsCache = { ...settingsCache, konvertoLook: kvLook };
-    k.setSettings({ konvertoLook: kvLook });
+    settingsCache = { ...settingsCache, konvertoLook: kvLook, lookAt: Date.now() };
+    k.setSettings({ konvertoLook: kvLook, lookAt: settingsCache.lookAt });
     kvViewer?.setLook(kvLook, { celebrate: !!id });
     if (id) {
       const r = (slot === 'skin' ? W.SKINS[id] : W.ITEMS[id])?.rarity;
@@ -3297,8 +3301,79 @@
   function publishLookSoon(delay = 4000) {
     clearTimeout(publishTimer);
     if (!profile.handle) return;
+    syncSoon();
     publishTimer = setTimeout(() => k.konvertoPublish({ look: kvLook, level: fame.level.level, trophies: fame.done.length }), delay);
   }
+
+  /* --- La même progression sur le téléphone et l'ordinateur --- */
+  const SAVED = ['trophies', 'chests', 'chestItems', 'seasonal', 'weekly', 'weeklyXp', 'weeklyItems', 'weeklyWins', 'extraSkins', 'lookAt'];
+  let syncTimer = 0;
+  let syncing = null;
+  function syncSoon(delay = 6000) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncNow, delay);
+  }
+  async function progressHere() {
+    const out = { stats: await k.stats() };
+    for (const key of SAVED) if (settingsCache[key] !== undefined) out[key] = settingsCache[key];
+    if (fameEarned) out.trophies = fameEarned;
+    if (settingsCache.konvertoLook) out.look = settingsCache.konvertoLook;
+    return out;
+  }
+  function syncNow() {
+    if (!profile.handle || !fameEarned) return null;
+    return (syncing ||= doSync().catch(() => null).finally(() => { syncing = null; }));
+  }
+  async function doSync() {
+    const P = window.KProgress;
+    const s = await k.getSettings();
+    // Ce que le téléphone peut voir et changer de cet ordinateur
+    const pc = JSON.stringify({ parallel: String(s.parallel || 2), rateLimit: s.rateLimit || '', nameTemplate: s.nameTemplate || 'title-id', version: s.appVersion || '' });
+    let owner = '';
+    let last = null;
+    await P.sync({
+      read: progressHere,
+      seen: () => (s.synced?.uid && s.synced.uid === owner ? s.synced.data : null),
+      get: async () => {
+        const r = await k.saveGet();
+        if (r.error) throw new Error(r.error);
+        owner = r.uid;
+        last = r;
+        let data = null;
+        try { data = JSON.parse(r.data || 'null'); } catch { /* illisible : remplacé */ }
+        // La version de l'ordinateur a changé : on écrit même si la progression est la même
+        return { data, time: r.time };
+      },
+      put: async (all, time) => {
+        const r = await k.savePut(JSON.stringify(all), pc, time || null);
+        if (r?.error) throw new Error(r.error);
+        if (r === true) last.pc = pc;
+        return r === true;
+      },
+      apply: async (m, all) => {
+        const now = await k.stats();
+        const more = { formats: {}, days: m.stats.days };
+        for (const c of P.COUNT) if (m.stats[c] > (now[c] || 0)) more[c] = m.stats[c] - (now[c] || 0);
+        for (const f of Object.keys(m.stats.formats)) if (m.stats.formats[f] > (now.formats?.[f] || 0)) more.formats[f] = m.stats.formats[f] - (now.formats?.[f] || 0);
+        const had = new Set([...kvOwned(), ...kvSkins()]);
+        const { stats, look, ...rest } = m;
+        if (!settingsCache.konvertoLook || (m.lookAt || 0) > (settingsCache.lookAt || 0)) { if (look) { rest.konvertoLook = look; kvLook = look; } }
+        fameEarned = { ...m.trophies };
+        settingsCache = { ...settingsCache, ...rest };
+        const fresh = [...kvOwned(), ...kvSkins()].filter((id) => !had.has(id) && [...m.chestItems, ...m.weeklyItems, ...m.extraSkins].includes(id));
+        if (fresh.length) kvNew = [...new Set([...kvNew, ...fresh])];
+        await k.setSettings({ ...rest, kvNew, saveOwner: owner, synced: { uid: owner, data: all } });
+        chestsSeen = chestsLeft(); // ouverts ou gagnés ailleurs : pas d'annonce
+        if (Object.keys(more.formats).length || P.COUNT.some((c) => more[c]) || String(m.stats.days) !== String([...(now.days || [])].sort())) await k.statsAdd(more);
+        else { fame = withWeekly(W.evaluate(fameStats, fameEarned)); if (currentView === 'fame') renderFame(); }
+        if (rest.konvertoLook && kvViewer) { kvLook = cleanLook(look); kvViewer.setLook(kvLook, { celebrate: false }); renderWardrobe(); }
+      },
+    });
+    if (last && last.pc !== pc && last.data) { const g = await k.saveGet(); if (!g.error && g.data) await k.savePut(g.data, pc, g.time); }
+  }
+  setTimeout(syncNow, 9000);
+  setInterval(syncNow, 10 * 60e3);
+  window.addEventListener('focus', () => syncSoon(3000));
 
   /* --- Le profil d'un ami --- */
   let otherViewer = null;
@@ -3950,9 +4025,20 @@
       if (!dc) throw new Error('Connexion directe impossible avec ton ami. Réessaie, ou depuis un autre réseau.');
       dc.binaryType = 'arraybuffer';
       m.t0 = performance.now();
+      m.file = await drain(dc, t.id, m, () => { begun = false; });
+      m.finish(`Reçu de @${t.fromPseudo}`);
+      toast(`${t.name} reçu de @${t.fromPseudo}`, 'ok');
+      refreshLibrary();
+    } catch (e) {
+      m.finish(e.message || 'La réception n’a pas marché', true);
+    }
+  }
+  // Le fichier arrive morceau par morceau et s'écrit au fur et à mesure
+  async function drain(dc, id, m, written) {
       let pending = [];
       let pendingLen = 0;
       let chain = Promise.resolve();
+      let file = '';
       const flush = () => {
         if (!pendingLen) return chain;
         const all = new Uint8Array(pendingLen);
@@ -3960,7 +4046,7 @@
         for (const p of pending) { all.set(p, o); o += p.length; }
         pending = [];
         pendingLen = 0;
-        chain = chain.then(() => T.core.invoke('recv_chunk', all, { headers: { 'x-id': t.id } }));
+        chain = chain.then(() => T.core.invoke('recv_chunk', all, { headers: { 'x-id': id } }));
         return chain;
       };
       await new Promise((res, rej) => {
@@ -3971,11 +4057,11 @@
             if (!msg.end) return;
             try {
               await flush();
-              const r = await k.recvEnd(t.id, true);
-              begun = false;
+              const r = await k.recvEnd(id, true);
+              written();
               dc.send(JSON.stringify(r.error ? { ok: false, error: r.error } : { ok: true }));
               if (r.error) return rej(new Error(r.error));
-              m.file = r.file;
+              file = r.file;
               res();
             } catch (err) { rej(err); }
             return;
@@ -3989,12 +4075,7 @@
           paintMoves();
         });
       });
-      m.finish(`Reçu de @${t.fromPseudo}`);
-      toast(`${t.name} reçu de @${t.fromPseudo}`, 'ok');
-      refreshLibrary();
-    } catch (e) {
-      m.finish(e.message || 'La réception n’a pas marché', true);
-    }
+      return file;
   }
 
   /* --- Liens envoyés depuis l'iPhone --- */
@@ -4038,10 +4119,64 @@
     remotes.set(x.id, o);
     const t = await k.remoteSet(x.id, { state: 'taken' });
     if (t?.error) return; // un autre ordinateur l'a déjà pris
-    if (!/^https?:\/\//.test(x.url) || !/^[a-z0-9]{2,5}$/.test(x.format)) return endPhone(x.id, { state: 'error', error: KV.t('Lien refusé') });
+    const ctx = x.kind === 'convert' ? 'cv' : 'dl';
+    if (x.kind === 'set') return phoneSet(x);
+    if ((ctx === 'dl' && !/^https?:\/\//.test(x.url)) || !FORMATS[x.format]) return endPhone(x.id, { state: 'error', error: KV.t('Lien refusé') });
+    const w = phoneOpts(x);
+    const text = (v, n) => String(v ?? '').slice(0, n);
+    const options = w.o ? clean(x.format, ctx, w.o) : { ...optionsOf(ctx, x.format) };
+    if (ctx === 'cv') return phoneConvert(x, o, { filename: text(w.n, 120), format: x.format, options, start: text(w.a, 12), end: text(w.b, 12), crop: /^\d+:\d+$/.test(w.crop) ? w.crop : '', targetMB: /^\d{1,4}$/.test(w.mb) ? String(w.mb) : '', tempo: [0.5, 0.75, 1, 1.25, 1.5, 2].includes(+w.tempo) ? +w.tempo : 1, rotate: PHONE_TURNS.has(w.rot) ? w.rot : '', mute: !!w.mute, phone: true });
     toast('Ton iPhone t’envoie un lien');
-    o.job = await k.download({ url: x.url, filename: '', clipStart: '', clipEnd: '', format: x.format, options: optionsOf('dl', x.format), metadata: true, playlist: false });
+    o.many = !!w.pl;
+    o.job = await k.download({ url: x.url, filename: text(w.n, 120), clipStart: text(w.a, 12), clipEnd: text(w.b, 12), format: x.format, options, noWatermark: isTikTok(x.url) && !!options.nowm, metadata: w.meta !== false, playlist: !!w.pl, playlistItems: '', subsFile: !!w.subs });
     if (jobState.has(o.job)) phoneJob(jobState.get(o.job));
+  }
+  const PHONE_TURNS = new Set([...$('#cv-rotate').options].map((e) => e.value));
+  function phoneOpts(x) {
+    try { return JSON.parse(x.opts || '{}') || {}; } catch { return {}; }
+  }
+  // Un fichier à convertir : il arrive en direct, l'ordinateur le convertit, puis il repart comme un téléchargement
+  async function phoneConvert(x, o, job) {
+    const m = newMove({ id: `phone-in-${x.id}`, out: false, who: '', phone: true, name: x.name || KV.t('Fichier'), size: +x.size || 0 });
+    let begun = false;
+    m.cleanup = (ok) => { if (begun && !ok) k.recvEnd(x.id, false); };
+    try {
+      if (!window.RTCPeerConnection || !T) throw new Error('L’envoi direct n’est pas disponible sur cet ordinateur');
+      const b = await k.recvBegin(x.id, x.name, +x.size || 0, true);
+      if (b.error) throw new Error(b.error);
+      begun = true;
+      const pc = (m.pc = new RTCPeerConnection(ICE));
+      const channel = new Promise((res) => (pc.ondatachannel = (e) => res(e.channel)));
+      await pc.setRemoteDescription({ type: 'offer', sdp: x.offer });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      const r = await tellPhone(x.id, { state: 'taken', percent: '0', answer: pc.localDescription.sdp });
+      if (r?.error) throw new Error(r.error);
+      const dc = await Promise.race([channel, wait(30000).then(() => null)]);
+      if (!dc) throw new Error('Connexion directe impossible avec ton iPhone. Mets-les sur le même Wi-Fi.');
+      dc.binaryType = 'arraybuffer';
+      m.t0 = performance.now();
+      const input = await drain(dc, x.id, m, () => { begun = false; });
+      m.finish('Reçu de ton iPhone');
+      o.job = await k.convert({ ...job, input });
+      if (jobState.has(o.job)) phoneJob(jobState.get(o.job));
+    } catch (e) {
+      m.finish(e.message || 'La réception n’a pas marché', true);
+      o.over = true;
+      endPhone(x.id, { state: 'error', error: KV.t(e.message || 'La réception n’a pas marché') });
+    }
+  }
+  // Réglages de cet ordinateur changés depuis le téléphone
+  async function phoneSet(x) {
+    const w = phoneOpts(x);
+    const patch = {};
+    for (const [key, sel] of [['parallel', '#set-parallel'], ['rateLimit', '#set-rate'], ['nameTemplate', '#set-name']]) {
+      if ([...$(sel).options].some((e) => e.value === String(w[key]))) patch[key] = String(w[key]);
+    }
+    if (Object.keys(patch).length) { await k.setSettings(patch); await loadSettings(); toast('Réglages changés depuis ton iPhone'); }
+    const r = w.repair ? await k.ytdlpUpdate() : null;
+    await endPhone(x.id, r?.error ? { state: 'error', error: KV.t(r.error) } : { state: 'done', name: 'ok' });
+    syncSoon(500);
   }
   async function phoneJob(d) {
     const e = [...remotes].find(([, o]) => o.job === d.id);
@@ -4051,6 +4186,8 @@
     const s = { ...jobState.get(d.id), ...d };
     if (s.status === 'done') {
       o.over = true;
+      // Une playlist reste sur l'ordinateur : trop de fichiers à passer un par un
+      if (o.many && s.count > 1) return endPhone(id, { state: 'done', name: s.title || 'Playlist', size: '0' });
       const f = s.file ? await k.sendInfo(s.file) : { error: 'Fichier introuvable' };
       if (f.error) return endPhone(id, { state: 'error', error: KV.t(f.error) });
       o.file = f;

@@ -126,6 +126,9 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             if st.is_null() { json!({}) } else { st }
         }
         "stats:bump" => jobs::stats_bump(&s0),
+        "stats:add" => jobs::stats_add(&a(0)),
+        "save:get" => attempt(acc(account::social::save_get(&setting_str("saveOwner")).await)),
+        "save:put" => attempt(acc(account::social::save_put(&setting_str("saveOwner"), &s0, &js_str(args.get(1)), args.get(2).and_then(|v| v.as_str())).await).map(|ok| json!(ok))),
         "konverto:save" => konverto_save(&s0).await,
 
         /* ---------- Backups ---------- */
@@ -258,7 +261,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "send:get" => attempt(acc(account::transfer_get(&s0).await)),
         "send:answer" => attempt(acc(account::transfer_answer(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "send:delete" => attempt(acc(account::transfer_delete(&s0).await).map(|_| json!(true))),
-        "recv:begin" => crate::transfer::begin(&s0, &js_str(args.get(1)), crate::util::js_int(args.get(2)).unwrap_or(0).max(0) as u64),
+        "recv:begin" => crate::transfer::begin(&s0, &js_str(args.get(1)), crate::util::js_int(args.get(2)).unwrap_or(0).max(0) as u64, truthy(args.get(3))),
         "recv:end" => crate::transfer::end(&s0, truthy(args.get(1))),
         "announce:get" => account::get_announce().await,
         "announce:set" => attempt(async {

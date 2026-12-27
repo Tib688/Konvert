@@ -228,18 +228,30 @@ service cloud.firestore {
       allow get, delete: if request.auth != null && (resource == null || resource.data.uid == request.auth.uid);
       allow list: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
-        && request.resource.data.keys().hasOnly(['uid', 'url', 'format', 'state', 'at'])
+        && request.resource.data.keys().hasOnly(['uid', 'url', 'format', 'state', 'at', 'kind', 'opts', 'name', 'size', 'offer'])
         && request.resource.data.state == 'new'
-        && request.resource.data.url.matches('https?://.*') && shortText(request.resource.data.url, 2000)
+        // Un lien, un fichier à convertir (il passe en direct) ou un réglage de l'ordinateur
+        && ((request.resource.data.get('kind', 'link') == 'link' && request.resource.data.url.matches('https?://.*')) || (request.resource.data.get('kind', 'link') in ['convert', 'set'] && request.resource.data.url == ''))
+        && shortText(request.resource.data.url, 2000) && shortText(request.resource.data.get('opts', ''), 2000)
+        && shortText(request.resource.data.get('name', ''), 300) && shortText(request.resource.data.get('size', ''), 20) && shortText(request.resource.data.get('offer', ''), 20000)
         && shortText(request.resource.data.format, 12) && shortText(request.resource.data.at, 20);
       // Un seul ordinateur prend le lien
       allow update: if request.auth != null && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid
         && request.resource.data.url == resource.data.url
-        && request.resource.data.keys().hasOnly(['uid', 'url', 'format', 'state', 'at', 'name', 'size', 'percent', 'error', 'offer', 'answer'])
+        && request.resource.data.keys().hasOnly(['uid', 'url', 'format', 'state', 'at', 'name', 'size', 'percent', 'error', 'offer', 'answer', 'kind', 'opts'])
+        && request.resource.data.get('kind', '') == resource.data.get('kind', '') && request.resource.data.get('opts', '') == resource.data.get('opts', '')
         && (request.resource.data.state != 'taken' || resource.data.state in ['new', 'taken'])
         && !(request.resource.data.state == 'taken' && resource.data.state == 'taken' && request.resource.data.get('percent', '') == '')
         && shortText(request.resource.data.get('offer', ''), 20000) && shortText(request.resource.data.get('answer', ''), 20000)
         && shortText(request.resource.data.get('name', ''), 300) && shortText(request.resource.data.get('error', ''), 500);
+    }
+
+    // Progression (succès, coffres, garde-robe) partagée entre mes appareils : moi seul
+    match /saves/{uid} {
+      allow get, delete: if signedIn(uid);
+      allow list: if false;
+      allow create, update: if signedIn(uid) && request.resource.data.keys().hasOnly(['data', 'pc'])
+        && shortText(request.resource.data.data, 30000) && shortText(request.resource.data.get('pc', ''), 600);
     }
 
     // Fichier proposé à un ami : seulement de quoi se connecter, le fichier passe d'ordinateur à ordinateur

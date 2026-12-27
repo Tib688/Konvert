@@ -42,6 +42,7 @@
     chatList: 'chat:list', chatSend: 'chat:send', chatDelete: 'chat:delete', chatFile: 'chat:file', chatGet: 'chat:get',
     discordNews: 'discord:news', notify: 'app:notify',
     phoneCode: 'phone:code', phoneOff: 'phone:off', remoteList: 'remote:list', remoteGet: 'remote:get', remoteSet: 'remote:set',
+    saveGet: 'save:get', savePut: 'save:put', statsAdd: 'stats:add',
     sendPick: 'send:pick', sendInfo: 'send:info', sendCreate: 'send:create', sendGet: 'send:get',
     sendAnswer: 'send:answer', sendDelete: 'send:delete', recvBegin: 'recv:begin', recvEnd: 'recv:end',
   };

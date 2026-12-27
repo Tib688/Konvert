@@ -354,7 +354,7 @@ pub async fn chat_get(id: &str, name: &str, size: u64, parts: u64, save: bool) -
     if !save {
         return Ok(json!({ "data": B64.encode(&all) }));
     }
-    let b = crate::transfer::begin(id, name, size);
+    let b = crate::transfer::begin(id, name, size, false);
     if b.get("error").is_some() {
         return Ok(b);
     }
@@ -390,7 +390,7 @@ pub async fn phone_code() -> R<Value> {
 }
 fn remote_view(id: &str, d: &Map<String, Value>) -> Value {
     let mut v = json!({ "id": id });
-    for k in ["url", "format", "state", "offer"] {
+    for k in ["url", "format", "state", "offer", "kind", "opts", "name", "size"] {
         v[k] = json!(js_str(d.get(k)));
     }
     v
@@ -434,6 +434,43 @@ pub async fn remote_set(id: &str, patch: &Value) -> R<()> {
         ring(json!({ "kind": "ready", "id": id }));
     }
     Ok(())
+}
+
+/* ---------- Progress shared by my devices ---------- */
+// Achievements, chests and wardrobe, in saves/{uid}: only I can read it. The interface merges, this file reads and writes.
+
+fn first_uid(owner: &str) -> R<String> {
+    let me = uid();
+    if me.is_empty() || (!owner.is_empty() && owner != me) {
+        return Err(fail("Un autre compte utilise déjà la progression de cet ordinateur", "OTHER"));
+    }
+    Ok(me)
+}
+/// `owner`: the account this device's progress belongs to
+pub async fn save_get(owner: &str) -> R<Value> {
+    let me = first_uid(owner)?;
+    let tok = token().await?;
+    let path = format!("{}/{}", root(), enc(&format!("saves/{me}")));
+    match call(reqwest::Method::GET, &path, Body::None, Some(&tok)).await {
+        Ok(d) => Ok(json!({ "uid": me, "data": js_str(d["fields"]["data"].get("stringValue")), "pc": js_str(d["fields"]["pc"].get("stringValue")), "time": d["updateTime"] })),
+        Err(e) if e.code == "404" || e.code == "NOT_FOUND" => Ok(json!({ "uid": me, "data": "", "pc": "", "time": null })),
+        Err(e) => Err(e),
+    }
+}
+/// False when another device wrote meanwhile
+pub async fn save_put(owner: &str, data: &str, pc: &str, time: Option<&str>) -> R<bool> {
+    let me = first_uid(owner)?;
+    if data.len() > 30000 || pc.len() > 600 {
+        return Err(fail("Progression illisible", "SIZE"));
+    }
+    let tok = token().await?;
+    let when = time.map(|t| json!({ "updateTime": t })).unwrap_or(json!({ "exists": false }));
+    let w = json!([{ "update": { "name": doc_path(&format!("saves/{me}")), "fields": { "data": sv(data), "pc": sv(pc) } }, "currentDocument": when }]);
+    match commit(w, &tok).await {
+        Ok(_) => Ok(true),
+        Err(e) if ["FAILED_PRECONDITION", "ALREADY_EXISTS", "ABORTED"].contains(&e.code.as_str()) => Ok(false),
+        Err(e) => Err(e),
+    }
 }
 
 /* ---------- News on Discord ---------- */
@@ -543,6 +580,30 @@ mod tests {
         remote_set("lien0001", &json!({ "state": "done", "name": "v.mp4", "size": "12" })).await.unwrap();
         be(c.0, c.1);
         assert!(remote_get("lien0001").await.is_err());
+        be(a.0, a.1);
+
+        // A file sent by the phone to be converted, and settings for the computer
+        let t = token().await.unwrap();
+        let ask = |id: &str, kind: &str, url: &str| json!([{ "update": { "name": doc_path(&format!("remote/{id}")), "fields": { "uid": sv(a.0), "url": sv(url), "format": sv("gif"), "state": sv("new"), "at": sv(now_ms().to_string()), "kind": sv(kind), "opts": sv("{}") } } }]);
+        assert!(commit(ask("lien0002", "other", ""), &t).await.is_err());
+        assert!(commit(ask("lien0002", "link", ""), &t).await.is_err());
+        commit(ask("lien0002", "convert", ""), &t).await.unwrap();
+        assert_eq!(remote_get("lien0002").await.unwrap()["kind"], "convert");
+        remote_set("lien0002", &json!({ "state": "taken", "percent": "0", "answer": "x" })).await.unwrap();
+        commit(ask("lien0003", "set", ""), &t).await.unwrap();
+
+        // Progress: mine only, and one device at a time
+        let s = save_get("").await.unwrap();
+        assert_eq!((s["data"].clone(), s["time"].clone()), (json!(""), Value::Null));
+        assert!(save_put("", "{\"a\":1}", "", None).await.unwrap());
+        assert!(!save_put("", "{\"a\":2}", "", None).await.unwrap(), "written meanwhile");
+        let s = save_get(a.0).await.unwrap();
+        assert!(save_put(a.0, "{\"a\":3}", "{}", s["time"].as_str()).await.unwrap());
+        assert!(!save_put(a.0, "{\"a\":4}", "{}", s["time"].as_str()).await.unwrap(), "old time");
+        assert!(save_get("someone else").await.is_err());
+        be(b.0, b.1);
+        let t = token().await.unwrap();
+        assert!(call(reqwest::Method::GET, &format!("{}/saves/{}", root(), a.0), Body::None, Some(&t)).await.is_err(), "someone else's");
         be(a.0, a.1);
 
         // Messages

@@ -18,6 +18,7 @@ struct Incoming {
     target: PathBuf,
     size: u64,
     got: u64,
+    pass: bool,
 }
 static INCOMING: Lazy<Mutex<HashMap<String, Incoming>>> = Lazy::new(|| Mutex::new(HashMap::new()));
 // Any file the person picked to send (not only videos and sounds)
@@ -56,11 +57,12 @@ pub fn send_chunk(path: String, offset: u64, len: u64) -> Result<tauri::ipc::Res
 }
 
 /// A friend's file starts arriving: it is written next to the downloads, then renamed at the end
-pub fn begin(id: &str, name: &str, size: u64) -> Value {
+/// `pass`: only passing through (a file my phone wants converted), kept out of my downloads
+pub fn begin(id: &str, name: &str, size: u64, pass: bool) -> Value {
     if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
         return json!({ "error": "Envoi inconnu" });
     }
-    let dir = output_dir();
+    let dir = if pass { passing().join(id) } else { output_dir() };
     let _ = std::fs::create_dir_all(&dir);
     // A plain name, never a path
     let clean: String = name.chars().filter(|c| !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control()).collect();
@@ -72,7 +74,7 @@ pub fn begin(id: &str, name: &str, size: u64) -> Value {
     let part = target.with_extension(format!("{ext}.part"));
     match File::create(&part) {
         Ok(file) => {
-            INCOMING.lock().unwrap().insert(id.to_string(), Incoming { file, part, target, size, got: 0 });
+            INCOMING.lock().unwrap().insert(id.to_string(), Incoming { file, part, target, size, got: 0, pass });
             json!({ "ok": true })
         }
         Err(e) => json!({ "error": format!("Le dossier des téléchargements est inaccessible : {e}") }),
@@ -95,6 +97,16 @@ pub fn recv_chunk(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     Ok(())
 }
 
+fn passing() -> PathBuf {
+    std::env::temp_dir().join("konvert-phone")
+}
+/// Removes a file that was only passing through. Anything else is left alone.
+pub fn passed(p: &Path) {
+    if let Some(dir) = p.parent().filter(|d| d.parent() == Some(passing().as_path())) {
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 /// Same as recv_chunk, for bytes the engine fetched itself
 pub fn push(id: &str, bytes: &[u8]) -> Result<(), String> {
     let mut map = INCOMING.lock().unwrap();
@@ -107,7 +119,7 @@ pub fn push(id: &str, bytes: &[u8]) -> Result<(), String> {
 /// End of the file: kept if complete, removed otherwise
 pub fn end(id: &str, ok: bool) -> Value {
     let Some(inc) = INCOMING.lock().unwrap().remove(id) else { return json!({ "error": "Envoi inconnu" }) };
-    let Incoming { file, part, target, size, got } = inc;
+    let Incoming { file, part, target, size, got, pass } = inc;
     drop(file);
     if !ok || got != size {
         let _ = std::fs::remove_file(&part);
@@ -118,6 +130,9 @@ pub fn end(id: &str, ok: bool) -> Value {
         return json!({ "error": "Le fichier n’a pas pu être enregistré" });
     }
     allow_file(&target);
+    if pass {
+        return json!({ "file": target.to_string_lossy() });
+    }
     crate::media::library_add(&json!({ "file": target.to_string_lossy() }));
     json!({ "file": target.to_string_lossy(), "url": crate::core::file_url(&target) })
 }

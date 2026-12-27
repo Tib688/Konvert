@@ -1,5 +1,15 @@
 ## What's new in Konvert 2.3.1
 
+### 📱 All of Konvert on your iPhone
+- **Settings** at last: color, language, notifications, and even your computer's download settings, changed from your phone
+- **Every format and option** for your links, and several links at once
+- **Convert your videos**: pick one on your iPhone, your computer converts it and sends it back
+- **Library** with favorites, statistics, profile editing, help, and you can now create your account right from the iPhone
+- **Hall of Fame, weekly challenges, surprise chests and Konverto's wardrobe**, in 3D
+
+### 🏆 Same progress everywhere
+- Signed in to your account, your **levels, chests and outfits** follow you between your computer and your phone
+
 ### 📎 Pictures and files in your chats
 - Click the **paperclip** next to your message, or just **paste a picture**: your friend sees it right in the conversation
 - Up to 10 MB, they get it **even if they open Konvert later**. Bigger files go straight from your device to theirs
@@ -14,3 +24,4 @@
 
 ### 📥 Add Konvert to your iPhone
 - Open **[konvert-auth.vercel.app/app](https://konvert-auth.vercel.app/app)** in Safari, tap **Share**, then **Add to Home Screen**
+- Already have it? Remove Konvert from your Home Screen and add it again to get the **neon icon**, even with dark icons

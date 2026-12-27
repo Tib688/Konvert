@@ -1,0 +1,96 @@
+// La bibliothèque : les fichiers gardés dans Konvert, sur ce téléphone.
+window.shelf = (() => {
+  const K = window.Konvert;
+  const { t, size, toast, save, menu, typeOf, newId } = K;
+  const { open, ui, input } = window.pages;
+  const { el } = ui;
+  let base = null;
+  const db = () => (base ||= new Promise((res, rej) => {
+    const r = indexedDB.open('konvert', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('files', { keyPath: 'id' });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => { base = null; rej(new Error('Ton iPhone n’a pas pu ouvrir la bibliothèque')); };
+  }));
+  const act = async (mode, fn) => {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const tx = d.transaction('files', mode);
+      const r = fn(tx.objectStore('files'));
+      tx.oncomplete = () => res(r.result);
+      tx.onerror = tx.onabort = () => rej(new Error(tx.error?.name === 'QuotaExceededError' ? 'Plus assez de place sur ton iPhone' : 'La bibliothèque n’a pas pu être enregistrée'));
+    });
+  };
+  const all = async () => (await act('readonly', (s) => s.getAll())).filter((f) => f.uid === K.ses?.uid).sort((a, b) => b.at - a.at);
+  const write = (f) => act('readwrite', (s) => s.put(f));
+  async function keep(file) {
+    await write({ id: newId(), uid: K.ses.uid, name: file.name, size: file.size, type: file.type || typeOf(file.name), at: Date.now(), fav: false, blob: file });
+    navigator.storage?.persist?.();
+    K.fire('kept');
+  }
+  const asFile = (f) => new File([f.blob], f.name, { type: f.type });
+  const sort = (type) => (type.startsWith('video') ? 'film' : type.startsWith('audio') ? 'music' : type.startsWith('image') ? 'image' : 'file');
+
+  // Voir un fichier : image, vidéo ou son
+  function view(file, buttons = []) {
+    const url = URL.createObjectURL(file);
+    const type = file.type || typeOf(file.name);
+    open(file.name, (body) => {
+      const kind = sort(type);
+      const box = el('div', 'stage');
+      if (kind === 'image') { const i = el('img'); i.src = url; i.alt = ''; box.append(i); }
+      else if (kind === 'file') box.innerHTML = ui.ic('file');
+      else {
+        const m = el(kind === 'film' ? 'video' : 'audio');
+        Object.assign(m, { src: url, controls: true, preload: 'metadata' });
+        m.setAttribute('playsinline', '');
+        m.addEventListener('error', () => { box.replaceChildren(el('p', '', t('Ton iPhone ne sait pas lire ce format. Tu peux quand même l’enregistrer.'))); });
+        box.append(m);
+      }
+      body.append(box, el('p', 'small', `${size(file.size)}`), ui.button('btn wide', t('Enregistrer'), () => save(file)), ...buttons);
+    }, () => URL.revokeObjectURL(url));
+  }
+
+  let only = 'all';
+  function library() {
+    let list = [];
+    const p = open('Bibliothèque', (body) => {
+      const chips = el('div', 'chips');
+      for (const [id, name] of [['all', 'Tout'], ['fav', 'Favoris'], ['film', 'Vidéos'], ['music', 'Sons'], ['image', 'Images']]) {
+        const b = ui.button('chip', t(name), () => { only = id; p.draw(); });
+        b.setAttribute('aria-pressed', only === id);
+        chips.append(b);
+      }
+      const shown = list.filter((f) => only === 'all' || (only === 'fav' ? f.fav : sort(f.type) === only));
+      const ul = el('ul', 'list');
+      ul.append(...shown.map((f) => {
+        const li = K.row(f.name, `${size(f.size)} · ${new Date(f.at).toLocaleDateString(window.KV_LOCALE)}`, [['…', 'x more', () => more(f)]]);
+        const av = el('span', 'av');
+        av.innerHTML = ui.ic(sort(f.type));
+        const go = ui.button('open', '', () => view(asFile(f)));
+        go.setAttribute('aria-label', `${t('Voir')} ${f.name}`);
+        li.prepend(go, av);
+        if (f.fav) li.querySelector('.more').insertAdjacentHTML('beforebegin', '<svg class="ic star"><use href="#i-star"/></svg>');
+        return li;
+      }));
+      body.append(chips, ul);
+      if (!shown.length) body.append(ui.note(list.length ? 'Rien ici pour l’instant' : 'Touche « … » à côté d’un fichier reçu, puis « Garder dans ma bibliothèque ». Il reste sur ce téléphone.'));
+      else body.append(ui.note('Ces fichiers sont gardés sur ce téléphone. Enregistre les plus importants dans Photos ou Fichiers.'));
+    });
+    const load = async () => { try { list = await all(); } catch (e) { toast(e.message); } if (p.open) p.draw(); };
+    const more = (f) => menu(f.name, [
+      ['Enregistrer', () => save(asFile(f))],
+      [f.fav ? 'Retirer des favoris' : 'Ajouter aux favoris', async () => { f.fav = !f.fav; await write(f); if (f.fav) K.fire('fav'); load(); }],
+      ['Renommer', async () => {
+        const end = f.name.match(/\.[^.]+$/)?.[0] || '';
+        const name = await input('Nouveau nom', f.name.slice(0, f.name.length - end.length));
+        if (!name) return;
+        f.name = name.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 120) + end;
+        await write(f);
+        load();
+      }],
+      ['Supprimer', async () => { await act('readwrite', (s) => s.delete(f.id)); load(); }, true],
+    ]);
+    load();
+  }
+  return { keep, view, library, all };
+})();

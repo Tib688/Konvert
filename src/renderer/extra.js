@@ -5,8 +5,9 @@
   const from64 = (t) => Uint8Array.from(atob(t), (c) => c.charCodeAt(0));
   const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
   const sha = (t) => crypto.subtle.digest('SHA-256', enc.encode(t));
+  const home = new URL('konverto/extra/', document.currentScript.src).href;
   const get = async (path) => {
-    const r = await fetch(`konverto/extra/${path}`);
+    const r = await fetch(home + path);
     if (!r.ok) throw new Error(path);
     return r;
   };

@@ -1,10 +1,13 @@
 // Konvert sur téléphone, sans boutique d'apps : liens envoyés à son ordinateur, conversions sur place, amis et messages.
 (() => {
   const $ = (s, el = document) => el.querySelector(s);
-  const lang = ['en', 'de'].indexOf(navigator.language.slice(0, 2));
-  const fr = navigator.language.startsWith('fr');
-  const t = (s) => (fr ? s : window.TEXTS[s]?.[lang < 0 ? 0 : lang] || s);
-  document.documentElement.lang = fr ? 'fr' : lang === 1 ? 'de' : 'en';
+  const t = window.tr;
+  const { menu, ui, edge } = window.pages;
+  document.documentElement.lang = window.LANG;
+  // Les autres fichiers se branchent ici : on('start', …), on('converted', …)
+  const hooks = {};
+  const on = (name, fn) => (hooks[name] ||= []).push(fn);
+  const fire = (name, x) => { for (const fn of hooks[name] || []) fn(x); };
   for (const e of document.querySelectorAll('[data-t]')) e.textContent = t(e.textContent);
   for (const e of document.querySelectorAll('[data-ph]')) { e.placeholder = t(e.dataset.ph); e.setAttribute('aria-label', t(e.dataset.ph)); }
   for (const e of document.querySelectorAll('[data-al]')) e.setAttribute('aria-label', t(e.dataset.al));
@@ -20,7 +23,9 @@
   const seen = new Set();
   const fresh = (key, el) => { if (!seen.has(key)) { seen.add(key); el.classList.add('in'); } return el; };
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-  const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
+  const [KO, MO, GO] = window.LANG === 'fr' ? ['Ko', 'Mo', 'Go'] : ['KB', 'MB', 'GB'];
+  const dec = (n) => n.toLocaleString(window.KV_LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const size = (n) => (n >= 1e9 ? `${dec(n / 1e9)} ${GO}` : n >= 1e6 ? `${dec(n / 1e6)} ${MO}` : `${n ? Math.max(1, Math.round(n / 1e3)) : 0} ${KO}`);
 
   /* ---------- Compte et base ---------- */
   const X = window.KONVERT_TEST || {}; // adresses des essais
@@ -42,7 +47,7 @@
     const d = await r.json().catch(() => ({}));
     if (r.ok) return d;
     const code = d.error?.message || d.error || '';
-    const e = new Error(/INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(code) ? 'Mail ou mot de passe incorrect' : /TOO_MANY/.test(code) ? 'Trop d’essais. Attends quelques minutes.' : window.TEXTS[code] ? code : 'Le serveur ne répond pas. Réessaie dans un moment.');
+    const e = new Error(/INVALID_LOGIN|INVALID_PASSWORD|EMAIL_NOT_FOUND|INVALID_EMAIL/.test(code) ? 'Mail ou mot de passe incorrect' : /TOO_MANY/.test(code) ? 'Trop d’essais. Attends quelques minutes.' : /EMAIL_EXISTS/.test(code) ? 'Un compte existe déjà avec ce mail. Connecte-toi plutôt.' : /WEAK_PASSWORD/.test(code) ? 'Mot de passe trop court : au moins 8 caractères' : window.TEXTS[code] ? code : 'Le serveur ne répond pas. Réessaie dans un moment.');
     e.status = r.status;
     e.code = String(code);
     throw e;
@@ -76,12 +81,15 @@
   };
   const pair = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 
-  async function enter(r) {
-    // L'identifiant est dans le jeton
+  const jwtOf = (r) => { // L'identifiant est dans le jeton
     const part = JSON.parse(atob(r.idToken.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')));
-    ses = { uid: r.localId || part.user_id || part.sub, id: r.idToken, refresh: r.refreshToken, until: Date.now() + (r.expiresIn - 60) * 1000 };
-    ses.me = await get(`users/${ses.uid}`);
-    if (!ses.me?.pseudo) { ses = null; throw new Error('Finis de créer ton profil dans Konvert sur ton ordinateur'); }
+    return { uid: r.localId || part.user_id || part.sub, mail: r.email || part.email || '', id: r.idToken, refresh: r.refreshToken, until: Date.now() + (r.expiresIn - 60) * 1000 };
+  };
+  async function enter(r) {
+    const s = (ses = jwtOf(r));
+    try { ses.me = await get(`users/${ses.uid}`); } catch (e) { ses = null; throw e; }
+    // Un compte sans pseudo : on le finit ici
+    if (!ses.me?.pseudo) { ses = null; half = s; return gate('f-end'); }
     delete ses.me.birthdate; // pas besoin ici
     keep();
     navigator.storage?.persist?.();
@@ -107,7 +115,55 @@
     await enter(await ask(`${AUTH}/accounts:signInWithCustomToken?key=${KEY}`, { token: customToken, returnSecureToken: true }));
   });
   busy($('#f-in'), async (f) => enter(await ask(`${AUTH}/accounts:signInWithPassword?key=${KEY}`, { email: f.email.value.trim(), password: f.password.value, returnSecureToken: true })));
-  for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { for (const f of ['f-code', 'f-in']) $(`#${f}`).hidden = f !== b.dataset.go; });
+  let half = null; // connecté, mais sans profil
+  const gate = (id) => { for (const f of document.querySelectorAll('#auth form')) f.hidden = f.id !== id; };
+  for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => gate(b.dataset.go));
+  const pseudoOf = (v) => {
+    const p = v.trim().replace(/^@/, '').toLowerCase();
+    if (!/^[a-z0-9._]{3,24}$/.test(p)) throw new Error('Pseudo : 3 à 24 caractères, lettres, chiffres, points et tirets bas');
+    return p;
+  };
+  function oldEnough(v) {
+    const d = new Date(`${v}T00:00:00`);
+    const now = new Date();
+    const age = now.getFullYear() - d.getFullYear() - (now.getMonth() < d.getMonth() || (now.getMonth() === d.getMonth() && now.getDate() < d.getDate()) ? 1 : 0);
+    if (!/^\d{4}-\d\d-\d\d$/.test(v) || !(age >= 0 && age <= 120)) throw new Error('Date de naissance invalide');
+    if (age < 13) throw new Error('Il faut avoir au moins 13 ans pour créer un compte');
+    return v;
+  }
+  const pseudoFree = async (p) => { const r = await ask(`${BASE}/usernames/${p}`).then(plain, (e) => { if (e.status === 404) return null; throw e; }); if (r) throw new Error('Ce pseudo est déjà pris'); };
+  // Pseudo réservé et profil écrits ensemble : l'un ne va pas sans l'autre
+  async function firstProfile(s, pseudo, birthdate) {
+    try {
+      await ask(`${BASE}:commit`, { writes: [
+        put(`usernames/${pseudo}`, { uid: s.uid }, { currentDocument: { exists: false } }),
+        put(`users/${s.uid}`, { pseudo, name: pseudo, bio: '', avatar: '', birthdate }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }] }),
+      ] }, 'POST', s.id);
+    } catch (e) { throw e.status ? new Error('Ce pseudo vient d’être pris. Choisis-en un autre.') : e; }
+  }
+  const back = (s) => ({ idToken: s.id, refreshToken: s.refresh, localId: s.uid, email: s.mail, expiresIn: 3600 });
+  busy($('#f-up'), async (f) => {
+    const p = pseudoOf(f.pseudo.value);
+    const birth = oldEnough(f.birth.value);
+    if (f.password.value.length < 8) throw new Error('Mot de passe trop court : au moins 8 caractères');
+    await pseudoFree(p);
+    const s = jwtOf(await ask(`${AUTH}/accounts:signUp?key=${KEY}`, { email: f.email.value.trim(), password: f.password.value, returnSecureToken: true }));
+    // Pseudo pris entre-temps : le compte est retiré, pour que le mail reste libre
+    try { await firstProfile(s, p, birth); } catch (e) { await ask(`${AUTH}/accounts:delete?key=${KEY}`, { idToken: s.id }).catch(() => {}); throw e; }
+    await enter(back(s));
+  });
+  busy($('#f-end'), async (f) => {
+    const p = pseudoOf(f.pseudo.value);
+    const birth = oldEnough(f.birth.value);
+    await pseudoFree(p);
+    await firstProfile(half, p, birth);
+    await enter(back(half));
+  });
+  busy($('#f-lost'), async (f) => {
+    await ask(`${AUTH}/accounts:sendOobCode?key=${KEY}`, { requestType: 'PASSWORD_RESET', email: f.email.value.trim() });
+    toast('Regarde tes mails : un lien t’attend pour changer ton mot de passe');
+    gate('f-in');
+  });
 
   /* ---------- Pages ---------- */
   let view = 'dl';
@@ -124,6 +180,7 @@
     if (way) slide($(`#v-${v}`), [{ opacity: 0, transform: `translateX(${way * 28}px)` }, { opacity: 1, transform: 'none' }], 320);
     bar.sync();
     tick(true);
+    fire('show', v);
   }
   for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => show(b.dataset.v));
   const face = (el, name, photo) => { el.textContent = photo ? '' : (name || '?')[0].toUpperCase(); el.style.backgroundImage = photo ? `url("${photo}")` : ''; };
@@ -136,7 +193,8 @@
     d.append(Object.assign(document.createElement('b'), { textContent: title }), Object.assign(document.createElement('span'), { textContent: sub }));
     li.append(d);
     for (const [label, cls, fn] of buttons) {
-      const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, textContent: t(label) });
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, textContent: label === '…' ? '' : t(label) });
+      if (label === '…') { b.innerHTML = ui.ic('more'); b.setAttribute('aria-label', t('Plus d’actions')); }
       b.addEventListener('click', async () => { b.disabled = true; try { await fn(); } catch (e) { toast(e.message); } b.disabled = false; });
       li.append(b);
     }
@@ -179,51 +237,136 @@
     const l = links.find((x) => x.state === 'taken');
     window.island.set(m ? { key: `in-${id}`, title: links.find((x) => x.id === id)?.name || t('Ton fichier'), text: t('Arrive sur ton iPhone'), p: m.p, go: () => { closeChat(); show('dl'); } }
       : d ? { key: d.id, title: d.name, text: d.p ? t('Garde Konvert ouvert') : d.text, p: d.p || undefined, go: () => { closeChat(); show('fr'); } }
-        : news || (l && { key: l.id, title: l.name || l.url.replace(/^https?:\/\/(www\.)?/, ''), text: t('Ton ordinateur télécharge'), p: l.percent ? l.percent / 100 : undefined, go: () => { closeChat(); show('dl'); } }));
+        : news || (l && { key: l.id, title: nameOf(l), text: t(l.kind === 'convert' ? 'Ton ordinateur convertit' : 'Ton ordinateur télécharge'), p: l.percent ? l.percent / 100 : undefined, go: () => { closeChat(); show('dl'); } }));
   }
 
   /* ---------- Liens envoyés à l'ordinateur ---------- */
   let links = [];
   const got = new Map(); // fichiers arrivés, gardés tant que l'app est ouverte
   const moving = new Map();
+  const nameOf = (l) => l.name || l.url.replace(/^https?:\/\/(www\.)?/, '');
+  const optsOf = (l) => { try { return JSON.parse(l.opts || '{}'); } catch { return {}; } };
   async function loadLinks() {
-    links = (await find('remote', 'uid', ses.uid)).sort((a, b) => b.at - a.at);
+    const all = await find('remote', 'uid', ses.uid);
+    // Ce qui part vers l'ordinateur n'est pas encore dans la base
+    links = [...all.filter((l) => l.kind !== 'set'), ...links.filter((l) => l.here && !all.some((x) => x.id === l.id))].sort((a, b) => b.at - a.at);
     paintLinks();
+  }
+  async function dropLink(l) {
+    links = links.filter((x) => x !== l);
+    got.delete(l.id);
+    sources.delete(l.id);
+    paintLinks();
+    await commit([del(`remote/${l.id}`)]);
+  }
+  function linkMenu(l, file) {
+    const acts = [];
+    if (file) acts.push(['Voir', () => window.shelf.view(file)], ['Garder dans ma bibliothèque', async () => { await window.shelf.keep(file); toast('Gardé dans ta bibliothèque'); }]);
+    if (l.url) acts.push(['Copier le lien', async () => { await navigator.clipboard.writeText(l.url); toast('Lien copié'); }]);
+    if (l.state === 'error' && l.url) acts.push(['Signaler que ça ne marche pas', () => report(l)]);
+    acts.push(['Supprimer', () => dropLink(l), true]);
+    menu(nameOf(l), acts);
+  }
+  // « Ça ne marche pas » : le lien part à l'équipe de Konvert
+  async function report(l) {
+    await commit([put(`reports/${newId()}`, { url: l.url.slice(0, 2000), error: String(l.error || '').slice(0, 500), version: window.VERSION, os: 'iPhone', uid: ses.uid, pseudo: ses.me.pseudo }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] })]);
+    toast('Merci ! Le lien est signalé');
+  }
+  async function again(l) {
+    const src = sources.get(l.id);
+    if (l.kind === 'convert' && !src) throw new Error('Choisis à nouveau le fichier dans Convertir');
+    await dropLink(l);
+    if (src) convertThere(src, l.format, optsOf(l));
+    else await sendLink(l.url, l.format, optsOf(l));
+  }
+  function linkRow(l) {
+    const m = moving.get(l.id);
+    const file = got.get(l.id);
+    const conv = l.kind === 'convert';
+    const late = l.state === 'new' && Date.now() - l.at > 60000;
+    const stays = l.state === 'done' && l.size === '0'; // une playlist reste sur l'ordinateur
+    const sub = m ? m.text : file ? `${t('Bien reçu')} · ${size(file.size)}`
+      : l.state === 'error' ? t(l.error) : late ? t('Ton ordinateur ne répond pas. Vérifie que Konvert est ouvert.')
+        : l.state === 'new' ? t('En attente de ton ordinateur') : l.state === 'taken' ? `${t(conv ? 'Ton ordinateur convertit' : 'Ton ordinateur télécharge')}${l.percent ? ` · ${l.percent} %` : '…'}`
+          : stays ? t('Playlist enregistrée sur ton ordinateur') : `${t('Prêt')} · ${size(+l.size)}`;
+    const acts = [];
+    if (file) acts.push(['Enregistrer', 'btn sm', () => save(file)]);
+    else if (!m && !stays && ['done', 'want', 'go'].includes(l.state)) acts.push(['Recevoir', 'btn sm', () => receive(l)]);
+    else if (!m && l.state === 'error') acts.push(['Réessayer', 'btn sm ghost', () => again(l)]);
+    if (!m && ['new', 'taken'].includes(l.state)) acts.push(['Annuler', 'x', () => dropLink(l)]);
+    else if (!m) acts.push(['…', 'x more', () => linkMenu(l, file)]);
+    const li = row(nameOf(l), sub, acts);
+    const s = $('span', li);
+    if (l.state === 'error' || late) s.classList.add('wrap');
+    s.classList.toggle('bad', l.state === 'error');
+    const bar = document.createElement('i');
+    bar.style.setProperty('--p', m ? m.p : l.state === 'taken' ? (l.percent || 0) / 100 : 0);
+    li.append(bar);
+    return fresh(l.id, li);
   }
   function paintLinks() {
     pulse();
-    $('#links-none').hidden = links.length > 0;
-    $('#links').replaceChildren(...links.map((l) => {
-      const m = moving.get(l.id);
-      const file = got.get(l.id);
-      const late = l.state === 'new' && Date.now() - l.at > 60000;
-      const sub = m ? m.text : file ? `${t('Bien reçu')} · ${size(file.size)}`
-        : l.state === 'error' ? t(l.error) : late ? t('Ton ordinateur ne répond pas. Vérifie que Konvert est ouvert.')
-          : l.state === 'new' ? t('En attente de ton ordinateur') : l.state === 'taken' ? `${t('Ton ordinateur télécharge')}${l.percent ? ` · ${l.percent} %` : '…'}`
-            : `${t('Prêt')} · ${size(+l.size)}`;
-      const acts = [];
-      if (file) acts.push(['Enregistrer', 'btn sm', () => save(file)]);
-      else if (!m && ['done', 'want', 'go'].includes(l.state)) acts.push(['Recevoir', 'btn sm', () => receive(l)]);
-      if (!m) acts.push(['Supprimer', 'x', async () => { await commit([del(`remote/${l.id}`)]); got.delete(l.id); links = links.filter((x) => x !== l); paintLinks(); }]);
-      const li = row(l.name || l.url.replace(/^https?:\/\/(www\.)?/, ''), sub, acts);
-      const s = $('span', li);
-      if (l.state === 'error' || late) s.classList.add('wrap');
-      s.classList.toggle('bad', l.state === 'error');
-      const bar = document.createElement('i');
-      bar.style.setProperty('--p', m ? m.p : l.state === 'taken' ? (l.percent || 0) / 100 : 0);
-      li.append(bar);
-      return fresh(l.id, li);
-    }));
+    const down = links.filter((l) => l.kind !== 'convert');
+    $('#links-none').hidden = down.length > 0;
+    $('#links').replaceChildren(...down.map(linkRow));
+    $('#cv-links').replaceChildren(...links.filter((l) => l.kind === 'convert').map(linkRow));
   }
+  const newId = () => crypto.randomUUID().replaceAll('-', '');
+  const sendLink = (url, format, opts = {}) => commit([put(`remote/${newId()}`, { uid: ses.uid, url, format, state: 'new', at: Date.now(), kind: 'link', opts: JSON.stringify(opts) }, { currentDocument: { exists: false } })]);
   busy($('#f-link'), async () => {
-    const url = $('#url').value.match(/https?:\/\/\S+/)?.[0];
-    if (!url || url.length > 2000) throw new Error('Ce n’est pas un lien');
-    const id = crypto.randomUUID().replaceAll('-', '');
-    await commit([put(`remote/${id}`, { uid: ses.uid, url, format: $('#fmt [aria-checked="true"]').dataset.f, state: 'new', at: Date.now() }, { currentDocument: { exists: false } })]);
+    const urls = [...new Set($('#url').value.match(/https?:\/\/\S+/g) || [])].filter((u) => u.length <= 2000).slice(0, 10);
+    if (!urls.length) throw new Error('Ce n’est pas un lien');
+    const { format, opts } = window.choice.dl(urls.length);
+    for (const url of urls) await sendLink(url, format, opts);
+    window.choice.reset('dl');
     $('#url').value = '';
     $('#url').blur();
     tick();
   });
+
+  /* ---------- Convertir avec l'ordinateur : le fichier part en direct, puis revient converti ---------- */
+  const sources = new Map(); // fichier de départ, pour réessayer
+  async function convertThere(file, format, opts) {
+    const id = newId();
+    const m = { text: t('Connexion à ton ordinateur…'), p: 0 };
+    const l = { id, uid: ses.uid, url: '', kind: 'convert', format, state: 'new', at: Date.now(), name: file.name, opts: JSON.stringify(opts), here: true };
+    sources.set(id, file);
+    moving.set(id, m);
+    links.unshift(l);
+    paintLinks();
+    const pc = new RTCPeerConnection(ICE);
+    const lock = await awake();
+    try {
+      const dc = pc.createDataChannel('konvert', { ordered: true });
+      await pc.setLocalDescription(await pc.createOffer());
+      await gathered(pc);
+      await commit([put(`remote/${id}`, { uid: ses.uid, url: '', format, state: 'new', at: l.at, kind: 'convert', opts: l.opts, name: file.name.slice(0, 300), size: file.size, offer: pc.localDescription.sdp }, { currentDocument: { exists: false } })]);
+      for (let i = 0; ; i++) {
+        if (i > 25) throw new Error('Ton ordinateur ne répond pas. Vérifie que Konvert est ouvert.');
+        await wait(2000);
+        const d = await get(`remote/${id}`);
+        if (!d) throw new Error('Annulé');
+        // Avant la 2.3.1, l'ordinateur ne sait pas convertir pour le téléphone et refuse le « lien »
+        if (d.state === 'error') throw new Error(['Lien refusé', 'Link refused', 'Link abgelehnt'].includes(d.error) ? 'Mets Konvert à jour sur ton ordinateur pour convertir depuis ton iPhone' : d.error);
+        if (d.answer) { await pc.setRemoteDescription({ type: 'answer', sdp: d.answer }); break; }
+      }
+      await opened(dc, 'Connexion directe impossible. Mets les deux sur le même Wi-Fi.');
+      await pour(dc, file, (p) => { m.p = p; m.text = `${Math.floor(p * 100)} % · ${t('Garde Konvert ouvert')}`; paintLinks(); });
+      l.state = 'taken';
+    } catch (e) {
+      toast(e.message);
+      // Rien n'est parti : la ligne disparaît, sauf si l'ordinateur a dit pourquoi
+      const d = await get(`remote/${id}`).catch(() => null);
+      if (d?.state !== 'error') { links = links.filter((x) => x.id !== id); if (d) commit([del(`remote/${id}`)]).catch(() => {}); }
+    }
+    pc.close();
+    lock?.release?.();
+    l.here = false;
+    moving.delete(id);
+    paintLinks();
+    tick(true);
+  }
+
   function choose(box) {
     const g = window.glide(box);
     box.addEventListener('click', (e) => {
@@ -233,7 +376,8 @@
     });
     return g;
   }
-  choose($('#fmt'));
+  const quick = choose($('#fmt'));
+  $('#fmt').addEventListener('click', () => window.choice.kind($('#fmt [aria-checked="true"]').dataset.f));
   const kinds = choose($('#cv-to'));
   $('#paste').addEventListener('click', async () => {
     try { $('#url').value = await navigator.clipboard.readText(); } catch { $('#url').focus(); toast('Colle le lien dans la case'); }
@@ -277,7 +421,7 @@
     const pc = new RTCPeerConnection(ICE);
     let lock;
     try {
-      lock = await navigator.wakeLock?.request('screen').catch(() => null);
+      lock = await awake();
       const dc = pc.createDataChannel('konvert', { ordered: true });
       dc.binaryType = 'arraybuffer';
       const done = collect(dc, (p) => { m.p = p; m.text = `${Math.floor(p * 100)} % · ${t('Garde Konvert ouvert')}`; paintLinks(); });
@@ -294,6 +438,7 @@
       }
       await opened(dc, 'Connexion directe impossible. Mets les deux sur le même Wi-Fi.');
       got.set(l.id, await done);
+      if (news?.key === l.id) news = null;
     } catch (e) { toast(e.message); }
     await wait(300); // le temps que la confirmation parte
     pc.close();
@@ -326,6 +471,7 @@
     $('#cv').hidden = false;
     $('#cv-out').hidden = true;
   });
+  $('#cv-more').addEventListener('click', () => window.choice.convert(source, (format, opts) => { $('#cv').hidden = true; convertThere(source, format, opts); }));
   async function toImage(file, f) {
     const url = URL.createObjectURL(file);
     try {
@@ -367,18 +513,21 @@
       $('#cv-res').textContent = `${result.name} · ${size(result.size)}`;
       $('#cv').hidden = true;
       $('#cv-out').hidden = false;
+      fire('converted', { format: f, image: f !== 'wav', size: result.size });
     } catch (err) { toast(err.said ? err.message : 'Ce format n’est pas lisible par ton téléphone'); }
     b.disabled = false;
     b.textContent = t('Convertir');
   });
   $('#cv-save').addEventListener('click', () => save(result).catch((e) => toast(e.message)));
+  $('#cv-keep').addEventListener('click', () => window.shelf.keep(result).then(() => toast('Gardé dans ta bibliothèque'), (e) => toast(e.message)));
 
   /* ---------- Amis et messages ---------- */
   const looks = new Map();
   let pals = [];
   async function loadFriends() {
     const me = ses.uid;
-    const [a, b, asks, unread, sends] = await Promise.all([find('friends', 'a', me), find('friends', 'b', me), find('requests', 'to', me), find('chats', 'unreadFor', me), find('transfers', 'to', me)]);
+    const [a, b, asks, unread, sends, sent] = await Promise.all([find('friends', 'a', me), find('friends', 'b', me), find('requests', 'to', me), find('chats', 'unreadFor', me), find('transfers', 'to', me), find('requests', 'from', me)]);
+    if (!ses) return;
     offers = sends.filter((x) => x.status === 'offer' && Date.now() - x.at < 6 * 60e3);
     paintMoves();
     $('#tell').hidden = !window.pings.can() || window.pings.on() || Notification.permission === 'denied' || !!localStorage.konvertLater;
@@ -396,11 +545,28 @@
       }],
       ['Refuser', 'x', async () => { await commit([del(`requests/${r.from}_${me}`)]); loadFriends(); }],
     ], true))));
+    $('#sent').replaceChildren(...sent.map((r) => fresh(`sent-${r.to}`, row(`@${r.toPseudo}`, t('En attente de sa réponse'), [['Annuler', 'x', async () => { await commit([del(`requests/${me}_${r.to}`)]); loadFriends(); }]], true))));
     $('#friends').replaceChildren(...list.map((f) => fresh(f.uid, row(`@${f.pseudo}`, wrote.has(f.uid) ? t('Nouveau message') : `${t('Niveau')} ${looks.get(f.uid).level || 1}`, [['Écris un message', 'btn sm ghost', () => openChat(f)]], true))));
     for (const b of $('#friends').querySelectorAll('.btn')) b.innerHTML = '<svg class="ic"><use href="#i-send"/></svg>', b.setAttribute('aria-label', t('Écris un message'));
+    [...$('#friends').children].forEach((li, i) => {
+      const f = Object.assign(list[i], looks.get(list[i].uid));
+      const who = document.createElement('button');
+      who.type = 'button';
+      who.className = 'open';
+      who.setAttribute('aria-label', `${t('Voir son profil')} @${f.pseudo}`);
+      who.addEventListener('click', () => window.people.profile(f));
+      li.prepend(who);
+      window.people.paint($('.av', li), f.look);
+    });
+    fire('friends', { friends: list, known: [...asks.map((r) => r.from), ...sent.map((r) => r.to)] });
   }
   busy($('#f-add'), async () => {
-    const p = $('#pseudo').value.trim().replace(/^@/, '').toLowerCase();
+    await addFriend($('#pseudo').value);
+    $('#pseudo').value = '';
+    loadFriends();
+  });
+  async function addFriend(name) {
+    const p = name.trim().replace(/^@/, '').toLowerCase();
     if (!/^[a-z0-9._]{3,24}$/.test(p)) throw new Error('Personne n’a ce pseudo');
     const o = await get(`usernames/${p}`);
     if (!o?.uid) throw new Error('Personne n’a ce pseudo');
@@ -409,10 +575,9 @@
     try {
       await commit([put(`requests/${ses.uid}_${o.uid}`, { from: ses.uid, to: o.uid, fromPseudo: ses.me.pseudo, toPseudo: p, at: Date.now() })]);
     } catch (e) { throw e.status === 403 ? new Error('Tu ne peux pas ajouter cette personne') : e; }
-    $('#pseudo').value = '';
     toast('Demande envoyée');
     window.pings.ring(token, { kind: 'ask', to: o.uid });
-  });
+  }
 
   /* ---------- Gros fichiers entre amis : en direct, les deux ont Konvert ouvert ---------- */
   let offers = [];
@@ -438,13 +603,30 @@
   }
   const awake = () => navigator.wakeLock?.request('screen').catch(() => null);
   const NOLINK = 'Connexion directe impossible avec ton ami. Réessaie, ou depuis un autre réseau.';
+  // Le fichier part morceau par morceau, puis l'autre appareil confirme
+  async function pour(dc, file, step) {
+    const ack = new Promise((res) => { dc.onmessage = (e) => res(typeof e.data === 'string' ? JSON.parse(e.data) : {}); });
+    dc.send(JSON.stringify({ name: file.name, size: file.size }));
+    dc.bufferedAmountLowThreshold = 1e6;
+    for (let o = 0; o < file.size;) {
+      const buf = await file.slice(o, o + 1048576).arrayBuffer();
+      for (let i = 0; i < buf.byteLength; i += 16384) {
+        if (dc.readyState !== 'open') throw new Error('La connexion a été coupée');
+        if (dc.bufferedAmount > 4e6) await Promise.race([new Promise((r) => { dc.onbufferedamountlow = r; }), wait(3000)]);
+        dc.send(buf.slice(i, i + 16384));
+      }
+      o += buf.byteLength;
+      step(o / file.size);
+    }
+    dc.send(JSON.stringify({ end: true }));
+    if (!(await Promise.race([ack, wait(120000).then(() => ({}))])).ok) throw new Error('La connexion a été coupée');
+  }
   async function direct(f, file) {
     const id = crypto.randomUUID().replaceAll('-', '');
     const m = newMove(id, file.name);
     const lock = await awake();
     try {
       const dc = m.pc.createDataChannel('konvert', { ordered: true });
-      const ack = new Promise((res) => { dc.onmessage = (e) => res(typeof e.data === 'string' ? JSON.parse(e.data) : {}); });
       await m.pc.setLocalDescription(await m.pc.createOffer());
       await gathered(m.pc);
       await commit([put(`transfers/${id}`, { from: ses.uid, to: f.uid, fromPseudo: ses.me.pseudo, name: file.name.slice(0, 200), size: file.size, offer: m.pc.localDescription.sdp, answer: '', status: 'offer', at: Date.now() }, { currentDocument: { exists: false } })]);
@@ -460,20 +642,7 @@
         if (Date.now() > until) throw new Error('Ton ami n’a pas répondu');
       }
       await opened(dc, NOLINK);
-      dc.send(JSON.stringify({ name: file.name, size: file.size }));
-      dc.bufferedAmountLowThreshold = 1e6;
-      for (let o = 0; o < file.size;) {
-        const buf = await file.slice(o, o + 1048576).arrayBuffer();
-        for (let i = 0; i < buf.byteLength; i += 16384) {
-          if (dc.readyState !== 'open') throw new Error('La connexion a été coupée');
-          if (dc.bufferedAmount > 4e6) await Promise.race([new Promise((r) => { dc.onbufferedamountlow = r; }), wait(3000)]);
-          dc.send(buf.slice(i, i + 16384));
-        }
-        o += buf.byteLength;
-        m.step(o / file.size);
-      }
-      dc.send(JSON.stringify({ end: true }));
-      if (!(await Promise.race([ack, wait(120000).then(() => ({}))])).ok) throw new Error('La connexion a été coupée');
+      await pour(dc, file, m.step);
       m.end(`${t('Envoyé à')} @${f.pseudo}`);
       toast(`${t('Envoyé à')} @${f.pseudo}`);
     } catch (e) { if (!m.no) { toast(e.message); m.end(t(e.message)); } } finally {
@@ -593,6 +762,7 @@
   }
   const pictures = new Map(); // adresse locale de chaque image affichée
   let shown = null;
+  let shownMsg = null;
   function bubble(m, a) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -608,7 +778,7 @@
       const put = (f) => { if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(f)); img.src = pictures.get(m.id); b.classList.add('ok'); };
       if (blobs.has(m.id)) put(blobs.get(m.id));
       else fileOf(m, a).then(put, () => { b.textContent = t('Image plus disponible'); b.disabled = true; });
-      b.addEventListener('click', () => { if (!pictures.has(m.id)) return; shown = blobs.get(m.id); $('#look img').src = pictures.get(m.id); $('#look').hidden = false; $('#msg').blur(); slide($('#look'), [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], 260); });
+      b.addEventListener('click', () => { if (!pictures.has(m.id)) return; shown = blobs.get(m.id); shownMsg = m; $('#look-del').hidden = m.from !== ses.uid; $('#look img').src = pictures.get(m.id); $('#look').hidden = false; $('#msg').blur(); slide($('#look'), [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], 260); });
       return b;
     }
     b.className = 'doc';
@@ -618,6 +788,7 @@
     say(m.up !== undefined ? 'Envoi…' : blobs.has(m.id) ? 'Enregistrer' : 'Recevoir');
     b.addEventListener('click', async () => {
       if (m.up !== undefined) return;
+      if (blobs.has(m.id) && m.from === ses.uid) return menu(a.name, [['Enregistrer', () => save(blobs.get(m.id))], ['Supprimer pour nous deux', wipe(m), true]]);
       // L'iPhone n'ouvre le partage que juste après un toucher : d'abord recevoir, puis enregistrer
       if (blobs.has(m.id)) return save(blobs.get(m.id)).catch((e) => toast(e.message));
       say('Réception…');
@@ -626,6 +797,7 @@
     return b;
   }
   $('#look-x').addEventListener('click', () => { $('#look').hidden = true; });
+  $('#look-del').addEventListener('click', () => { const m = shownMsg; $('#look').hidden = true; wipe(m)().catch((e) => toast(e.message)); });
   $('#look-save').addEventListener('click', () => save(shown).catch((e) => toast(e.message)));
   $('#clip').addEventListener('click', () => $('#clip-in').click());
   $('#clip-in').addEventListener('change', async (e) => {
@@ -686,10 +858,26 @@
       const e = li(`${m.from === ses.uid ? 'mine' : ''}${a ? ' att' : ''}${m.up !== undefined ? ' up' : ''}`, a ? '' : m.text);
       if (a) { e.dataset.id = m.id; e.style.setProperty('--p', m.up || 0); e.append(bubble(m, a)); }
       if (first) seen.add(m.id); else fresh(m.id, e);
+      if (!a && m.from === ses.uid) e.addEventListener('click', () => ownMenu(m));
       e.title = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
     }
     $('#msgs').replaceChildren(...out);
     $('#msgs').scrollTop = 1e9;
+  }
+  // Toucher un de ses messages : le copier ou l'effacer pour les deux
+  const wipe = (m) => async () => {
+    const f = who;
+    const parts = attached(m)?.parts || 0;
+    if (parts) await commit(Array.from({ length: parts }, (_, i) => del(`parts/${m.id}-${i}`))).catch(() => {});
+    await commit([del(`chats/${pair(ses.uid, f.uid)}/messages/${m.id}`)]);
+    msgs = msgs.filter((x) => x !== m);
+    if (who === f) paintChat();
+  };
+  function ownMenu(m) {
+    menu(t('Ton message'), [
+      ...(attached(m) ? [] : [['Copier', async () => { await navigator.clipboard.writeText(m.text); toast('Message copié'); }]]),
+      ['Supprimer pour nous deux', wipe(m), true],
+    ]);
   }
   $('#f-msg .btn').addEventListener('mousedown', (e) => e.preventDefault()); // le clavier reste ouvert quand on envoie
   busy($('#f-msg'), async () => {
@@ -726,23 +914,7 @@
     tick();
   }
   $('#back').addEventListener('click', () => closeChat());
-  // Glisser depuis le bord gauche ferme la conversation, comme dans les apps de l'iPhone
-  let pull = null;
-  $('#chat').addEventListener('touchstart', (e) => { const p = e.touches[0]; pull = navigator.standalone && e.touches.length === 1 && p.clientX < 28 ? { x: p.clientX, t: e.timeStamp, d: 0 } : null; }, { passive: true });
-  $('#chat').addEventListener('touchmove', (e) => {
-    if (!pull) return;
-    e.preventDefault();
-    pull.d = Math.max(0, e.touches[0].clientX - pull.x);
-    $('#chat').style.transform = `translateX(${pull.d}px)`;
-  }, { passive: false });
-  for (const n of ['touchend', 'touchcancel']) $('#chat').addEventListener(n, (e) => {
-    if (!pull) return;
-    const { d, t: t0 } = pull;
-    pull = null;
-    if (n === 'touchend' && (d > innerWidth * 0.35 || (d > 40 && d / (e.timeStamp - t0) > 0.5))) return closeChat(d);
-    $('#chat').style.transform = '';
-    if (d) slide($('#chat'), [{ transform: `translateX(${d}px)` }, { transform: 'none' }], 260);
-  });
+  edge($('#chat'), closeChat);
   // Le clavier de l'iPhone passe par-dessus la page : la conversation prend la place qui reste
   let tall = 0;
   const fit = () => {
@@ -770,28 +942,31 @@
   window.visualViewport?.addEventListener('scroll', fit);
 
   /* ---------- Démarrage ---------- */
-  $('#out').addEventListener('click', signOut);
   function start() {
     $('#install').hidden = $('#auth').hidden = true;
     $('#app').hidden = false;
-    const p = ses.me;
-    face($('#me-av'), p.name || p.pseudo, photoOf(p.avatar));
-    $('#me-name').textContent = p.name || p.pseudo;
-    $('#me-pseudo').textContent = `@${p.pseudo}`;
-    $('#me-bio').textContent = p.bio || '';
+    paintMe();
     // Un raccourci de l'iPhone peut ouvrir /app?url=… avec le lien déjà en place
     const u = new URLSearchParams(location.search).get('url');
     if (/^https?:\/\//.test(u || '')) { $('#url').value = u; history.replaceState(null, '', '/app'); }
     show('dl');
     window.pings.refresh(token);
-    paintPings();
     navigator.clearAppBadge?.().catch(() => {});
     const o = new URLSearchParams(location.search).get('open');
     if (o) { history.replaceState(null, '', '/app'); goTo(o); }
+    fire('start');
+  }
+  function paintMe() {
+    const p = ses.me;
+    face($('#me-av'), p.name || p.pseudo, photoOf(p.avatar));
+    $('#me-name').textContent = p.name || p.pseudo;
+    $('#me-pseudo').textContent = `@${p.pseudo}`;
+    $('#me-bio').textContent = p.bio || '';
   }
   window.konvertGo = (o) => { if (ses) goTo(o); }; // un toucher sur la Dynamic Island, dans l'app iPhone
   // Une notification touchée ouvre le bon endroit : les téléchargements, les amis ou une discussion
   async function goTo(o) {
+    await window.pages.closeAll();
     if (o === 'dl' || o === 'fr') { await closeChat(); return show(o); }
     if (who?.uid === o) return loadChat(true);
     if (!pals.length) await loadFriends().catch(() => {});
@@ -800,22 +975,23 @@
     if (f) openChat(f);
   }
   navigator.serviceWorker?.addEventListener('message', (e) => { if (ses && e.data?.open) goTo(e.data.open); });
-  $('#pings').hidden = !!window.webkit?.messageHandlers?.island; // l'app iPhone ne reçoit pas les notifications d'une page web
-  const paintPings = () => $('#pings').setAttribute('aria-checked', window.pings.on());
   async function ringMe(on) {
     try {
       await (on ? window.pings.enable(token) : window.pings.disable(token));
       toast(on ? 'Notifications activées' : 'Notifications coupées');
     } catch (e) { toast(e.message); }
-    paintPings();
+    fire('pings');
   }
-  $('#pings').addEventListener('click', () => ringMe(!window.pings.on()));
   $('#tell-yes').addEventListener('click', () => { $('#tell').hidden = true; ringMe(true); });
   $('#tell-no').addEventListener('click', () => { $('#tell').hidden = true; localStorage.konvertLater = '1'; });
-  const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-  if (ses) start();
-  else if (!installed && /iPhone|iPad|Android/.test(navigator.userAgent)) $('#install').hidden = false;
-  else $('#auth').hidden = false;
-  $('#skip').addEventListener('click', () => { $('#install').hidden = true; $('#auth').hidden = false; });
-  if ('serviceWorker' in navigator && !X.store) navigator.serviceWorker.register('/app/sw.js', { scope: '/app' });
+  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, openChat, ringMe, signOut, pseudoOf, pseudoFree, quick, get ses() { return ses; }, get pals() { return pals; }, get view() { return view; }, looks };
+  // Les autres fichiers sont chargés après celui-ci : on démarre quand tout est là
+  addEventListener('DOMContentLoaded', () => {
+    const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    if (ses) start();
+    else if (!installed && /iPhone|iPad|Android/.test(navigator.userAgent)) $('#install').hidden = false;
+    else $('#auth').hidden = false;
+    $('#skip').addEventListener('click', () => { $('#install').hidden = true; $('#auth').hidden = false; });
+    if ('serviceWorker' in navigator && !X.store) navigator.serviceWorker.register('/app/sw.js', { scope: '/app' });
+  });
 })();

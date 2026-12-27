@@ -203,6 +203,27 @@ pub fn stats_bump(key: &str) -> Value {
     save_stats(st)
 }
 
+/// What my other devices did: added to the counters, never taken away
+pub fn stats_add(more: &Value) -> Value {
+    let mut st = base_stats();
+    for (k, v) in more.as_object().into_iter().flatten() {
+        if let Some(n) = v.as_f64().filter(|n| *n > 0.0 && *n < 1e15) {
+            bump(&mut st, k, n as i64);
+        }
+    }
+    let mut f = st.get("formats").and_then(|f| f.as_object()).cloned().unwrap_or_default();
+    for (k, v) in more["formats"].as_object().into_iter().flatten().filter(|(k, _)| k.len() <= 5) {
+        bump(&mut f, k, v.as_i64().unwrap_or(0).max(0));
+    }
+    st.insert("formats".into(), Value::Object(f));
+    let mut days: Vec<String> = st.get("days").and_then(|d| d.as_array()).into_iter().flatten().chain(more["days"].as_array().into_iter().flatten()).filter_map(|d| d.as_str().map(String::from)).collect();
+    days.sort();
+    days.dedup();
+    let skip = days.len().saturating_sub(60);
+    st.insert("days".into(), json!(days[skip..]));
+    save_stats(st)
+}
+
 /* ---------- Queue: a few downloads at a time, the others wait ---------- */
 
 fn max_parallel() -> usize {
@@ -423,7 +444,7 @@ pub fn start_convert(o: Value) -> String {
             if formats::get(&format).is_none() {
                 return Err(Fail::Msg(format!("Format non pris en charge : {format}")));
             }
-            let dir = if setting("convertNextToSource") != false && !cfg!(target_os = "android") { input.parent().map(Path::to_path_buf).unwrap_or_else(output_dir) } else { output_dir() };
+            let dir = if setting("convertNextToSource") != false && !cfg!(target_os = "android") && o["phone"] != true { input.parent().map(Path::to_path_buf).unwrap_or_else(output_dir) } else { output_dir() };
             std::fs::create_dir_all(&dir).map_err(|e| Fail::Msg(e.to_string()))?;
             let out = {
                 let mut reserved = RESERVED.lock().unwrap();
@@ -442,6 +463,9 @@ pub fn start_convert(o: Value) -> String {
         }
         if let Some(out) = output {
             RESERVED.lock().unwrap().remove(&out);
+        }
+        if o["phone"] == true {
+            crate::transfer::passed(&input);
         }
     });
     id
