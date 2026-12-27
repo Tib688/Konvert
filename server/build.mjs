@@ -11,8 +11,9 @@ const take = async (p) => {
 };
 
 // L'icône aux couleurs du logo de l'app, sans transparence (l'iPhone mettrait du noir) :
-// le fond sombre devient vert, le dessin blanc devient sombre
-const LIME = [198, 244, 92];
+// le fond sombre devient vert, le dessin blanc devient sombre.
+// Le vert est un dégradé : avec les icônes sombres, l'iPhone efface un fond uni et l'icône devient toute noire
+const LIME = [[228, 255, 146], [156, 216, 42]];
 const DARK = [12, 14, 19];
 function fill(png) {
   const parts = [];
@@ -48,7 +49,8 @@ function fill(png) {
     for (let x = 0; x < w; x++) {
       const i = y * row + x * 4;
       const k = Math.max(0, Math.min(1, ((px[i] / 255) * (px[i + 3] / 255) - 0.2) / 0.8));
-      for (let c = 0; c < 3; c++) out[y * (w * 3 + 1) + 1 + x * 3 + c] = Math.round(DARK[c] * k + LIME[c] * (1 - k));
+      const d = (x / (w - 1) + y / (h - 1)) / 2;
+      for (let c = 0; c < 3; c++) out[y * (w * 3 + 1) + 1 + x * 3 + c] = Math.round(DARK[c] * k + (LIME[0][c] + (LIME[1][c] - LIME[0][c]) * d) * (1 - k));
     }
   }
   const chunk = (type, data) => {
