@@ -2701,7 +2701,7 @@
   const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r].name}</span>`;
   // Konverto en 3D (Three.js) n'est chargé qu'au moment où on en a besoin : l'app démarre plus vite
   let k3d;
-  const whenK3D = () => (k3d ||= import('./konverto3d.js').then(() => window.Konverto3D));
+  const whenK3D = () => (k3d ||= import('./konverto3d.js').then(async () => { await window.Konverto3D.ready; return window.Konverto3D; }));
   (window.requestIdleCallback || setTimeout)(() => whenK3D(), { timeout: 4000 });
 
   function fameOnStats(st) {
@@ -2746,7 +2746,7 @@
     $$('.trophy-pop').forEach((p) => p.remove());
     document.body.append(el);
     setTimeout(() => { el.classList.add('leaving'); setTimeout(() => el.remove(), 250); }, 5200);
-    kvViewer?.react('joy');
+    kvViewer?.react('celebrate');
   }
 
   /* --- Défis de la semaine --- */
@@ -2915,6 +2915,7 @@
     $('#kv-canvas').onpointerdown = (e) => { tickleX = e.clientX; tickleY = e.clientY; };
     $('#kv-canvas').onpointerup = onTickle;
     setTimeout(() => say(kvNew.length ? 'J’ai de nouveaux habits ! On essaie ?' : 'Coucou ! On s’habille ?'), 500);
+    kvViewer.react('wave');
   }
   let tickleAt = 0, tickleX = 0, tickleY = 0;
   function onTickle(e) {
@@ -3121,7 +3122,7 @@
     const K = await whenK3D();
     otherViewer?.dispose();
     otherViewer = K.createKonverto(freshCanvas('#kvv-canvas'), { look: f.look || {} });
-    setTimeout(() => otherViewer?.react('joy'), 300);
+    setTimeout(() => otherViewer?.react('wave'), 300);
   }
   $('#kvv-close').addEventListener('click', () => {
     closeModal('#kv-view-modal');
