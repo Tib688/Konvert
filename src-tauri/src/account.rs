@@ -379,9 +379,25 @@ async fn fetch_role(tok: &str) {
         Err(e) if e.code == "OFFLINE" => {}
         r => {
             let role = r.ok().flatten().and_then(|d| d.get("role").and_then(|r| r.as_str()).map(String::from)).filter(|r| r == "owner" || r == "admin");
+            // Team accounts wear every skin: the protected ones come from a document only they can read
+            let skins = match &role {
+                Some(_) => match get_doc("extras/skins", Some(tok)).await {
+                    Err(e) if e.code == "OFFLINE" => session_get("extras"),
+                    d => json!(extra_ids(d.ok().flatten().and_then(|d| d.get("ids").and_then(|v| v.as_str()).map(String::from)).as_deref())),
+                },
+                None => Value::Null,
+            };
             session_set("role", json!(role));
+            session_set("extras", skins);
         }
     }
+}
+fn extra_ids(list: Option<&str>) -> Vec<String> {
+    list.unwrap_or("").split_whitespace().filter(|id| id.len() == 16 && LOOK_VAL.is_match(id)).take(50).map(String::from).collect()
+}
+pub fn account_extras() -> Value {
+    load();
+    if session_get("role").is_string() { session_get("extras") } else { Value::Null }
 }
 pub fn account_role() -> Option<String> {
     load();
@@ -913,5 +929,10 @@ mod look_tests {
         assert_eq!(skin("lava", None)["skin"], "lava");
         assert_eq!(skin("lava", None)["face"], "glasses3d");
         assert_eq!(skin("lava", None)["outfit"], "hoodie");
+    }
+    #[test]
+    fn extra_ids_are_checked() {
+        assert_eq!(extra_ids(Some("abcdefgh12345678  ../etc/passwd abc\n0123456789abcdef")), ["abcdefgh12345678", "0123456789abcdef"]);
+        assert!(extra_ids(None).is_empty());
     }
 }

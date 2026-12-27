@@ -455,7 +455,7 @@ pub fn profile_view() -> Value {
     }
     json!({
         "name": setting("profileName"), "handle": setting("profileHandle"), "bio": setting("profileBio"),
-        "avatar": if ok { json!(file_url(Path::new(&a))) } else { Value::Null }, "role": role(),
+        "avatar": if ok { json!(file_url(Path::new(&a))) } else { Value::Null }, "role": role(), "extras": account::account_extras(),
     })
 }
 fn avatar_data(f: &str) -> String {

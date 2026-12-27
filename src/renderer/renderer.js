@@ -2059,7 +2059,7 @@
   $('#cp-out').addEventListener('click', async () => {
     account = await k.accountSignOut();
     renderAccount();
-    profile = { ...profile, role: (await k.profileGet()).role };
+    { const { role, extras } = await k.profileGet(); profile = { ...profile, role, extras }; }
     renderProfile();
     $('#cp-pseudo').value = '';
     authStep('welcome');
@@ -2171,7 +2171,7 @@
     account = await k.accountSignOut();
     renderAccount();
     // Le badge et le panneau admin suivent le compte
-    profile = { ...profile, role: (await k.profileGet()).role };
+    { const { role, extras } = await k.profileGet(); profile = { ...profile, role, extras }; }
     renderProfile();
     toast('Tu es déconnecté', 'ok');
     openAuth('welcome');
@@ -2698,7 +2698,8 @@
   const kvOwned = () => W.owned(fame.done, [...(settingsCache.seasonal || []), ...(settingsCache.weeklyItems || []), ...(settingsCache.chestItems || []).filter((id) => W.ITEMS[id])]);
   // Skins : ceux d'admin et d'owner suivent le rôle du compte et ne sont jamais annoncés aux autres
   const kvSkins = () => new Set([...(settingsCache.chestItems || []).filter((id) => W.SKINS[id] && !W.SKINS[id].role), ...(settingsCache.extraSkins || []),
-    ...(profile.role ? ['admin'] : []), ...(profile.role === 'owner' ? ['owner'] : [])]);
+    // L'owner et les admins ont tous les skins, tant que le compte garde son rôle
+    ...(profile.role ? [...Object.keys(W.SKINS).filter((id) => !W.SKINS[id].role), ...(profile.extras || []), 'admin'] : []), ...(profile.role === 'owner' ? ['owner'] : [])]);
   // Le niveau compte les succès et les défis de la semaine réussis
   const withWeekly = (r) => ({ ...r, level: W.levelOf(r.xp + (settingsCache.weeklyXp || 0)) });
   const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r]?.name || 'Secret'}</span>`;
@@ -2738,7 +2739,7 @@
   }
 
   /* --- Coffres surprises --- */
-  const chestHave = () => new Set(settingsCache.chestItems || []);
+  const chestHave = () => new Set([...(settingsCache.chestItems || []), ...kvSkins()]);
   const chestsEarned = () => W.chestsEarned(fameStats, fame.level.level, settingsCache.weeklyWins || 0);
   const chestPool = () => Object.keys(W.inChest).filter((id) => !chestHave().has(id)).length;
   function chestsLeft() {
@@ -3094,7 +3095,7 @@
     const box = $('#kv-items');
     if (kvSlot === 'colors') return renderColors(box);
     const skins = kvSkins();
-    const shut = (settingsCache.extraSkins || []).filter((id) => !W.SKINS[id]);
+    const shut = [...skins].filter((id) => !W.SKINS[id]);
     if (shut.length && kvSlot === 'skin') Promise.all(shut.map((id) => window.KExtra.open(id))).then(() => kvSlot === 'skin' && renderWardrobe(), () => { /* fichier absent */ });
     const has = (id) => (kvSlot === 'skin' ? skins : owned).has(id);
     const inSlot = kvSlot === 'skin' ? Object.entries(W.SKINS).filter(([id, it]) => !it.role || skins.has(id)) : Object.entries(W.ITEMS).filter(([, it]) => it.slot === kvSlot);

@@ -44,6 +44,12 @@ service cloud.firestore {
       return request.auth != null && get(/databases/$(db)/documents/roles/$(request.auth.uid)).data.role == 'owner';
     }
 
+    // Skins réservés à l'équipe : lus par l'owner et les admins, modifiables seulement depuis la console Firebase
+    match /extras/{id} {
+      allow get: if request.auth != null && get(/databases/$(db)/documents/roles/$(request.auth.uid)).data.role in ['owner', 'admin'];
+      allow list, write: if false;
+    }
+
     // Message de l'équipe : lisible par tous, écrit seulement par l'owner
     match /config/announce {
       allow get: if true;
