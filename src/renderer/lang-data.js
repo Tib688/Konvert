@@ -1,6 +1,11 @@
 // Konvert's interface in English and German. Keys are the French texts of the interface.
 // Patterns: {1}, {2}… stand for the parts that change (numbers, names).
-window.KV_LANG_DATA = {"words":{"Télécharger depuis le navigateur, sans copier le lien":["Download from the browser, without copying the link","Direkt aus dem Browser herunterladen, ohne den Link zu kopieren"],
+window.KV_LANG_DATA = {"words":{"Habit mystère":["Mystery outfit","Geheimnisvolles Outfit"],
+"Récompense surprise":["Surprise reward","Überraschungsbelohnung"],
+"À découvrir":["To discover","Zu entdecken"],
+"Surprise":["Surprise","Überraschung"],
+"Surprise ! Réussis des succès et des défis pour le découvrir.":["Surprise! Complete achievements and challenges to discover it.","Überraschung! Schaffe Erfolge und Herausforderungen, um es zu entdecken."],
+"Télécharger depuis le navigateur, sans copier le lien":["Download from the browser, without copying the link","Direkt aus dem Browser herunterladen, ohne den Link zu kopieren"],
 "Ajoute l’extension Konvert à Chrome, Edge, Brave ou Opera : un bouton envoie la vidéo de la page à Konvert. Le fichier et les étapes sont sur la page GitHub de Konvert.":["Add the Konvert extension to Chrome, Edge, Brave or Opera: a button sends the video on the page to Konvert. The file and the steps are on Konvert’s GitHub page.","Füge die Konvert-Erweiterung zu Chrome, Edge, Brave oder Opera hinzu: Ein Knopf schickt das Video der Seite an Konvert. Die Datei und die Schritte stehen auf der GitHub-Seite von Konvert."],
 "Mise à jour en un clic":["One-click updates","Updates mit einem Klick"],
 "Dès la prochaine version, un clic sur « Mise à jour disponible » suffit : Konvert s’installe et redémarre tout seul.":["From the next version on, one click on “Update available” is enough: Konvert installs it and restarts on its own.","Ab der nächsten Version reicht ein Klick auf „Update verfügbar“: Konvert installiert sie und startet von selbst neu."],

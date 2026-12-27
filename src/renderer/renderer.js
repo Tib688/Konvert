@@ -2796,11 +2796,15 @@
     const item = W.ITEMS[wk.item];
     const doneN = wk.challenges.filter((c) => ws.done[c.id]).length;
     $('#wk-left').textContent = `Nouveaux défis dans ${timeLeft(wk.ends - Date.now())}`;
-    $('#wk-prize-name').textContent = item.name;
+    // Un habit pas encore gagné reste une surprise : ni son nom, ni son image
+    const known = kvOwned().has(wk.item);
+    $('#wk-prize-name').textContent = known ? item.name : 'Habit mystère';
     $('#wk-prize-state').textContent = ws.won ? 'Gagné ! Il est dans ta garde-robe' : `Réussis les 3 défis · ${doneN} / 3`;
     $('#fame-weekly').classList.toggle('won', !!ws.won);
-    whenK3D().then((K) => { $('#wk-prize-img').src = K.itemThumb(wk.item, item.slot, cleanLook(kvLook).accent); });
-    $('#wk-prize').onclick = () => { kvSlot = item.slot; showView('konverto'); };
+    $('#wk-prize').classList.toggle('mystery', !known);
+    if (known) whenK3D().then((K) => { $('#wk-prize-img').src = K.itemThumb(wk.item, item.slot, cleanLook(kvLook).accent); });
+    else $('#wk-prize-img').removeAttribute('src');
+    $('#wk-prize').onclick = () => { if (known) kvSlot = item.slot; showView('konverto'); };
     $('#wk-list').replaceChildren(...wk.challenges.map((c, i) => {
       const ok = !!ws.done[c.id];
       const val = ok ? c.goal : Math.min(c.goal, c.value(fameStats, ws.base, wk.start));
@@ -2857,9 +2861,9 @@
       $('p', li).textContent = t.desc;
       $('.trophy-prog i', li).style.transform = `scaleX(${val / t.goal})`;
       $('.trophy-prog span', li).textContent = ok ? `Réussi le ${new Date(fameEarned[t.id] || Date.now()).toLocaleDateString(KV_LOCALE)}` : `${val} / ${t.goal}`;
-      $('.trophy-reward span', li).textContent = item ? item.name : 'Konverto en or';
+      $('.trophy-reward span', li).textContent = !ok ? 'Récompense surprise' : item ? item.name : 'Konverto en or';
       $('.trophy-reward', li).addEventListener('click', () => {
-        if (item) kvSlot = item.slot; else kvSlot = 'colors';
+        if (ok) kvSlot = item ? item.slot : 'colors';
         showView('konverto');
       });
       return li;
@@ -2946,8 +2950,9 @@
     }));
     const box = $('#kv-items');
     if (kvSlot === 'colors') return renderColors(box);
-    const items = Object.entries(W.ITEMS).filter(([, it]) => it.slot === kvSlot)
-      .sort(([a, x], [b, y]) => owned.has(b) - owned.has(a) || Object.keys(W.RARITY).indexOf(x.rarity) - Object.keys(W.RARITY).indexOf(y.rarity));
+    const inSlot = Object.entries(W.ITEMS).filter(([, it]) => it.slot === kvSlot);
+    const items = inSlot.filter(([id]) => owned.has(id))
+      .sort(([, x], [, y]) => Object.keys(W.RARITY).indexOf(x.rarity) - Object.keys(W.RARITY).indexOf(y.rarity));
     const none = document.createElement('button');
     none.type = 'button';
     none.className = 'kv-item none';
@@ -2955,29 +2960,16 @@
     none.innerHTML = `<div class="kv-thumb">${icon('x', 'ic lg')}</div><b>Rien</b><span>Retirer</span>`;
     none.addEventListener('click', () => wear(kvSlot, null));
     box.replaceChildren(none, ...items.map(([id, it]) => {
-      const has = owned.has(id);
-      const t = W.trophyFor(id);
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = `kv-item r-${it.rarity}${has ? '' : ' locked'}`;
+      b.className = `kv-item r-${it.rarity}`;
       b.setAttribute('aria-pressed', String(kvLook[kvSlot] === id));
-      b.innerHTML = `<div class="kv-thumb"><img alt="" /></div><b></b>${has ? rarityChip(it.rarity) : `<span class="kv-lock">${icon('lock', 'ic sm')}<em></em></span>`}${kvNew.includes(id) ? '<span class="kv-new">Nouveau</span>' : ''}`;
+      b.innerHTML = `<div class="kv-thumb"><img alt="" /></div><b></b>${rarityChip(it.rarity)}${kvNew.includes(id) ? '<span class="kv-new">Nouveau</span>' : ''}`;
       $('b', b).textContent = it.name;
-      const thisWeek = it.weekly && W.weekly().item === id;
-      if (!has) $('em', b).textContent = it.weekly ? (thisWeek ? 'Défis de cette semaine' : 'Défis de la semaine') : it.season !== undefined ? (it.season === 11 ? 'En décembre' : 'En octobre') : `« ${t?.name} »`;
       whenK3D().then((K) => { $('img', b).src = K.itemThumb(id, it.slot, kvLook.accent); });
-      b.addEventListener('click', () => {
-        if (!has) {
-          kvViewer?.react('sad');
-          say(it.weekly
-            ? (thisWeek ? 'Réussis les 3 défis de la semaine et il est à moi !' : 'Celui-là revient avec les défis d’une autre semaine !')
-            : it.season !== undefined ? 'Celui-là, il arrive plus tard dans l’année !' : `Il faut d’abord réussir « ${t?.name} » !`);
-          return;
-        }
-        wear(kvSlot, kvLook[kvSlot] === id ? null : id);
-      });
+      b.addEventListener('click', () => wear(kvSlot, kvLook[kvSlot] === id ? null : id));
       return b;
-    }));
+    }), ...inSlot.slice(items.length).map(mysteryItem));
     // Les nouveautés de cette case ont été vues
     const seen = kvNew.filter((id) => W.ITEMS[id]?.slot === kvSlot);
     if (seen.length) {
@@ -2985,6 +2977,18 @@
       k.setSettings({ kvNew });
       updateFameBadges();
     }
+  }
+  // Un habit pas encore gagné : la même case pour tous, rien dedans ne dit lequel c'est
+  function mysteryItem() {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'kv-item locked';
+    b.innerHTML = '<div class="kv-thumb"><i aria-hidden="true">?</i></div><b>À découvrir</b><span>Surprise</span>';
+    b.addEventListener('click', () => {
+      kvViewer?.react('talk');
+      say('Surprise ! Réussis des succès et des défis pour le découvrir.');
+    });
+    return b;
   }
   function renderColors(box) {
     const lv = fame.level.level;
@@ -2999,8 +3003,8 @@
         b.className = `kv-swatch${ok ? '' : ' locked'}`;
         b.setAttribute('aria-pressed', String(kvLook[key] === c.id));
         b.title = ok ? c.name : c.trophy ? 'Succès « Hall of Fame »' : `Niveau ${c.level}`;
-        b.style.setProperty('--sw', `#${palette[c.id].toString(16).padStart(6, '0')}`);
-        b.innerHTML = `<i></i><span></span>`;
+        if (ok) b.style.setProperty('--sw', `#${palette[c.id].toString(16).padStart(6, '0')}`);
+        b.innerHTML = `<i>${ok ? '' : '?'}</i><span></span>`;
         $('span', b).textContent = ok ? c.name : c.trophy ? 'Tous les succès' : `Niv. ${c.level}`;
         b.addEventListener('click', () => {
           if (!ok) { kvViewer?.react('sad'); say(c.trophy ? 'Celle-là, il faut tous les succès !' : `Monte au niveau ${c.level} pour celle-là !`); return; }

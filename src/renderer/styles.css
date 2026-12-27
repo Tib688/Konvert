@@ -1110,9 +1110,13 @@ body.compact .composer-icon { display: none; }
 .kv-item.none span { font-size: 11px; color: var(--text-3); }
 .kv-item.r-mythic:not(.locked) .kv-thumb { background: radial-gradient(circle at 50% 40%, rgba(255, 182, 54, 0.3), transparent 60%), conic-gradient(from 0deg, rgba(255, 95, 109, 0.12), rgba(255, 195, 113, 0.12), rgba(92, 225, 166, 0.12), rgba(92, 200, 255, 0.12), rgba(161, 124, 255, 0.12), rgba(255, 95, 109, 0.12)), var(--raised); }
 .kv-item.locked { cursor: help; }
-.kv-item.locked .kv-thumb img { filter: grayscale(1) brightness(0.55); opacity: 0.6; }
-.kv-lock { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-3); text-align: center; }
-.kv-lock em { font-style: normal; }
+.kv-item.locked .kv-thumb { background: var(--raised); }
+.kv-item.locked .kv-thumb i, .weekly-prize.mystery .weekly-prize-img::before { font: 600 32px/1 var(--display); color: var(--text-3); }
+.kv-item.locked b { color: var(--text-2); }
+.kv-item.locked > span { font-size: 11px; color: var(--text-3); }
+.weekly-prize.mystery .weekly-prize-img { display: grid; place-items: center; }
+.weekly-prize.mystery .weekly-prize-img::before { content: "?"; }
+.weekly-prize.mystery .weekly-prize-img img { display: none; }
 .kv-new { position: absolute; top: 6px; right: 6px; height: 18px; padding: 0 6px; border-radius: 6px; font-size: 10px; font-weight: 700; color: #fff; background: #ff5f6d; }
 @media (hover: hover) and (pointer: fine) { .kv-item:not(.locked):hover { border-color: color-mix(in srgb, var(--rc, #fff) 60%, var(--line)); } }
 .kv-colors h3 { margin: 4px 0 8px; font-size: 13px; color: var(--text-2); font-weight: 600; }
@@ -1121,7 +1125,7 @@ body.compact .composer-icon { display: none; }
 .kv-swatch i { width: 40px; height: 40px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8, transparent 45%), var(--sw); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15); transition: transform 160ms var(--ease), box-shadow var(--fast) var(--ease); }
 .kv-swatch:active i { transform: scale(0.92); }
 .kv-swatch[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
-.kv-swatch.locked i { filter: grayscale(0.7) brightness(0.6); }
+.kv-swatch.locked i { display: grid; place-items: center; background: var(--raised); font: 600 18px/1 var(--display); color: var(--text-3); }
 .kv-tip { margin: 0; font-size: 12px; color: var(--text-3); }
 @media (max-width: 1100px) { .kv-layout { grid-template-columns: 1fr; } #kv-canvas { min-height: 420px; } .fame-hero { flex-wrap: wrap; } .fame-level { width: 100%; } .fame-rarities { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
