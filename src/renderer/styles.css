@@ -816,8 +816,8 @@ kbd { display: inline-grid; place-items: center; min-width: 22px; height: 22px; 
 
 /* Nouveautés après une mise à jour */
 .news-card { position: relative; width: min(460px, 100%); padding-top: 24px; }
-.news-ghost { position: absolute; right: 72px; top: 0; width: 124px; translate: 0 -78%; pointer-events: none; animation: news-peek 420ms var(--ease) 120ms both; }
-@keyframes news-peek { from { translate: 0 -40%; opacity: 0; } }
+.news-ghost { position: absolute; right: 72px; top: 0; width: 124px; translate: 0 -100%; pointer-events: none; animation: news-peek 420ms var(--ease) 120ms both; }
+@keyframes news-peek { from { translate: 0 -78%; opacity: 0; } }
 .news-kicker { display: block; margin-bottom: 2px; font: 500 12px/16px var(--mono); color: var(--sec-help); }
 .news-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
 .news-list li { display: flex; gap: 14px; animation: guide-in 320ms var(--ease) both; animation-delay: calc(160ms + var(--i) * 60ms); }
@@ -990,7 +990,7 @@ body.compact #download-btn { flex: 1; justify-content: center; }
 .announce { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; padding: 10px 12px 10px 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--line-strong); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2); transition: opacity 200ms var(--ease), transform 200ms var(--ease); }
 @starting-style { .announce { opacity: 0; transform: translateY(-6px); } }
 .announce[hidden] { display: none; }
-.announce img { width: 56px; flex: none; }
+.announce img { width: 60px; flex: none; align-self: flex-end; margin: -10px 0 -10px; }
 .announce div { flex: 1; min-width: 0; }
 .announce b { font-size: 12px; color: var(--text-3); font-weight: 500; }
 .announce p { margin: 2px 0 0; font-size: 14px; line-height: 20px; color: var(--text); text-wrap: pretty; white-space: pre-line; }
@@ -1303,7 +1303,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .fr-card-acts .fr-send { flex: 1; }
 .fr-remove.sure { color: var(--err); border-color: color-mix(in srgb, var(--err) 40%, transparent); }
 .fr-empty { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 32px 16px; text-align: center; color: var(--text-3); }
-.fr-empty img { width: 72px; margin-bottom: 8px; }
+.fr-empty img { width: 96px; margin-bottom: 12px; border-bottom: 1px solid var(--line-strong); }
 .fr-empty b { color: var(--text); font-weight: 600; }
 .fr-note { display: flex; gap: 8px; align-items: flex-start; margin: 32px 0 0; font-size: 12px; color: var(--text-3); max-width: 640px; }
 .fr-note .ic { flex: none; margin-top: 1px; }

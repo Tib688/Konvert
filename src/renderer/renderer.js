@@ -1787,7 +1787,8 @@
     k.setSettings({ seenVersion: s.appVersion });
     if (!s.firstRun && NEWS[s.appVersion]) openNews(s.appVersion);
   }
-  function openNews(v) {
+  function openNews(v = settingsCache.appVersion) {
+    if (!NEWS[v]) v = Object.keys(NEWS)[0];
     $('#news-version').textContent = `Version ${v}`;
     $('#news-list').replaceChildren(...NEWS[v].map(([ic, title, text], i) => {
       const li = document.createElement('li');
@@ -1843,6 +1844,12 @@
       filterHelp();
     }
   });
+  // Captures dans la langue de l'app
+  const helpShots = () => $$('.guide-shot img').forEach((i) => {
+    i.src = `img/help/${i.src.match(/([a-z]+)(-\w+)?\.webp$/)[1]}${KV.lang === 'en' ? '' : `-${KV.lang}`}.webp`;
+  });
+  helpShots();
+  document.addEventListener('kv-lang', helpShots);
   $('#help-chips').addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
     if (!chip) return;
