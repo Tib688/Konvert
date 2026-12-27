@@ -1,22 +1,22 @@
-## What's new in Konvert 2.2
+## What's new in Konvert 2.3
 
-### 👻 A brand new Konverto
-- Konverto has been **completely redrawn and animated**: he moves, reacts and looks better from every angle
-- New pictures of him all over the app and in the **Help** page, now in English, French and German
+### 💬 Chat with your friends
+- **Write to your friends** right inside Konvert, on your computer and on your phone
+- Open a friend's **profile** to see their photo, their bio and their Konverto
+- **Friend suggestions**: find the friends of your friends. It's off until you turn it on, and you can block anyone
 
-### 🎁 Surprise chests
-- Win a chest **every 10 files**, **at each new level** and **for each week of challenges you complete**
-- Already using Konvert? **A few chests are waiting for you** in the Hall of Fame
-- Each one holds an outfit or a skin you don't have yet, from Basic to Mythic
+### 🍏 Konvert on iPhone
+- Open **[konvert-auth.vercel.app/app](https://konvert-auth.vercel.app/app)** in Safari, tap **Share**, then **Add to Home Screen**: Konvert opens like a real app
+- **Send a link from your iPhone**: your computer downloads it and passes you the file. Konvert has to be open on your computer
+- Convert your photos and videos, and chat with your friends
+- To link it, open **Settings** on your computer, then **Link an iPhone**
 
-### 👕 A much bigger wardrobe
-- **More than 90 outfits and skins**: hats, glasses, real clothes, wings, a samurai helmet, a tiger skin, ruby, chrome, frost…
-- **Skins change Konverto from head to toe**, face included
-- What you haven't won yet **stays a surprise**
+### 🔔 News on Discord
+- Signed in with Discord? The **Konvert bot** can write to you when a new version is out, with what changes
+- You can turn it off in **Settings**
 
-### 🧩 Download from your browser
-- A new **extension for Chrome, Edge, Brave and Opera**: one click sends the video on the page to Konvert, without copying the link
-- It works on a computer, with Konvert 2.2 installed. The file is at the bottom of this page
+### 👻 A new opening on phones
+- Konverto now **pulls the app up himself** when you open Konvert. Tap the screen to skip it
 
 ### 🛠️ Fixes
-- The last texts that were still in French now show up in **English and German**
+- On Android, the keyboard no longer opens on its own when you enter a conversation

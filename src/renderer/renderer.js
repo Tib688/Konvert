@@ -1775,6 +1775,12 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.3.0': [
+      ['chat', 'Écris à tes amis', 'Discute avec tes amis dans Konvert et ouvre leur profil pour voir leur photo, leur bio et leur Konverto.'],
+      ['users', 'Trouve des gens que tu connais', 'Active les suggestions dans Amis pour voir les amis de tes amis. Tu peux bloquer quelqu’un à tout moment.'],
+      ['download', 'Konvert sur iPhone', 'Dans les réglages de ton ordinateur, relie ton iPhone : envoie-lui un lien, il télécharge et te passe le fichier.'],
+      ['spark', 'Les nouveautés sur Discord', 'Connecté avec Discord ? Le bot Konvert peut t’écrire à chaque nouvelle version. Tu peux le couper dans les réglages.'],
+    ],
     '2.2.0': [
       ['ghost', 'Un tout nouveau Konverto', 'Konverto a été entièrement redessiné et animé : il bouge, il réagit, et il est plus beau sous tous les angles.'],
       ['trophy', 'Des coffres surprises', 'Gagne un coffre tous les 10 fichiers, à chaque niveau et à chaque semaine de défis terminée. Ouvre-les dans le Hall of Fame.'],
@@ -2186,7 +2192,7 @@
     const u = account.user;
     const via = { google: 'avec Google', discord: 'avec Discord' }[u?.provider] || '';
     $('#acc-email').textContent = u ? u.email || `@${u.pseudo || profile.handle}` : 'Pas connecté';
-    $('#acc-hint').textContent = u ? `@${u.pseudo || profile.handle} · connecté ${via ? `${via} ` : ''}sur cet ordinateur, même après les mises à jour` : '';
+    $('#acc-hint').textContent = u ? `@${u.pseudo || profile.handle} · connecté ${via ? `${via} ` : ''}sur cet appareil, même après les mises à jour` : '';
     $('#acc-out').hidden = !u;
     setTimeout(scheduleFriends, 200);
   }

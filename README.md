@@ -6,7 +6,7 @@
 
 <p align="center">
   Save a video from a link, or change the format of a file.<br>
-  Free, no ads, for Windows, Mac and Android.
+  Free, no ads, for Windows, Mac and Android. Also on your iPhone.
 </p>
 
 <p align="center">
@@ -40,8 +40,9 @@
 | --- | --- |
 | 📥 **Download** | A video or a song from YouTube, TikTok, X, Instagram, Twitch, SoundCloud and **1,000+ other sites**. Pick the format (MP4, MP3, FLAC…), the quality, only part of the video, or subtitles |
 | 🔄 **Convert** | Your own files: a video to a GIF, a clip to MP3, a MOV to MP4. Presets for **Discord, WhatsApp, Instagram and TikTok**, a maximum file size, cropping, speed, rotation, or no sound |
-| 👥 **Friends** | Add your friends by their username, see their Konverto and **send them files directly**, from one computer to another |
-| 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off** |
+| 👥 **Friends** | Add your friends by their username, **chat with them**, see their profile and their Konverto, and **send them files directly**, from one computer to another |
+| 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off**. On iPhone, **send a link to your computer** and get the file back |
+| 🔔 **On Discord** | The Konvert bot can write to you when a **new version** is out. You can turn it off |
 | 🧩 **In your browser** | A **Download with Konvert** button for Chrome, Edge, Brave and Opera, without copying the link |
 | 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with the outfits and skins you win: **achievements, weekly challenges and 🎁 surprise chests** |
 | ⌨️ **Keyboard** | **⌘K / Ctrl K** to paste a link, switch page or format in a few letters |
@@ -79,6 +80,7 @@
 5. [🧩 Browser extension](#5-browser-extension)
 6. [🔁 Update](#6-update)
 7. [❓ FAQ](#7-faq)
+8. [🍏 Add to iPhone](#8-add-to-iphone)
 
 ---
 
@@ -95,6 +97,7 @@ Open the **[latest release page](https://github.com/Tib688/Konvert/releases/late
 | 🍏 Mac with an Apple chip (M1, M2, M3, M4…) | **Recent Mac** |
 | 🍎 Mac with an Intel processor | **Older Mac** |
 | 📱 Android phone | **Konvert for Android** |
+| 🍏 iPhone | Nothing to download: see **[Add to iPhone](#8-add-to-iphone)** |
 | 📟 Android phone older than about 2017 | **32-bit version** |
 
 > 💡 **Not sure which Mac you have?** Click the Apple menu in the top-left corner of the screen, then **About This Mac**. If the "Chip" line says **Apple M…**, pick **Recent Mac**. If it says **Intel**, pick **Older Mac**.
@@ -220,6 +223,19 @@ On a computer, in your **Downloads** folder, inside a **Konvert** subfolder. You
 <details>
 <summary>📱 <b>Is there an iPhone version?</b></summary>
 
-Not for now: Apple doesn't let apps like Konvert be installed outside the App Store.
+Yes, as a web app you add to your Home Screen. It converts files, chats with your friends and sends links to your computer, which downloads them. See **[Add to iPhone](#8-add-to-iphone)**.
 
 </details>
+
+<a id="8-add-to-iphone"></a>
+
+## 🍏 8. Add to iPhone
+
+1. On your iPhone, open **[konvert-auth.vercel.app/app](https://konvert-auth.vercel.app/app)** in **Safari**.
+2. Tap **Share**, then **Add to Home Screen**.
+3. On your computer, open Konvert **2.3 or newer**, go to **Settings** and click **Link an iPhone**. A code appears.
+4. Open Konvert from your iPhone's Home Screen and type the code.
+
+Paste a link on your iPhone: your computer downloads the video and passes you the file. **Konvert has to be open on your computer**, and both devices work best on the same Wi-Fi.
+
+> 🔒 The code works once, for 10 minutes. Don't give it to anyone: it opens your account.
