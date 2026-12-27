@@ -2715,7 +2715,7 @@
     ...(profile.role ? [...Object.keys(W.SKINS).filter((id) => !W.SKINS[id].role), ...(profile.extras || []), 'admin'] : []), ...(profile.role === 'owner' ? ['owner'] : [])]);
   // Le niveau compte les succès et les défis de la semaine réussis
   const withWeekly = (r) => ({ ...r, level: W.levelOf(r.xp + (settingsCache.weeklyXp || 0)) });
-  const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r]?.name || (r === 'dev' ? 'Dev Team' : 'Secret')}</span>`;
+  const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r]?.name || ({ dev: 'Dev Team', owner: 'Owner' }[r] || 'Secret')}</span>`;
   // Konverto en 3D (Three.js) n'est chargé qu'au moment où on en a besoin : l'app démarre plus vite
   let k3d;
   const whenK3D = () => (k3d ||= import('./konverto3d.js').then(async () => { await window.Konverto3D.ready; return window.Konverto3D; }));
@@ -3087,7 +3087,7 @@
   $('#kv-left').addEventListener('click', () => { kvViewer?.turn(-0.12); addMove('L'); });
   $('#kv-right').addEventListener('click', () => { kvViewer?.turn(0.12); addMove('R'); });
 
-  const rank = (it) => (W.RARITY[it.rarity] ? Object.keys(W.RARITY).indexOf(it.rarity) : it.rarity === 'dev' ? 10 : 9);
+  const rank = (it) => (W.RARITY[it.rarity] ? Object.keys(W.RARITY).indexOf(it.rarity) : ({ dev: 10, owner: 11 }[it.rarity] || 9));
   function renderWardrobe() {
     const owned = kvOwned();
     const total = Object.keys(W.ITEMS).length;
@@ -3192,7 +3192,7 @@
     kvViewer?.setLook(kvLook, { celebrate: !!id });
     if (id) {
       const r = (slot === 'skin' ? W.SKINS[id] : W.ITEMS[id])?.rarity;
-      const pool = PRAISE_R[r === 'dev' ? 'mythic' : r] || PRAISE;
+      const pool = PRAISE_R[r === 'dev' || r === 'owner' ? 'mythic' : r] || PRAISE;
       say(pool[Math.floor(Math.random() * pool.length)]);
       k.statBump('outfits');
     } else say('Hop, au naturel !');

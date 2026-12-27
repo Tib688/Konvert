@@ -140,7 +140,7 @@
     ruby: { name: 'Rubis', rarity: 'mythic' },
     stained: { name: 'Vitrail', rarity: 'mythic' },
     admin: { name: 'Admin', rarity: 'dev', role: true },
-    owner: { name: 'Owner', rarity: 'dev', role: true },
+    owner: { name: 'Owner', rarity: 'owner', role: true },
   };
   // Ce qui ne va pas ensemble (un sweat et une écharpe) : le dernier mis gagne, l'autre est retiré
   function compatible(look, last) {
