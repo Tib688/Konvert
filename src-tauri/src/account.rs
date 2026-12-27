@@ -642,8 +642,8 @@ pub async fn delete_report(id: &str) -> R<()> {
 
 /* ---------- Konverto visible to others ---------- */
 
-const LOOK_KEYS: [&str; 8] = ["head", "face", "neck", "back", "ears", "fx", "body", "accent"];
-static LOOK_VAL: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-z]{0,16}$").unwrap());
+const LOOK_KEYS: [&str; 10] = ["head", "face", "neck", "outfit", "back", "ears", "fx", "body", "accent", "skin"];
+static LOOK_VAL: Lazy<Regex> = Lazy::new(|| Regex::new(r"^[a-z0-9]{0,16}$").unwrap());
 fn clean_look(l: &Value) -> Value {
     let mut m = Map::new();
     for k in LOOK_KEYS {
@@ -653,6 +653,19 @@ fn clean_look(l: &Value) -> Value {
     }
     Value::Object(m)
 }
+/// The admin and owner skins are only shown to friends when the account really has the role
+fn role_look(l: &Value, role: Option<&str>) -> Value {
+    let mut v = clean_look(l);
+    let allowed = match v["skin"].as_str() {
+        Some("owner") => role == Some("owner"),
+        Some("admin") => matches!(role, Some("owner" | "admin")),
+        _ => true,
+    };
+    if !allowed {
+        v.as_object_mut().map(|m| m.remove("skin"));
+    }
+    v
+}
 pub async fn publish_look(d: &Value) -> R<bool> {
     let pseudo = js_str(session_get("profile").get("pseudo"));
     if pseudo.is_empty() {
@@ -661,7 +674,7 @@ pub async fn publish_look(d: &Value) -> R<bool> {
     let tok = token().await?;
     let level = crate::util::js_int(d.get("level")).unwrap_or(0).clamp(1, 99);
     let trophies = crate::util::js_int(d.get("trophies")).unwrap_or(0).clamp(0, 99);
-    let fields = json!({ "pseudo": sv(pseudo), "look": sv(clean_look(&d["look"]).to_string()), "level": sv(level.to_string()), "trophies": sv(trophies.to_string()) });
+    let fields = json!({ "pseudo": sv(pseudo), "look": sv(role_look(&d["look"], account_role().as_deref()).to_string()), "level": sv(level.to_string()), "trophies": sv(trophies.to_string()) });
     commit(json!([{ "update": { "name": doc_path(&format!("looks/{}", uid())), "fields": fields } }]), &tok).await?;
     Ok(true)
 }
@@ -884,4 +897,21 @@ pub async fn transfer_delete(id: &str) -> R<()> {
     let tok = token().await?;
     commit(json!([{ "delete": doc_path(&format!("transfers/{id}")) }]), &tok).await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::*;
+
+    #[test]
+    fn role_skins_need_the_role() {
+        let skin = |s: &str, role| role_look(&json!({ "skin": s, "head": "cap", "face": "glasses3d", "outfit": "hoodie" }), role);
+        assert_eq!(skin("owner", None).get("skin"), None);
+        assert_eq!(skin("owner", Some("admin")).get("skin"), None);
+        assert_eq!(skin("owner", Some("owner"))["skin"], "owner");
+        assert_eq!(skin("admin", Some("admin"))["skin"], "admin");
+        assert_eq!(skin("lava", None)["skin"], "lava");
+        assert_eq!(skin("lava", None)["face"], "glasses3d");
+        assert_eq!(skin("lava", None)["outfit"], "hoodie");
+    }
 }

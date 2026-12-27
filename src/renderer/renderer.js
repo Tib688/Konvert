@@ -2696,6 +2696,9 @@
   var kvSlot = 'head';
   var kvNew = [];
   const kvOwned = () => W.owned(fame.done, [...(settingsCache.seasonal || []), ...(settingsCache.weeklyItems || [])]);
+  // Skins : ceux d'admin et d'owner suivent le rôle du compte et ne sont jamais annoncés aux autres
+  const kvSkins = () => new Set([...(settingsCache.skins || []).filter((id) => W.SKINS[id] && !W.SKINS[id].role),
+    ...(profile.role ? ['admin'] : []), ...(profile.role === 'owner' ? ['owner'] : [])]);
   // Le niveau compte les succès et les défis de la semaine réussis
   const withWeekly = (r) => ({ ...r, level: W.levelOf(r.xp + (settingsCache.weeklyXp || 0)) });
   const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r].name}</span>`;
@@ -2802,7 +2805,7 @@
     $('#wk-prize-state').textContent = ws.won ? 'Gagné ! Il est dans ta garde-robe' : `Réussis les 3 défis · ${doneN} / 3`;
     $('#fame-weekly').classList.toggle('won', !!ws.won);
     $('#wk-prize').classList.toggle('mystery', !known);
-    if (known) whenK3D().then((K) => { $('#wk-prize-img').src = K.itemThumb(wk.item, item.slot, cleanLook(kvLook).accent); });
+    if (known) whenK3D().then((K) => K.itemThumb(wk.item, item.slot, cleanLook(kvLook).accent)).then((src) => { $('#wk-prize-img').src = src; });
     else $('#wk-prize-img').removeAttribute('src');
     $('#wk-prize').onclick = () => { if (known) kvSlot = item.slot; showView('konverto'); };
     $('#wk-list').replaceChildren(...wk.challenges.map((c, i) => {
@@ -2902,7 +2905,8 @@
     if (b && (b.trophy ? fame.done.includes(b.trophy) : lv >= b.level)) out.body = b.id;
     const a = W.ACCENT.find((c) => c.id === l.accent);
     if (a && lv >= a.level) out.accent = a.id;
-    return out;
+    if (kvSkins().has(l.skin)) out.skin = l.skin;
+    return W.compatible(out);
   }
   async function openKonverto() {
     kvLook = cleanLook(settingsCache.konvertoLook || {});
@@ -2937,7 +2941,7 @@
     const total = Object.keys(W.ITEMS).length;
     $('#kv-count').textContent = `${[...owned].length} / ${total} habits`;
     $('#kv-lv').textContent = `Niv. ${fame.level.level}`;
-    const tabs = [...W.SLOTS, { id: 'colors', name: 'Couleurs' }];
+    const tabs = [...W.SLOTS, { id: 'skin', name: 'Skins' }, { id: 'colors', name: 'Couleurs' }];
     $('#kv-slots').replaceChildren(...tabs.map((s) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -2951,8 +2955,11 @@
     }));
     const box = $('#kv-items');
     if (kvSlot === 'colors') return renderColors(box);
-    const inSlot = Object.entries(W.ITEMS).filter(([, it]) => it.slot === kvSlot);
-    const items = inSlot.filter(([id]) => owned.has(id))
+    const skins = kvSkins();
+    const has = (id) => (kvSlot === 'skin' ? skins : owned).has(id);
+    const inSlot = kvSlot === 'skin' ? Object.entries(W.SKINS).filter(([id, it]) => !it.role || skins.has(id)) : Object.entries(W.ITEMS).filter(([, it]) => it.slot === kvSlot);
+    const hidden = inSlot.filter(([id]) => !has(id)).length;
+    const items = inSlot.filter(([id]) => has(id))
       .sort(([, x], [, y]) => Object.keys(W.RARITY).indexOf(x.rarity) - Object.keys(W.RARITY).indexOf(y.rarity));
     const none = document.createElement('button');
     none.type = 'button';
@@ -2967,10 +2974,10 @@
       b.setAttribute('aria-pressed', String(kvLook[kvSlot] === id));
       b.innerHTML = `<div class="kv-thumb"><img alt="" /></div><b></b>${rarityChip(it.rarity)}${kvNew.includes(id) ? '<span class="kv-new">Nouveau</span>' : ''}`;
       $('b', b).textContent = it.name;
-      whenK3D().then((K) => { $('img', b).src = K.itemThumb(id, it.slot, kvLook.accent); });
+      whenK3D().then((K) => K.itemThumb(id, it.slot || 'skin', kvLook.accent)).then((src) => { $('img', b).src = src; });
       b.addEventListener('click', () => wear(kvSlot, kvLook[kvSlot] === id ? null : id));
       return b;
-    }), ...inSlot.slice(items.length).map(mysteryItem));
+    }), ...(hidden ? [mysteryItem(hidden)] : []));
     // Les nouveautés de cette case ont été vues
     const seen = kvNew.filter((id) => W.ITEMS[id]?.slot === kvSlot);
     if (seen.length) {
@@ -2979,12 +2986,13 @@
       updateFameBadges();
     }
   }
-  // Un habit pas encore gagné : la même case pour tous, rien dedans ne dit lequel c'est
-  function mysteryItem() {
+  // Les habits pas encore gagnés : une seule case avec leur nombre, rien dedans ne dit lesquels
+  function mysteryItem(count) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'kv-item locked';
-    b.innerHTML = '<div class="kv-thumb"><i aria-hidden="true">?</i></div><b>À découvrir</b><span>Surprise</span>';
+    b.innerHTML = '<div class="kv-thumb"><i aria-hidden="true">?</i></div><b>À découvrir</b><span class="num"></span>';
+    $('span', b).textContent = `+${count}`;
     b.addEventListener('click', () => {
       kvViewer?.react('talk');
       say('Surprise ! Réussis des succès et des défis pour le découvrir.');
@@ -3023,11 +3031,13 @@
     if (before === id) return;
     kvLook = { ...kvLook };
     if (id) kvLook[slot] = id; else delete kvLook[slot];
+    kvLook = W.compatible(kvLook, slot);
+    if (slot === 'body' || slot === 'accent') delete kvLook.skin; // choisir une couleur enlève le skin
     settingsCache = { ...settingsCache, konvertoLook: kvLook };
     k.setSettings({ konvertoLook: kvLook });
     kvViewer?.setLook(kvLook, { celebrate: !!id });
     if (id) {
-      const r = W.ITEMS[id]?.rarity;
+      const r = (slot === 'skin' ? W.SKINS[id] : W.ITEMS[id])?.rarity;
       const pool = PRAISE_R[r] || PRAISE;
       say(pool[Math.floor(Math.random() * pool.length)]);
       k.statBump('outfits');
@@ -3039,7 +3049,7 @@
   /* --- Partager --- */
   async function shareCard() {
     const K = await whenK3D();
-    const shot = kvViewer ? kvViewer.snapshot(900) : K.renderLook(kvLook, 900);
+    const shot = await (kvViewer ? kvViewer.snapshot(900) : K.renderLook(kvLook, 900));
     const img = await new Promise((res) => { const i = new Image(); i.onload = () => res(i); i.src = shot; });
     const c = document.createElement('canvas');
     c.width = 1080;
@@ -3227,7 +3237,7 @@
         </div>`;
       $('b', li).textContent = `@${f.pseudo}`;
       $('.fr-info span', li).textContent = f.look ? `Niveau ${f.level} · ${f.trophies} succès` : 'Konverto pas encore habillé';
-      try { $('img', li).src = K.renderLook({ body: 'white', accent: 'orange', ...(f.look || {}) }, 160); } catch { /* sans image */ }
+      K.renderLook({ body: 'white', accent: 'orange', ...(f.look || {}) }, 160).then((src) => { $('img', li).src = src; }, () => { /* sans image */ });
       const look = () => (f.look ? showFriendKonverto(f) : toast(`@${f.pseudo} n’a pas encore habillé son Konverto`));
       $('.fr-kv', li).addEventListener('click', look);
       $('.fr-look', li).addEventListener('click', look);

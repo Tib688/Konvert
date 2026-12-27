@@ -17,7 +17,7 @@ export const ACCENT_COLORS = {
 
 /* ---------- Petits outils ---------- */
 const mat = (color, o = {}) => new THREE.MeshPhysicalMaterial({ color, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.35, ...o });
-const metal = (color, o = {}) => new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness: 0.25, ...o });
+const metal = (color, o = {}) => new THREE.MeshStandardMaterial({ color, metalness: 0.85, roughness: 0.25, envMap: studio(), ...o });
 const mesh = (geo, m, pos, rot, scale) => {
   const x = new THREE.Mesh(geo, m);
   if (pos) x.position.set(...pos);
@@ -34,6 +34,22 @@ function canvasTex(w, h, draw) {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
+}
+// Un petit studio photo (ciel clair, deux lampes, sol sombre) qui se reflète dans les métaux
+let studioTex = null;
+function studio() {
+  if (studioTex) return studioTex;
+  studioTex = canvasTex(512, 256, (g, w, h) => {
+    const sky = g.createLinearGradient(0, 0, 0, h);
+    [[0, '#dfe6f5'], [0.45, '#8f98ad'], [0.55, '#4a4f60'], [1, '#1d1f28']].forEach(([p, c]) => sky.addColorStop(p, c));
+    g.fillStyle = sky;
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#ffffff';
+    g.fillRect(60, 40, 70, 80);
+    g.fillRect(330, 30, 110, 60);
+  });
+  studioTex.mapping = THREE.EquirectangularReflectionMapping;
+  return studioTex;
 }
 const stripes = (a, b, n = 8, diag = false) => canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = a;
@@ -66,7 +82,7 @@ const onBody = (y, ang = 0, out = 0) => {
 };
 /* ---------- Les habits ----------
    Chaque habit va dans une case : tête, visage, cou, dos, oreilles ou effet. */
-const HIDES_ANTENNA = ['cap', 'beret', 'party', 'wizard', 'santa', 'witch', 'nightcap', 'tophat', 'propeller'];
+const HIDES_ANTENNA = ['party', 'wizard', 'santa', 'witch', 'nightcap', 'tophat', 'propeller'];
 function bentCone(color, { r = 0.5, h = 1, bend = 0.5, tex = null } = {}) {
   // Un bonnet qui retombe : un cône lisse dont la pointe se courbe sur le côté
   const g = new THREE.Group();
@@ -121,26 +137,6 @@ function faceAnchor(obj, y, x = 0, out = 0.02) {
 }
 
 const BUILDERS = {
-  cap(acc) {
-    const g = new THREE.Group();
-    const red = mat(0xe5484d);
-    g.add(mesh(new THREE.SphereGeometry(0.6, 48, 20, 0, TAU, 0, Math.PI / 2), red, [0, 0, 0], null, [1, 0.58, 1]));
-    const brim = mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.035, 40, 1, false, -Math.PI / 2, Math.PI), red, [0, 0.01, 0.42], null, [1, 1, 0.95]);
-    g.add(brim);
-    g.add(mesh(new THREE.SphereGeometry(0.05, 16, 12), mat(0xc13a3f), [0, 0.35, 0]));
-    g.add(mesh(new THREE.TorusGeometry(0.6, 0.025, 8, 64), mat(0xffffff), [0, 0.01, 0], [Math.PI / 2, 0, 0]));
-    g.position.y = 1.69;
-    g.rotation.x = -0.1;
-    return g;
-  },
-  beret() {
-    const g = new THREE.Group();
-    g.add(mesh(new THREE.SphereGeometry(0.66, 40, 20), mat(0x7a1f3d, { roughness: 0.9, clearcoat: 0 }), [0, 0, 0], null, [1, 0.28, 1]));
-    g.add(mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.12, 12), mat(0x5c1730), [0, 0.2, 0]));
-    g.position.set(0.05, 1.84, -0.02);
-    g.rotation.z = -0.28;
-    return g;
-  },
   party() {
     const g = new THREE.Group();
     const t = stripes('#ff5fa2', '#ffd23f', 10, true);
@@ -197,21 +193,6 @@ const BUILDERS = {
     g.add(mesh(new THREE.TorusGeometry(0.54, 0.07, 14, 48), mat(0xcfe0ff, { roughness: 1, clearcoat: 0 }), [0, 0.02, 0], [Math.PI / 2, 0, 0]));
     g.position.y = 1.76;
     g.rotation.z = 0.1;
-    return g;
-  },
-  crown() {
-    const g = new THREE.Group();
-    const gold = metal(0xf5c542);
-    g.add(mesh(new THREE.CylinderGeometry(0.42, 0.38, 0.2, 48, 1, true), new THREE.MeshStandardMaterial({ color: 0xf5c542, metalness: 0.9, roughness: 0.22, side: THREE.DoubleSide }), [0, 0, 0]));
-    const gems = [0xe5484d, 0x3d8bff, 0x2fc26b];
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU;
-      g.add(mesh(new THREE.ConeGeometry(0.075, 0.2, 12), gold, [Math.sin(a) * 0.41, 0.19, Math.cos(a) * 0.41]));
-      g.add(mesh(new THREE.SphereGeometry(0.03, 12, 10), gold, [Math.sin(a) * 0.41, 0.3, Math.cos(a) * 0.41]));
-      if (i % 2 === 0) g.add(mesh(new THREE.SphereGeometry(0.045, 16, 12), new THREE.MeshPhysicalMaterial({ color: gems[i % 3], roughness: 0.05, transmission: 0.3, clearcoat: 1 }), [Math.sin(a) * 0.405, 0.0, Math.cos(a) * 0.405]));
-    }
-    g.position.y = 1.87;
-    g.rotation.z = 0.08;
     return g;
   },
   headband() {
@@ -296,34 +277,10 @@ const BUILDERS = {
     faceAnchor(g, 0.8, 0, 0.04);
     return g;
   },
-  scarf() {
-    const g = new THREE.Group();
-    const t = stripes('#2fc26b', '#f4f5f7', 6);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(6, 1);
-    const m = mat(0xffffff, { map: t, roughness: 0.9, clearcoat: 0 });
-    g.add(mesh(new THREE.TorusGeometry(radiusAt(0.84) + 0.02, 0.1, 18, 64), m, [0, 0.84, 0], [Math.PI / 2, 0, 0]));
-    const tail = mesh(new THREE.BoxGeometry(0.2, 0.5, 0.06, 2, 6, 1), m);
-    tail.position.copy(onBody(0.62, 0.45, 0.09));
-    tail.rotation.set(0.12, 0.45, 0.12);
-    g.add(tail);
-    return g;
-  },
-  cape() {
-    const g = new THREE.Group();
-    const geo = new THREE.CylinderGeometry(0.8, 1.06, 0.84, 40, 10, true, Math.PI / 2 + 0.25, Math.PI - 0.5);
-    geo.userData.base = geo.attributes.position.array.slice();
-    const m = new THREE.MeshPhysicalMaterial({ color: 0xd6303a, roughness: 0.6, sheen: 1, sheenColor: 0xff8080, side: THREE.DoubleSide });
-    const c = mesh(geo, m, [0, 0.46, 0]);
-    c.userData.wave = true;
-    g.add(c);
-    g.add(mesh(new THREE.TorusGeometry(radiusAt(0.87) + 0.03, 0.035, 10, 64), metal(0xf5c542), [0, 0.87, 0], [Math.PI / 2, 0, 0]));
-    return g;
-  },
-  wings(acc, gold = false) {
+  goldwings() {
     const g = new THREE.Group();
     const geo = new THREE.ExtrudeGeometry(wingShape(), { depth: 0.04, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 3, curveSegments: 24 });
-    const m = gold ? metal(0xf5c542, { roughness: 0.3 }) : new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.5, iridescence: 0.6, sheen: 0.5 });
+    const m = metal(0xf5c542, { roughness: 0.3 });
     for (const s of [-1, 1]) {
       const pivot = new THREE.Group();
       pivot.position.set(s * 0.25, 1.0, -0.62);
@@ -334,7 +291,6 @@ const BUILDERS = {
     }
     return g;
   },
-  goldwings(acc) { return BUILDERS.wings(acc, true); },
   dj(acc) {
     const g = new THREE.Group();
     const band = mat(0x1d1e24);
@@ -399,22 +355,6 @@ const BUILDERS = {
     lens.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.008, 6), gold));
     return g;
   },
-  medal(acc) {
-    const g = new THREE.Group();
-    const ribbon = mat(acc, { roughness: 0.8, clearcoat: 0 });
-    g.add(mesh(new THREE.TorusGeometry(radiusAt(0.86) + 0.015, 0.03, 8, 64), ribbon, [0, 0.86, 0], [Math.PI / 2, 0, 0], [1, 1, 0.6]));
-    const front = faceAnchor(new THREE.Group(), 0.62, 0, 0.05);
-    front.add(mesh(new THREE.BoxGeometry(0.1, 0.2, 0.02), ribbon, [0, 0.12, 0]));
-    front.add(mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.035, 40), mat(0xf5c542, { metalness: 0.35, roughness: 0.3 }), [0, -0.04, 0], [Math.PI / 2, 0, 0]));
-    const star = new THREE.Shape();
-    for (let k = 0; k < 10; k++) {
-      const a = (k / 10) * TAU + Math.PI / 2, r = k % 2 ? 0.035 : 0.085;
-      star[k ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
-    }
-    front.add(mesh(new THREE.ExtrudeGeometry(star, { depth: 0.012, bevelEnabled: false }), mat(0xfff4c4, { metalness: 0.2 }), [0, -0.04, 0.018]));
-    g.add(front);
-    return g;
-  },
   bandana(acc) {
     const g = new THREE.Group();
     const dots = canvasTex(256, 256, (c, w, h) => {
@@ -469,11 +409,69 @@ let model = null; // { scene, clips, slots }
 export const ready = new GLTFLoader().loadAsync(new URL('./konverto.glb', import.meta.url).href).then((g) => {
   g.scene.updateMatrixWorld(true);
   const slots = {};
-  for (const [slot, name] of Object.entries({ head: 'SlotHead', face: 'SlotFace', neck: 'SlotNeck', back: 'SlotBack', ears: 'SlotEars', fx: 'SlotFx' })) {
+  for (const [slot, name] of Object.entries({ head: 'SlotHead', face: 'SlotFace', neck: 'SlotNeck', back: 'SlotBack', ears: 'SlotEars', fx: 'SlotFx', outfit: 'SlotNeck' })) {
     slots[slot] = { name, at: g.scene.getObjectByName(name).getWorldPosition(new THREE.Vector3()) };
   }
   model = { scene: g.scene, clips: Object.fromEntries(g.animations.map((a) => [a.name, a])), slots };
 });
+
+/* ---------- Habits et skins faits dans Blender : chargés seulement quand on les porte ---------- */
+const files = new Map(); // « outfit:cap » ou « skin:lava » → objet chargé
+const waiting = new Map();
+const items = () => window.KWardrobe?.ITEMS || {};
+const url = (path) => new URL(`./konverto/${path}`, import.meta.url).href;
+let skinSheet = null;
+async function loadOutfit(id) {
+  const { scene } = await new GLTFLoader().loadAsync(url(`outfits/${id}.glb`));
+  scene.traverse((o) => { if (o.isMesh && o.material.metalness > 0.3) o.material.envMap = studio(); });
+  return scene;
+}
+async function loadSkin(id) {
+  skinSheet ||= fetch(url('skins.json')).then((x) => x.json());
+  const def = (await skinSheet)[id];
+  const tex = async (name, color) => {
+    if (!def.body[name]) return null;
+    const t = await new THREE.TextureLoader().loadAsync(url(`skins/${id}/${name}.webp`));
+    t.flipY = false;
+    t.anisotropy = 4;
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  const [base, emissive, mr] = await Promise.all([tex('base', true), tex('emissive', true), tex('mr', false)]);
+  return { def, base, emissive, mr };
+}
+// Ce qu'il faut charger pour un look ; un fichier abîmé ou absent n'empêche pas d'afficher le reste
+const needs = (look) => [
+  ...Object.keys(model.slots).filter((s) => items()[look[s]]?.file && items()[look[s]].slot === s).map((s) => `outfit:${look[s]}`),
+  ...(window.KWardrobe?.SKINS[look.skin] ? [`skin:${look.skin}`] : []),
+].filter((k) => !files.has(k));
+const loadLook = (look) => Promise.all(needs(look).map((key) => {
+  if (!waiting.has(key)) {
+    const [kind, id] = key.split(':');
+    waiting.set(key, (kind === 'skin' ? loadSkin(id) : loadOutfit(id)).then((x) => files.set(key, x)).catch((e) => console.warn(key, e)).finally(() => waiting.delete(key)));
+  }
+  return waiting.get(key);
+}));
+// Accroche un habit de Blender : rigide sur sa case, souple sur les os du personnage
+function attach(scene, slot, parts) {
+  const out = [];
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    if (o.isSkinnedMesh) {
+      const m = new THREE.SkinnedMesh(o.geometry, o.material);
+      m.bind(new THREE.Skeleton(o.skeleton.bones.map((b) => parts[b.name]), o.skeleton.boneInverses), o.bindMatrix);
+      m.frustumCulled = false;
+      parts.Rig.add(m);
+      out.push(m);
+    } else {
+      const m = new THREE.Mesh(o.geometry, o.material);
+      m.frustumCulled = false;
+      parts[model.slots[slot].name].add(m);
+      out.push(m);
+    }
+  });
+  return out;
+}
 
 function buildKonverto(look) {
   const root = new THREE.Group(); // tourne sur lui-même
@@ -489,6 +487,21 @@ function buildKonverto(look) {
     // Yeux, bouche et logo : clairs quand le corps est sombre
     MatDark: new THREE.MeshPhysicalMaterial({ color: night ? 0xf4f5f7 : DARK, roughness: 0.15, clearcoat: 1 }),
   };
+  const skin = files.get(`skin:${look.skin}`);
+  if (skin) {
+    const { body, MatDark, MatAccent, MatMetal } = skin.def;
+    mats.MatBody = new THREE.MeshPhysicalMaterial({
+      map: skin.base, roughnessMap: skin.mr, metalnessMap: skin.mr,
+      roughness: skin.mr ? 1 : body.roughness, metalness: skin.mr ? 1 : body.metalness || 0,
+      emissiveMap: skin.emissive, emissive: skin.emissive ? 0xffffff : 0, emissiveIntensity: body.emissiveStrength,
+      clearcoat: 0.4, clearcoatRoughness: 0.3, envMap: skin.mr || body.metalness ? studio() : null,
+    });
+    mats.MatAccent.color.set(MatAccent.color);
+    mats.MatMetal.color.set(MatMetal.color);
+    mats.MatDark.color.set(MatDark.color);
+    mats.MatDark.emissive.set(MatDark.emissive);
+    mats.MatDark.emissiveIntensity = MatDark.emissiveStrength;
+  }
   const parts = {};
   rig.traverse((o) => {
     if (o.name) parts[o.name] = o;
@@ -501,6 +514,16 @@ function buildKonverto(look) {
   const worn = [];
   for (const [slot, { name, at }] of Object.entries(model.slots)) {
     const id = look[slot];
+    const info = items()[id];
+    if (info?.file && info.slot === slot) {
+      const scene = files.get(`outfit:${id}`);
+      if (!scene) continue;
+      attach(scene, slot, parts);
+      if (info.noAntenna) parts.Antenna.visible = parts.AntennaBall.visible = false;
+      if (info.noEars) parts.EarL.visible = parts.EarR.visible = false;
+      if (info.noLogo) parts.Logo.visible = false;
+      continue;
+    }
     if (!id || !BUILDERS[id]) continue;
     const o = BUILDERS[id](acc);
     const holder = new THREE.Group();
@@ -553,7 +576,7 @@ function disposeTree(o) {
     x.geometry?.dispose();
     x.skeleton?.dispose();
     const ms = Array.isArray(x.material) ? x.material : x.material ? [x.material] : [];
-    ms.forEach((m) => { m.map?.dispose(); m.dispose(); });
+    ms.forEach((m) => { for (const t of [m.map, m.emissiveMap, m.roughnessMap]) t?.dispose(); m.dispose(); });
   });
 }
 
@@ -569,7 +592,7 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
   scene.add(k.root);
 
   // Les animations : une à la fois, avec un fondu de l'une à l'autre
-  let mixer = null, action = null, clip = '', sleepAt = 0, pending = null;
+  let mixer = null, action = null, clip = '', sleepAt = 0, pending = null, early = null;
   const LOOPS = ['Idle', 'Talk', 'Sleep'];
   const play = (name, fade = 0.25) => {
     const next = mixer.clipAction(model.clips[name]);
@@ -701,15 +724,6 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
     k.worn.forEach((w) => w.traverse((o) => {
       if (o.userData.spin) o.rotation.y += o.userData.spin * dt;
       if (o.userData.flap) o.rotation.y = o.userData.flap * (0.35 + 0.25 * Math.sin(t * (happy ? 12 : 3)));
-      if (o.userData.wave) {
-        const p = o.geometry.attributes.position, b = o.geometry.userData.base;
-        for (let i = 0; i < p.count; i++) {
-          const y = b[i * 3 + 1];
-          const d = Math.max(0, 0.42 - y) * 0.13;
-          p.setZ(i, b[i * 3 + 2] - d * (1 + Math.sin(t * 3 + b[i * 3] * 4 + y * 3)));
-        }
-        p.needsUpdate = true;
-      }
       if (o.userData.particles) o.children.forEach((s) => {
         const q = s.userData.orbit;
         q.a += q.v * dt;
@@ -721,11 +735,13 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
   }
 
   const api = {
-    setLook(newLook, { celebrate = true } = {}) {
+    async setLook(newLook, { celebrate = true } = {}) {
+      look = newLook;
+      if (needs(look).length) await loadLook(look);
+      if (!alive || look !== newLook) return; // fermé ou rechangé pendant le chargement
       mixer.stopAllAction();
       scene.remove(k.root);
       disposeTree(k.root);
-      look = newLook;
       k = buildKonverto(look);
       scene.add(k.root);
       start();
@@ -735,6 +751,7 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
     // joy, celebrate, wave, tickle, sad ou talk
     react(kind) {
       stayAwake();
+      if (needs(look).length && kind !== 'talk') early = kind; // à refaire une fois habillé
       if (kind === 'talk') st.talkUntil = performance.now() + 1400;
       if (['FallAsleep', 'Sleep'].includes(clip)) { pending = kind === 'talk' ? null : kind; play('WakeUp', 0.3); return; }
       if (clip === 'WakeUp') { if (kind !== 'talk') pending = kind; return; }
@@ -760,15 +777,19 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
   start();
   stayAwake();
   frame();
+  if (needs(look).length) api.setLook(look, { celebrate: false }).then(() => { if (alive && early) api.react(early); });
   return api;
 }
 
 /* ---------- Vignettes des habits pour la garde-robe ---------- */
 let thumbRenderer = null;
 const thumbCache = new Map();
-export function itemThumb(id, slot, accent = 'orange') {
-  const key = `${id}:${accent}`;
+// slot « skin » : le personnage entier dans ce skin
+export async function itemThumb(id, slot, accent = 'orange') {
+  const key = `${slot}:${id}:${accent}`;
   if (thumbCache.has(key)) return thumbCache.get(key);
+  const look = { [slot]: id, accent };
+  await loadLook(look);
   if (!thumbRenderer) {
     const c = document.createElement('canvas');
     thumbRenderer = makeRenderer(c);
@@ -777,11 +798,25 @@ export function itemThumb(id, slot, accent = 'orange') {
   }
   const scene = new THREE.Scene();
   lights(scene);
-  const item = BUILDERS[id](ACCENT_COLORS[accent] ?? ACCENT_COLORS.orange);
+  let item;
+  if (slot === 'skin') item = buildKonverto(look).root;
+  else if (BUILDERS[id]) item = BUILDERS[id](ACCENT_COLORS[accent] ?? ACCENT_COLORS.orange);
+  else {
+    // Seul l'habit : on le monte sur un personnage dont on cache le reste
+    item = new THREE.Group();
+    const parts = {};
+    const rig = cloneRig(model.scene);
+    rig.traverse((o) => { if (o.name) parts[o.name] = o; if (o.isMesh) o.visible = false; });
+    item.add(rig);
+    attach(files.get(`outfit:${id}`), slot, parts);
+  }
   scene.add(item);
+  item.updateMatrixWorld(true);
   // Cadrage sur l'habit lui-même, pour qu'il ne soit jamais coupé
   placeParticles(item);
-  const ball = new THREE.Box3().setFromObject(item, true).getBoundingSphere(new THREE.Sphere());
+  const box = new THREE.Box3();
+  item.traverseVisible((o) => { if (o.isMesh || o.isSprite) box.expandByObject(o, true); });
+  const ball = box.getBoundingSphere(new THREE.Sphere());
   const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
   const dir = slot === 'back' ? new THREE.Vector3(-0.55, 0.3, -0.8) : new THREE.Vector3(0.35, 0.2, 1);
   cam.position.copy(ball.center).add(dir.setLength(Math.max(0.6, ball.radius * (slot === 'fx' ? 2.6 : 3.5))));
@@ -794,7 +829,8 @@ export function itemThumb(id, slot, accent = 'orange') {
 }
 
 /* ---------- Image d'un Konverto (profil, partage) sans page ouverte ---------- */
-export function renderLook(look, size = 512) {
+export async function renderLook(look, size = 512) {
+  await loadLook(look);
   const c = document.createElement('canvas');
   c.style.width = c.style.height = `${size}px`;
   c.width = c.height = size;

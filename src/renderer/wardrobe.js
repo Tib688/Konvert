@@ -10,17 +10,18 @@
     { id: 'head', name: 'Tête' },
     { id: 'face', name: 'Visage' },
     { id: 'neck', name: 'Cou' },
+    { id: 'outfit', name: 'Tenue' },
     { id: 'back', name: 'Dos' },
     { id: 'ears', name: 'Oreilles' },
     { id: 'fx', name: 'Effet' },
   ];
   // Habits : chacun se gagne avec un succès (ou à une période de l'année)
   const ITEMS = {
-    cap: { name: 'Casquette', slot: 'head', rarity: 'basic' },
+    cap: { name: 'Casquette', slot: 'head', rarity: 'basic', file: true, noAntenna: true },
     bowtie: { name: 'Nœud papillon', slot: 'neck', rarity: 'basic' },
     glasses: { name: 'Lunettes rondes', slot: 'face', rarity: 'basic' },
-    beret: { name: 'Béret', slot: 'head', rarity: 'basic' },
-    scarf: { name: 'Écharpe', slot: 'neck', rarity: 'basic' },
+    beret: { name: 'Béret', slot: 'head', rarity: 'basic', file: true, noAntenna: true },
+    scarf: { name: 'Écharpe', slot: 'neck', rarity: 'basic', file: true, skinned: true },
     headband: { name: 'Bandeau de sport', slot: 'head', rarity: 'basic' },
     party: { name: 'Chapeau de fête', slot: 'head', rarity: 'rare' },
     sunglasses: { name: 'Lunettes de soleil', slot: 'face', rarity: 'rare' },
@@ -32,21 +33,125 @@
     santa: { name: 'Bonnet de Noël', slot: 'head', rarity: 'rare', season: 11 },
     witch: { name: 'Chapeau de sorcière', slot: 'head', rarity: 'rare', season: 9 },
     wizard: { name: 'Chapeau de magicien', slot: 'head', rarity: 'epic' },
-    cape: { name: 'Cape de héros', slot: 'back', rarity: 'epic' },
+    cape: { name: 'Cape de héros', slot: 'back', rarity: 'epic', file: true, skinned: true, without: ['neck'] },
     nightcap: { name: 'Bonnet de nuit', slot: 'head', rarity: 'epic' },
     halo: { name: 'Auréole', slot: 'fx', rarity: 'epic' },
-    wings: { name: 'Ailes d’ange', slot: 'back', rarity: 'epic' },
-    crown: { name: 'Couronne', slot: 'head', rarity: 'mythic' },
+    wings: { name: 'Ailes d’ange', slot: 'back', rarity: 'epic', file: true },
+    crown: { name: 'Couronne', slot: 'head', rarity: 'mythic', file: true, noAntenna: true },
     aura: { name: 'Aura arc-en-ciel', slot: 'fx', rarity: 'mythic' },
     goldwings: { name: 'Ailes dorées', slot: 'back', rarity: 'mythic' },
     // Habits des défis de la semaine
     tophat: { name: 'Haut-de-forme', slot: 'head', rarity: 'epic', weekly: true },
     propeller: { name: 'Casquette à hélice', slot: 'head', rarity: 'epic', weekly: true },
     monocle: { name: 'Monocle', slot: 'face', rarity: 'epic', weekly: true },
-    medal: { name: 'Médaille d’or', slot: 'neck', rarity: 'epic', weekly: true },
+    medal: { name: 'Médaille d’or', slot: 'neck', rarity: 'epic', weekly: true, file: true, skinned: true },
     bandana: { name: 'Bandana', slot: 'neck', rarity: 'epic', weekly: true },
     snow: { name: 'Flocons', slot: 'fx', rarity: 'epic', weekly: true },
+    // Modèles faits dans Blender (konverto/outfits)
+    samurai: { name: 'Casque samouraï', slot: 'head', rarity: 'mythic', file: true, noAntenna: true },
+    tricorn: { name: 'Tricorne', slot: 'head', rarity: 'epic', file: true, noAntenna: true },
+    cowboy: { name: 'Cowboy', slot: 'head', rarity: 'rare', file: true, noAntenna: true },
+    chef: { name: 'Toque de chef', slot: 'head', rarity: 'rare', file: true, noAntenna: true },
+    viking: { name: 'Viking', slot: 'head', rarity: 'epic', file: true, noAntenna: true },
+    graduate: { name: 'Diplômé', slot: 'head', rarity: 'rare', file: true, noAntenna: true },
+    bucket: { name: 'Bob', slot: 'head', rarity: 'basic', file: true, noAntenna: true },
+    beanie: { name: 'Bonnet', slot: 'head', rarity: 'basic', file: true, noAntenna: true },
+    spacehelmet: { name: 'Casque spatial', slot: 'head', rarity: 'mythic', file: true, noAntenna: true, without: ['ears', 'neck'] },
+    laurel: { name: 'Lauriers', slot: 'head', rarity: 'epic', file: true },
+    pharaoh: { name: 'Pharaon', slot: 'head', rarity: 'mythic', file: true, skinned: true, noAntenna: true, noEars: true, without: ['ears', 'neck'] },
+    skigoggles: { name: 'Masque de ski', slot: 'face', rarity: 'rare', file: true },
+    glasses3d: { name: 'Lunettes 3D', slot: 'face', rarity: 'basic', file: true },
+    eyepatch: { name: 'Cache-œil', slot: 'face', rarity: 'rare', file: true },
+    vr: { name: 'Casque VR', slot: 'face', rarity: 'epic', file: true },
+    starglasses: { name: 'Lunettes étoiles', slot: 'face', rarity: 'rare', file: true },
+    pixelglasses: { name: 'Lunettes pixel', slot: 'face', rarity: 'epic', file: true },
+    snorkel: { name: 'Masque de plongée', slot: 'face', rarity: 'rare', file: true, without: ['ears'] },
+    mustache: { name: 'Moustache', slot: 'face', rarity: 'basic', file: true },
+    heromask: { name: 'Masque de héros', slot: 'face', rarity: 'rare', file: true },
+    chain: { name: 'Chaîne en or', slot: 'neck', rarity: 'epic', file: true, skinned: true },
+    tie: { name: 'Cravate', slot: 'neck', rarity: 'basic', file: true, skinned: true },
+    lei: { name: 'Collier de fleurs', slot: 'neck', rarity: 'rare', file: true, skinned: true },
+    jetpack: { name: 'Jetpack', slot: 'back', rarity: 'mythic', file: true, skinned: true },
+    backpack: { name: 'Sac à dos', slot: 'back', rarity: 'basic', file: true, skinned: true },
+    katana: { name: 'Katana', slot: 'back', rarity: 'epic', file: true, skinned: true },
+    guitar: { name: 'Guitare', slot: 'back', rarity: 'epic', file: true, skinned: true },
+    shield: { name: 'Bouclier', slot: 'back', rarity: 'epic', file: true, skinned: true },
+    skateboard: { name: 'Skate', slot: 'back', rarity: 'rare', file: true, skinned: true },
+    dragonwings: { name: 'Ailes de dragon', slot: 'back', rarity: 'mythic', file: true },
+    butterfly: { name: 'Ailes de papillon', slot: 'back', rarity: 'epic', file: true },
+    mechwings: { name: 'Ailes mécaniques', slot: 'back', rarity: 'mythic', file: true },
+    balloon: { name: 'Ballon', slot: 'back', rarity: 'basic', file: true },
+    donut: { name: 'Bouée donut', slot: 'outfit', rarity: 'rare', file: true, skinned: true },
+    sombrero: { name: 'Sombrero', slot: 'head', rarity: 'rare', file: true, noAntenna: true },
+    hardhat: { name: 'Casque de chantier', slot: 'head', rarity: 'basic', file: true, noAntenna: true },
+    fedora: { name: 'Fedora', slot: 'head', rarity: 'rare', file: true, noAntenna: true },
+    mushroom: { name: 'Champignon', slot: 'head', rarity: 'epic', file: true, noAntenna: true },
+    roman: { name: 'Casque romain', slot: 'head', rarity: 'epic', file: true, noAntenna: true },
+    catears: { name: 'Oreilles de chat', slot: 'head', rarity: 'basic', file: true },
+    antlers: { name: 'Bois de cerf', slot: 'head', rarity: 'rare', file: true },
+    pumpkin: { name: 'Citrouille', slot: 'head', rarity: 'rare', file: true, noAntenna: true },
+    icecrown: { name: 'Couronne de glace', slot: 'head', rarity: 'mythic', file: true },
+    duck: { name: 'Canard', slot: 'head', rarity: 'epic', file: true, noAntenna: true },
+    frog: { name: 'Grenouille', slot: 'head', rarity: 'rare', file: true, noAntenna: true },
+    hoodie: { name: 'Sweat à capuche', slot: 'outfit', rarity: 'basic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    tuxedo: { name: 'Smoking', slot: 'outfit', rarity: 'epic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    kimono: { name: 'Kimono', slot: 'outfit', rarity: 'epic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    armor: { name: 'Armure', slot: 'outfit', rarity: 'mythic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    puffer: { name: 'Doudoune', slot: 'outfit', rarity: 'rare', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    jersey: { name: 'Maillot', slot: 'outfit', rarity: 'basic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    xmas: { name: 'Pull de Noël', slot: 'outfit', rarity: 'rare', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    aviator: { name: 'Blouson aviateur', slot: 'outfit', rarity: 'epic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    sailor: { name: 'Marinière', slot: 'outfit', rarity: 'basic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    raincoat: { name: 'Ciré jaune', slot: 'outfit', rarity: 'basic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    hawaii: { name: 'Chemise hawaïenne', slot: 'outfit', rarity: 'rare', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    varsity: { name: 'Teddy', slot: 'outfit', rarity: 'rare', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    labcoat: { name: 'Blouse de labo', slot: 'outfit', rarity: 'basic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    poncho: { name: 'Poncho', slot: 'outfit', rarity: 'rare', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    overalls: { name: 'Salopette', slot: 'outfit', rarity: 'basic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    ninja: { name: 'Ninja', slot: 'outfit', rarity: 'epic', file: true, skinned: true, noLogo: true, without: ['neck', 'head'] },
+    spacesuit: { name: 'Combinaison spatiale', slot: 'outfit', rarity: 'mythic', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    pajamas: { name: 'Pyjama étoilé', slot: 'outfit', rarity: 'rare', file: true, skinned: true, noLogo: true, without: ['neck'] },
+    toga: { name: 'Toge', slot: 'outfit', rarity: 'epic', file: true, skinned: true, noLogo: true, without: ['neck'] },
   };
+  // Skins : tout le corps change de matière. Ceux d'admin et d'owner dépendent du rôle du compte.
+  const SKINS = {
+    bee: { name: 'Abeille', rarity: 'basic' },
+    camo: { name: 'Camouflage', rarity: 'basic' },
+    cow: { name: 'Vache', rarity: 'basic' },
+    watermelon: { name: 'Pastèque', rarity: 'basic' },
+    wood: { name: 'Bois', rarity: 'basic' },
+    candy: { name: 'Bonbon', rarity: 'rare' },
+    comic: { name: 'Bande dessinée', rarity: 'rare' },
+    frost: { name: 'Givre', rarity: 'rare' },
+    leopard: { name: 'Léopard', rarity: 'rare' },
+    ocean: { name: 'Océan', rarity: 'rare' },
+    paint: { name: 'Peinture', rarity: 'rare' },
+    tiger: { name: 'Tigre', rarity: 'rare' },
+    circuit: { name: 'Circuit', rarity: 'epic' },
+    jade: { name: 'Jade', rarity: 'epic' },
+    lava: { name: 'Lampe à lave', rarity: 'epic' },
+    marble: { name: 'Marbre', rarity: 'epic' },
+    sakura: { name: 'Cerisier', rarity: 'epic' },
+    synthwave: { name: 'Synthwave', rarity: 'epic' },
+    toxic: { name: 'Toxique', rarity: 'epic' },
+    aurora: { name: 'Aurore boréale', rarity: 'mythic' },
+    chrome: { name: 'Chrome', rarity: 'mythic' },
+    gold: { name: 'Lingot', rarity: 'mythic' },
+    ruby: { name: 'Rubis', rarity: 'mythic' },
+    stained: { name: 'Vitrail', rarity: 'mythic' },
+    admin: { name: 'Admin', rarity: 'mythic', role: true },
+    owner: { name: 'Owner', rarity: 'mythic', role: true },
+  };
+  // Ce qui ne va pas ensemble (un sweat et une écharpe) : le dernier mis gagne, l'autre est retiré
+  function compatible(look, last) {
+    const out = { ...look };
+    const worn = SLOTS.map((s) => s.id).filter((s) => ITEMS[out[s]]);
+    for (const a of [last, ...worn.filter((s) => s !== last)]) {
+      if (!ITEMS[out[a]]) continue;
+      for (const b of worn) if (b !== a && ITEMS[out[b]] && (ITEMS[out[a]].without?.includes(b) || ITEMS[out[b]].without?.includes(a))) delete out[b];
+    }
+    return out;
+  }
   const n = (s, k) => s[k] || 0;
   const files = (s) => n(s, 'downloads') + n(s, 'conversions');
   const GB = 1024 ** 3;
@@ -167,5 +272,5 @@
     return items;
   }
   const trophyFor = (itemId) => TROPHIES.find((t) => t.reward === itemId);
-  window.KWardrobe = { RARITY, SLOTS, ITEMS, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
+  window.KWardrobe = { RARITY, SLOTS, ITEMS, SKINS, compatible, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
 })();
