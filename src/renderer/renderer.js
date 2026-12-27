@@ -3527,7 +3527,7 @@
     const m = $('#chat-modal');
     m.hidden = false;
     m.classList.remove('leaving');
-    if (!document.documentElement.classList.contains('platform-android')) $('#chat-text').focus();
+    if (!document.body.classList.contains('platform-android')) $('#chat-text').focus();
     whenK3D().then((K) => K.renderLook({ body: 'white', accent: 'orange', ...(f.look || {}) }, 96)).then((src) => { if (chat === f) $('#chat-who img').src = src; }, () => { /* sans image */ });
     await loadChat(true);
     renderFriends();
