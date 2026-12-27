@@ -1037,7 +1037,7 @@
     const prev = jobState.get(data.id);
     jobState.set(data.id, { ...(prev || {}), ...data });
     renderJob(data.id);
-    if (data.status === 'done' && prev?.status !== 'done') toast(`${prev?.kind === 'convert' ? 'Conversion' : 'Téléchargement'} terminé`, 'ok');
+    if (data.status === 'done' && prev?.status !== 'done') toast(prev?.kind === 'convert' ? 'Conversion terminée' : 'Téléchargement terminé', 'ok');
   });
 
   $('#clear-done').addEventListener('click', () => {
@@ -1568,7 +1568,7 @@
     const parts = [`Sauvegarde restaurée : ${plural(r.items, 'fichier', 'fichiers')} dans la bibliothèque`];
     if (r.recovered) parts.push(`${plural(r.recovered, 'récupéré', 'récupérés')}`);
     if (r.missing) parts.push(`${plural(r.missing, 'introuvable', 'introuvables')} sur cet ordinateur`);
-    toast(parts.join(', '), 'ok');
+    toast(parts.map(KV.t).join(', '), 'ok');
   }
 
   $('#bk-now').addEventListener('click', async () => {
