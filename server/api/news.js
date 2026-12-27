@@ -63,9 +63,9 @@ module.exports = async (req, res) => {
 
     const db = await openStore();
     const state = await db.get('bot/news');
-    // Premier passage : la version déjà sortie n'est pas une nouveauté
+    // Premier passage : rien ne part. Une version sortie depuis moins d'un jour attend le passage suivant
     if (!state) {
-      await db.set('bot/news', { version, done: '1', after: '' });
+      await db.set('bot/news', { version: Date.now() - out < 864e5 ? '0' : version, done: '1', after: '' });
       return res.status(200).json({ ...count, why: 'premier passage', version });
     }
     if (state.version === version && state.done === '1') return res.status(200).json({ ...count, version });
