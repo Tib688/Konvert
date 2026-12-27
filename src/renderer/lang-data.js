@@ -1,6 +1,12 @@
 // Konvert's interface in English and German. Keys are the French texts of the interface.
 // Patterns: {1}, {2}… stand for the parts that change (numbers, names).
-window.KV_LANG_DATA = {"words":{"Ouvrir un coffre":["Open a chest", "Truhe öffnen"],
+window.KV_LANG_DATA = {"words":{"Basique":["Basic", "Einfach"],
+"Rare":["Rare", "Selten"],
+"Mythique":["Mythic", "Mythisch"],
+"Tu as trouvé un secret":["You found a secret","Du hast ein Geheimnis gefunden"],
+"Chut… c’est notre secret !":["Shh… it’s our secret!","Psst… das bleibt unter uns!"],
+"Secret":["Secret","Geheim"],
+"Ouvrir un coffre":["Open a chest", "Truhe öffnen"],
 "Coffre surprise":["Surprise chest", "Überraschungstruhe"],
 "Coffres surprises":["Surprise chests", "Überraschungstruhen"],
 "Ouvrir le suivant":["Open the next one", "Nächste öffnen"],

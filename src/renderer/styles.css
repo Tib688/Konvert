@@ -1014,7 +1014,7 @@ body.compact .composer-icon { display: none; }
 .nav-dot[hidden] { display: none; }
 
 .rarity { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.01em; color: var(--rc); background: color-mix(in srgb, var(--rc) 15%, transparent); white-space: nowrap; }
-.r-basic { --rc: var(--r-basic); } .r-rare { --rc: var(--r-rare); } .r-epic { --rc: var(--r-epic); } .r-mythic { --rc: var(--r-mythic); }
+.r-basic { --rc: var(--r-basic); } .r-rare { --rc: var(--r-rare); } .r-epic { --rc: var(--r-epic); } .r-mythic { --rc: var(--r-mythic); } .r-extra { --rc: var(--accent); }
 .rarity.r-mythic { background: linear-gradient(100deg, color-mix(in srgb, #ffb636 22%, transparent), color-mix(in srgb, #ff6bd6 22%, transparent), color-mix(in srgb, #6be3ff 22%, transparent)); color: #ffd27a; }
 
 /* Hall of Fame */

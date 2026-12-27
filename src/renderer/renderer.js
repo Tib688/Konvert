@@ -2697,11 +2697,11 @@
   var kvNew = [];
   const kvOwned = () => W.owned(fame.done, [...(settingsCache.seasonal || []), ...(settingsCache.weeklyItems || []), ...(settingsCache.chestItems || []).filter((id) => W.ITEMS[id])]);
   // Skins : ceux d'admin et d'owner suivent le rôle du compte et ne sont jamais annoncés aux autres
-  const kvSkins = () => new Set([...(settingsCache.chestItems || []).filter((id) => W.SKINS[id] && !W.SKINS[id].role),
+  const kvSkins = () => new Set([...(settingsCache.chestItems || []).filter((id) => W.SKINS[id] && !W.SKINS[id].role), ...(settingsCache.extraSkins || []),
     ...(profile.role ? ['admin'] : []), ...(profile.role === 'owner' ? ['owner'] : [])]);
   // Le niveau compte les succès et les défis de la semaine réussis
   const withWeekly = (r) => ({ ...r, level: W.levelOf(r.xp + (settingsCache.weeklyXp || 0)) });
-  const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r].name}</span>`;
+  const rarityChip = (r) => `<span class="rarity r-${r}">${W.RARITY[r]?.name || 'Secret'}</span>`;
   // Konverto en 3D (Three.js) n'est chargé qu'au moment où on en a besoin : l'app démarre plus vite
   let k3d;
   const whenK3D = () => (k3d ||= import('./konverto3d.js').then(async () => { await window.Konverto3D.ready; return window.Konverto3D; }));
@@ -2789,7 +2789,10 @@
     chestsSeen = chestsLeft();
     updateFameBadges();
     renderChests();
-    const it = W.inChest[id];
+    await revealItem(id, W.inChest[id], 'Coffre surprise');
+  }
+  async function revealItem(id, it, title) {
+    $('#chest-kicker').textContent = title;
     const m = $('#chest-modal'), stage = $('#chest-stage');
     m.hidden = false;
     m.classList.remove('leaving');
@@ -2809,8 +2812,47 @@
     if (src) $('#chest-img').src = src;
     stage.classList.add('open');
     shown.forEach((e) => (e.style.visibility = ''));
-    $('#chest-again').hidden = !chestsLeft();
+    $('#chest-again').hidden = it.rarity === 'extra' || !chestsLeft();
     $('#chest-wear').focus({ preventScroll: true });
+  }
+  /* --- Objets protégés : l'app ne sait pas lesquels existent ni comment on les ouvre --- */
+  let extraBusy = false;
+  async function tryExtra(kind, text) {
+    if (extraBusy) return;
+    extraBusy = true;
+    try {
+      const look = cleanLook(settingsCache.konvertoLook || {});
+      const worn = W.SLOTS.map((s) => s.id).filter((s) => look[s]).sort().map((s) => `${s}:${look[s]}`).join(',');
+      const id = await window.KExtra.find([`${kind}|${text}|${worn}`, `${kind}|${text}|${new Date().getHours()}|${worn}`]);
+      if (!id || kvSkins().has(id)) return;
+      await window.KExtra.open(id);
+      const extraSkins = [...(settingsCache.extraSkins || []), id];
+      kvNew = [...new Set([...kvNew, id])];
+      settingsCache = { ...settingsCache, extraSkins };
+      k.setSettings({ extraSkins, kvNew });
+      updateFameBadges();
+      if (currentView === 'konverto') renderWardrobe();
+      if (chestBusy) return;
+      closeCmdk();
+      chestWon = id;
+      chestBusy = true;
+      await revealItem(id, W.SKINS[id], 'Tu as trouvé un secret');
+    } catch { /* rien à ouvrir */ } finally { extraBusy = false; }
+  }
+  const tryWords = (t) => {
+    const w = fold(t).replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+    if (w.length > 5 && w.length < 60) tryExtra('w', w);
+  };
+  for (const q of ['#help-q', '#cmdk-q']) $(q).addEventListener('keydown', (e) => e.key === 'Enter' && tryWords(e.target.value), true);
+  let turns = '', turnsTimer = 0;
+  function addMove(m) {
+    turns = (turns + m).slice(-24);
+    clearTimeout(turnsTimer);
+    turnsTimer = setTimeout(() => {
+      const done = turns;
+      turns = '';
+      if (done.length > 6) tryExtra('g', done);
+    }, 1500);
   }
   const closeChest = () => { chestWon = null; closeModal('#chest-modal'); };
   $('#chest-open').addEventListener('click', openChest);
@@ -2969,7 +3011,7 @@
 
   /* --- Page Konverto --- */
   const PRAISE = ['Oh, c’est joli ça !', 'Trop classe !', 'Je me sens tout beau.', 'J’adore !', 'Ça me va bien, non ?', 'Wouah, quel style !'];
-  const PRAISE_R = { epic: ['Épique ! Je suis un héros !', 'Regarde-moi ça, c’est épique !'], mythic: ['Waouh… je brille !', 'Mythique ! Personne n’a ça !'] };
+  const PRAISE_R = { epic: ['Épique ! Je suis un héros !', 'Regarde-moi ça, c’est épique !'], mythic: ['Waouh… je brille !', 'Mythique ! Personne n’a ça !'], extra: ['Chut… c’est notre secret !'] };
   const TICKLE = ['Hihi, ça chatouille !', 'Hé ! Arrête, hihi !', 'Encore !', 'Coucou toi !'];
   let bubbleTimer = 0;
   function say(text) {
@@ -3017,6 +3059,7 @@
   }
   let tickleAt = 0, tickleX = 0, tickleY = 0;
   function onTickle(e) {
+    if (Math.hypot(e.clientX - tickleX, e.clientY - tickleY) <= 6) addMove('T');
     // Un clic sans glisser chatouille (le module le fait sautiller, ici il parle)
     if (Math.hypot(e.clientX - tickleX, e.clientY - tickleY) > 6 || Date.now() - tickleAt < 700) return;
     tickleAt = Date.now();
@@ -3027,9 +3070,10 @@
     kvViewer.dispose();
     kvViewer = null;
   }
-  $('#kv-left').addEventListener('click', () => kvViewer?.turn(-0.12));
-  $('#kv-right').addEventListener('click', () => kvViewer?.turn(0.12));
+  $('#kv-left').addEventListener('click', () => { kvViewer?.turn(-0.12); addMove('L'); });
+  $('#kv-right').addEventListener('click', () => { kvViewer?.turn(0.12); addMove('R'); });
 
+  const rank = (it) => (W.RARITY[it.rarity] ? Object.keys(W.RARITY).indexOf(it.rarity) : 9);
   function renderWardrobe() {
     const owned = kvOwned();
     const total = Object.keys(W.ITEMS).length;
@@ -3050,11 +3094,13 @@
     const box = $('#kv-items');
     if (kvSlot === 'colors') return renderColors(box);
     const skins = kvSkins();
+    const shut = (settingsCache.extraSkins || []).filter((id) => !W.SKINS[id]);
+    if (shut.length && kvSlot === 'skin') Promise.all(shut.map((id) => window.KExtra.open(id))).then(() => kvSlot === 'skin' && renderWardrobe(), () => { /* fichier absent */ });
     const has = (id) => (kvSlot === 'skin' ? skins : owned).has(id);
     const inSlot = kvSlot === 'skin' ? Object.entries(W.SKINS).filter(([id, it]) => !it.role || skins.has(id)) : Object.entries(W.ITEMS).filter(([, it]) => it.slot === kvSlot);
     const hidden = inSlot.filter(([id]) => !has(id)).length;
     const items = inSlot.filter(([id]) => has(id))
-      .sort(([, x], [, y]) => Object.keys(W.RARITY).indexOf(x.rarity) - Object.keys(W.RARITY).indexOf(y.rarity));
+      .sort(([, x], [, y]) => rank(x) - rank(y));
     const none = document.createElement('button');
     none.type = 'button';
     none.className = 'kv-item none';

@@ -427,11 +427,12 @@ async function loadOutfit(id) {
   return scene;
 }
 async function loadSkin(id) {
-  skinSheet ||= fetch(url('skins.json')).then((x) => x.json());
-  const def = (await skinSheet)[id];
+  const extra = window.KExtra?.isId(id) ? await window.KExtra.open(id) : null;
+  if (!extra) skinSheet ||= fetch(url('skins.json')).then((x) => x.json());
+  const def = extra ? extra.def : (await skinSheet)[id];
   const tex = async (name, color) => {
     if (!def.body[name]) return null;
-    const t = await new THREE.TextureLoader().loadAsync(url(`skins/${id}/${name}.webp`));
+    const t = await new THREE.TextureLoader().loadAsync(extra ? extra.tex(name) : url(`skins/${id}/${name}.webp`));
     t.flipY = false;
     t.anisotropy = 4;
     if (color) t.colorSpace = THREE.SRGBColorSpace;
@@ -443,7 +444,7 @@ async function loadSkin(id) {
 // Ce qu'il faut charger pour un look ; un fichier abîmé ou absent n'empêche pas d'afficher le reste
 const needs = (look) => [
   ...Object.keys(model.slots).filter((s) => items()[look[s]]?.file && items()[look[s]].slot === s).map((s) => `outfit:${look[s]}`),
-  ...(window.KWardrobe?.SKINS[look.skin] ? [`skin:${look.skin}`] : []),
+  ...(window.KWardrobe?.SKINS[look.skin] || window.KExtra?.isId(look.skin) ? [`skin:${look.skin}`] : []),
 ].filter((k) => !files.has(k));
 const loadLook = (look) => Promise.all(needs(look).map((key) => {
   if (!waiting.has(key)) {
