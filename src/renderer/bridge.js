@@ -37,6 +37,11 @@
     backupMedia: 'backup:media', openLink: 'link:open',
     friendsState: 'friends:state', friendsAdd: 'friends:add', friendsAccept: 'friends:accept',
     friendsDecline: 'friends:decline', friendsCancel: 'friends:cancel', friendsRemove: 'friends:remove',
+    friendsProfile: 'friends:profile', friendsPeople: 'friends:people', friendsMeet: 'friends:meet',
+    friendsBlock: 'friends:block', friendsUnblock: 'friends:unblock',
+    chatList: 'chat:list', chatSend: 'chat:send', chatDelete: 'chat:delete',
+    discordNews: 'discord:news', notify: 'app:notify',
+    phoneCode: 'phone:code', phoneOff: 'phone:off', remoteList: 'remote:list', remoteGet: 'remote:get', remoteSet: 'remote:set',
     sendPick: 'send:pick', sendInfo: 'send:info', sendCreate: 'send:create', sendGet: 'send:get',
     sendAnswer: 'send:answer', sendDelete: 'send:delete', recvBegin: 'recv:begin', recvEnd: 'recv:end',
   };

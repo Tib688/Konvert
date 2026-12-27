@@ -25,6 +25,7 @@
           "y": 18
         },
         "dragDropEnabled": true,
+        "backgroundThrottling": "disabled",
         "visible": false
       }
     ],

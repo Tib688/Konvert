@@ -202,6 +202,42 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "friends:add" => attempt(acc(account::friend_add(&s0).await)),
         "friends:accept" => attempt(acc(account::friend_accept(&s0).await).map(|_| json!(true))),
         "friends:decline" | "friends:cancel" | "friends:remove" => attempt(acc(account::friend_drop(name.trim_start_matches("friends:"), &s0).await).map(|_| json!(true))),
+        "friends:profile" => attempt(acc(account::social::friend_profile(&s0).await)),
+        "friends:people" => attempt(acc(account::social::people(&setting_str("meet")).await)),
+        "friends:meet" => attempt(async {
+            let on = truthy(args.first());
+            // Kept with the account's id: another account on this device has to agree too
+            let who = acc(account::social::meet(on).await)?;
+            set_setting("meet", json!(who));
+            save_settings();
+            Ok(json!(true))
+        }.await),
+        "friends:block" => attempt(acc(account::social::block(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
+        "friends:unblock" => attempt(acc(account::social::unblock(&s0).await).map(|_| json!(true))),
+        "chat:list" => attempt(acc(account::social::chat_list(&s0, &js_str(args.get(1))).await)),
+        "chat:send" => attempt(acc(account::social::chat_send(&s0, &js_str(args.get(1))).await)),
+        "chat:delete" => attempt(acc(account::social::chat_delete(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
+        "discord:news" => attempt(acc(account::social::discord_news(args.first().and_then(|v| v.as_bool())).await)),
+        "phone:code" => attempt(async {
+            let r = acc(account::social::phone_code().await)?;
+            set_setting("phone", r["uid"].clone());
+            save_settings();
+            Ok(json!({ "code": r["code"] }))
+        }.await),
+        "phone:off" => {
+            set_setting("phone", json!(""));
+            save_settings();
+            Value::Null
+        }
+        "remote:list" => attempt(acc(account::social::remote_list(&setting_str("phone")).await)),
+        "remote:get" => attempt(acc(account::social::remote_get(&s0).await)),
+        "remote:set" => attempt(acc(account::social::remote_set(&s0, &a(1)).await).map(|_| json!(true))),
+        "app:notify" => {
+            if setting("notify") != false && !shell::window_focused() {
+                shell::notify(&s0, &js_str(args.get(1)));
+            }
+            Value::Null
+        }
         "send:pick" => {
             let files = shell::pick_files(vec![(crate::i18n::ts("Tous les fichiers"), vec!["*"])], false).await;
             match files.first() {

@@ -47,6 +47,7 @@
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
     <symbol id="i-admin" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.4 7 9 4.1-1.6 7-4.7 7-9V6z"/><path d="m9 12 2.2 2.2L15.2 10"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c1-2.8 3-4.3 5.5-4.3s4.5 1.5 5.5 4.3"/><path d="M15.5 6.3a3 3 0 0 1 0 5.4M17.5 14.9c1.4.6 2.4 1.9 3 4.1"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.4A7.5 7.5 0 1 1 20 11.5z"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></symbol>
     <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.5 8 19.5 18M8.5 16 19.5 6"/></symbol>
@@ -435,7 +436,7 @@
       <!-- Amis -->
       <section class="view" id="view-friends" data-view="friends" hidden>
         <header class="view-head page-head">
-          <h1>Tes amis</h1><p>Ajoute tes amis avec leur pseudo, regarde leur Konverto et envoie-leur des fichiers</p>
+          <h1>Tes amis</h1><p>Écris-leur, regarde leur profil et envoie-leur des fichiers</p>
         </header>
         <div class="panel-card fr-out" id="fr-out" hidden>
           <span class="fr-out-ic"><svg class="ic lg"><use href="#i-users"/></svg></span>
@@ -452,8 +453,15 @@
           <h2 class="section-title">Amis <span class="num fr-count" id="fr-count"></span></h2>
           <ul class="fr-grid" id="fr-list"></ul>
           <div class="fr-empty" id="fr-empty" hidden><img src="img/peek.webp" alt="" /><b>Pas encore d’amis</b><span>Ajoute quelqu’un avec son pseudo pour voir son Konverto et lui envoyer des fichiers</span></div>
+          <div class="fr-block" id="fr-meet">
+            <h2 class="section-title">Tu les connais peut-être</h2>
+            <label class="panel-card fr-meet-row"><div class="row-text"><b>Suggestions d’amis</b><span>Tu vois les amis de tes amis, et ils peuvent te voir aussi. Seuls ton pseudo et ton Konverto sont montrés.</span></div><input type="checkbox" class="switch" id="fr-meet-on" /></label>
+            <ul class="fr-list" id="fr-meet-list"></ul>
+            <p class="fr-meet-none" id="fr-meet-none" hidden>Personne à te proposer pour l’instant. Tes amis doivent activer les suggestions eux aussi.</p>
+          </div>
           <div class="fr-block" id="fr-sent" hidden><h2 class="section-title">Demandes envoyées</h2><ul class="fr-list" id="fr-sent-list"></ul></div>
-          <p class="fr-note"><svg class="ic sm"><use href="#i-lock"/></svg><span>Les fichiers passent directement de ton ordinateur à celui de ton ami, sans être gardés en ligne. Vous devez avoir Konvert ouvert tous les deux.</span></p>
+          <div class="fr-block" id="fr-blocked" hidden><h2 class="section-title">Personnes bloquées</h2><ul class="fr-list" id="fr-blocked-list"></ul></div>
+          <p class="fr-note"><svg class="ic sm"><use href="#i-lock"/></svg><span>Les fichiers passent directement de ton ordinateur à celui de ton ami, sans être gardés en ligne. Vous devez avoir Konvert ouvert tous les deux. Les messages, eux, sont gardés en ligne et seuls vous deux pouvez les lire dans Konvert.</span></p>
         </div>
       </section>
 
@@ -715,6 +723,14 @@
             <div class="row-text"><b>Notification à la fin</b><span>Quand Konvert n’est pas au premier plan</span></div>
             <input type="checkbox" class="switch" id="set-notify" />
           </label>
+          <label class="row" id="row-discord" hidden>
+            <div class="row-text"><b>Nouveautés sur Discord</b><span>Le bot Konvert t’écrit quand une nouvelle version sort, avec ce qui change</span></div>
+            <span class="row-actions"><button class="btn ghost sm" id="set-discord-add" type="button">Ajouter le bot</button><input type="checkbox" class="switch" id="set-discord" /></span>
+          </label>
+          <div class="row desk-only">
+            <div class="row-text"><b>Konvert sur iPhone</b><span>Envoie un lien depuis ton iPhone : cet ordinateur le télécharge et lui passe le fichier</span></div>
+            <div class="row-actions"><button class="btn ghost xs" id="phone-off" type="button" hidden>Arrêter</button><button class="btn ghost sm" id="phone-link" type="button">Relier un iPhone</button></div>
+          </div>
           <label class="row desk-only">
             <div class="row-text"><b id="set-tray-title">Icône dans la barre des menus</b><span id="set-tray-hint">Fermer la fenêtre garde Konvert ouvert : les téléchargements continuent, et on colle un lien depuis l’icône</span></div>
             <input type="checkbox" class="switch" id="set-tray" />
@@ -1041,11 +1057,39 @@
     </div>
   </div>
 
+  <div class="modal" id="phone-modal" hidden>
+    <div class="modal-card phone-card" role="dialog" aria-modal="true" aria-labelledby="phone-title">
+      <div class="modal-head"><h2 id="phone-title">Konvert sur ton iPhone</h2><button class="icon-btn" id="phone-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="phone-steps"><img src="img/app-qr.svg" alt="konvert-auth.vercel.app/app" /><ol>
+        <li>Scanne ce code avec l’appareil photo, ou ouvre <b translate="no">konvert-auth.vercel.app/app</b> dans Safari</li>
+        <li>Touche Partager, puis « Sur l’écran d’accueil »</li>
+        <li>Ouvre Konvert depuis l’écran d’accueil et tape ce code</li>
+      </ol></div>
+      <div class="phone-code" id="phone-code" translate="no"></div>
+      <p class="kvs-note">Le code marche une fois, pendant 10 minutes. Ne le donne à personne : il ouvre ton compte.</p>
+    </div>
+  </div>
+  <div class="modal" id="chat-modal" hidden>
+    <div class="modal-card chat-card" role="dialog" aria-modal="true" aria-labelledby="chat-title">
+      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <ol class="chat-list" id="chat-list" aria-live="polite" tabindex="0"></ol>
+      <p class="chat-none" id="chat-none" hidden>Pas encore de message. Dis-lui bonjour.</p>
+      <form class="chat-form" id="chat-form"><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Écris un message" aria-label="Ton message"></textarea><button class="btn primary sm" type="submit" aria-label="Envoyer" title="Envoyer"><svg class="ic sm"><use href="#i-send"/></svg></button></form>
+    </div>
+  </div>
   <div class="modal" id="kv-view-modal" hidden>
     <div class="modal-card kv-view-card" role="dialog" aria-modal="true" aria-labelledby="kvv-title">
       <div class="modal-head"><div><span class="news-kicker" id="kvv-kicker"></span><h2 id="kvv-title"></h2></div><button class="icon-btn" id="kvv-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <canvas id="kvv-canvas" aria-label="Konverto en 3D"></canvas>
       <p class="kvs-note">Glisse pour le faire tourner</p>
+      <div class="pf-id"><span class="pf-photo" id="pf-photo" hidden><img alt="" /></span><div class="row-text"><b id="pf-name" translate="no"></b><span id="pf-bio" translate="no"></span></div></div>
+      <div class="pf-acts">
+        <button class="btn primary sm" id="pf-chat" type="button"><svg class="ic sm"><use href="#i-chat"/></svg>Écrire</button>
+        <button class="btn ghost sm" id="pf-send" type="button"><svg class="ic sm"><use href="#i-send"/></svg>Envoyer un fichier</button>
+        <span class="pf-gap"></span>
+        <button class="btn ghost sm" id="pf-remove" type="button">Retirer</button>
+        <button class="btn ghost sm" id="pf-block" type="button">Bloquer</button>
+      </div>
     </div>
   </div>
 

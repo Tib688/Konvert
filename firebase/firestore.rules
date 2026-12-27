@@ -110,7 +110,8 @@ service cloud.firestore {
         && pseudoOk(request.resource.data.fromPseudo) && ownsPseudoNow(request.resource.data.fromPseudo, request.auth.uid)
         && pseudoOk(request.resource.data.toPseudo) && ownsPseudoNow(request.resource.data.toPseudo, request.resource.data.to)
         && shortText(request.resource.data.at, 16)
-        && !areFriends(request.auth.uid, request.resource.data.to);
+        && !areFriends(request.auth.uid, request.resource.data.to)
+        && !exists(/databases/$(db)/documents/blocks/$(request.resource.data.to + '_' + request.auth.uid));
       allow update: if false;
     }
 
@@ -126,6 +127,101 @@ service cloud.firestore {
         && ((request.resource.data.a == request.auth.uid && exists(/databases/$(db)/documents/requests/$(request.resource.data.b + '_' + request.resource.data.a)))
           || (request.resource.data.b == request.auth.uid && exists(/databases/$(db)/documents/requests/$(request.resource.data.a + '_' + request.resource.data.b))));
       allow update: if false;
+    }
+
+    /* ---------- Profil, suggestions, blocage et messages ---------- */
+
+    // Nom, bio et photo : montrés aux amis seulement
+    match /cards/{uid} {
+      allow get: if signedIn(uid) || (request.auth != null && areFriends(request.auth.uid, uid));
+      allow list: if false;
+      allow delete: if signedIn(uid);
+      allow create, update: if signedIn(uid)
+        && request.resource.data.keys().hasOnly(['pseudo', 'name', 'bio', 'avatar'])
+        && pseudoOk(request.resource.data.pseudo) && ownsPseudoNow(request.resource.data.pseudo, uid)
+        && shortText(request.resource.data.name, 30) && shortText(request.resource.data.bio, 80)
+        && shortText(request.resource.data.avatar, 300000);
+    }
+
+    // Suggestions, si la personne les a activées : ses amis d'accord pour être proposés
+    match /circles/{uid} {
+      allow get: if signedIn(uid) || (request.auth != null && areFriends(request.auth.uid, uid));
+      allow list: if false;
+      allow delete: if signedIn(uid);
+      allow create, update: if signedIn(uid) && request.resource.data.keys().hasOnly(['list']) && shortText(request.resource.data.list, 16000);
+    }
+    match /discover/{uid} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow delete: if signedIn(uid);
+      allow create, update: if signedIn(uid)
+        && request.resource.data.keys().hasOnly(['pseudo', 'look', 'level'])
+        && pseudoOk(request.resource.data.pseudo) && ownsPseudoNow(request.resource.data.pseudo, uid)
+        && shortText(request.resource.data.look, 400) && shortText(request.resource.data.level, 2);
+    }
+
+    // Blocage : blocks/{qui bloque}_{qui est bloqué}, lu seulement par celui qui bloque
+    match /blocks/{id} {
+      allow get, delete: if request.auth != null && id.split('_')[0] == request.auth.uid;
+      allow list: if request.auth != null && resource.data.from == request.auth.uid;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['from', 'to', 'pseudo'])
+        && request.resource.data.from == request.auth.uid && request.resource.data.to is string
+        && id == request.auth.uid + '_' + request.resource.data.to
+        && shortText(request.resource.data.pseudo, 24);
+    }
+
+    // Messages : chats/{a}_{b} avec a < b, entre amis seulement
+    match /chats/{id} {
+      function stillFriends() {
+        return exists(/databases/$(db)/documents/friends/$(id));
+      }
+      allow get: if isMine(id);
+      allow list: if request.auth != null && resource.data.unreadFor == request.auth.uid;
+      // On signale un message à l'autre, ou on marque les siens comme lus
+      allow create, update: if isMine(id) && stillFriends()
+        && request.resource.data.keys().hasOnly(['a', 'b', 'unreadFor'])
+        && id == request.resource.data.a + '_' + request.resource.data.b
+        && request.resource.data.unreadFor in ['', request.resource.data.a, request.resource.data.b]
+        && request.resource.data.unreadFor != request.auth.uid
+        && (request.resource.data.unreadFor != '' || resource == null || resource.data.unreadFor in ['', request.auth.uid]);
+      allow delete: if false;
+
+      match /messages/{mid} {
+        allow get, list: if isMine(id) && stillFriends();
+        allow create: if isMine(id) && stillFriends()
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && request.resource.data.at == request.time;
+        allow delete: if isMine(id) && resource.data.from == request.auth.uid;
+        allow update: if false;
+      }
+    }
+
+    // Le bot Discord m'écrit-il à chaque nouvelle version ? (le serveur de Konvert lit ce choix)
+    match /prefs/{uid} {
+      allow get, delete: if signedIn(uid);
+      allow create, update: if signedIn(uid) && request.resource.data.keys().hasOnly(['discordNews']) && request.resource.data.discordNews in ['0', '1'];
+    }
+
+    // Liens envoyés par mon iPhone à mon ordinateur : moi seul
+    match /remote/{id} {
+      allow get, delete: if request.auth != null && (resource == null || resource.data.uid == request.auth.uid);
+      allow list: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'url', 'format', 'state', 'at'])
+        && request.resource.data.state == 'new'
+        && request.resource.data.url.matches('https?://.*') && shortText(request.resource.data.url, 2000)
+        && shortText(request.resource.data.format, 12) && shortText(request.resource.data.at, 20);
+      // Un seul ordinateur prend le lien
+      allow update: if request.auth != null && resource.data.uid == request.auth.uid && request.resource.data.uid == request.auth.uid
+        && request.resource.data.url == resource.data.url
+        && request.resource.data.keys().hasOnly(['uid', 'url', 'format', 'state', 'at', 'name', 'size', 'percent', 'error', 'offer', 'answer'])
+        && (request.resource.data.state != 'taken' || resource.data.state in ['new', 'taken'])
+        && !(request.resource.data.state == 'taken' && resource.data.state == 'taken' && request.resource.data.get('percent', '') == '')
+        && shortText(request.resource.data.get('offer', ''), 20000) && shortText(request.resource.data.get('answer', ''), 20000)
+        && shortText(request.resource.data.get('name', ''), 300) && shortText(request.resource.data.get('error', ''), 500);
     }
 
     // Fichier proposé à un ami : seulement de quoi se connecter, le fichier passe d'ordinateur à ordinateur

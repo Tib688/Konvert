@@ -52,6 +52,9 @@ pub fn fail(message: impl Into<String>, code: &str) -> Fail {
 }
 type R<T> = Result<T, Fail>;
 
+#[path = "social.rs"]
+pub mod social;
+
 #[derive(Default)]
 struct State {
     loaded: bool,
@@ -768,12 +771,14 @@ fn look_of(d: &Map<String, Value>) -> Value {
 pub async fn friends_state() -> R<Value> {
     let tok = token().await?;
     let me = uid();
-    let (fa, fb, inc, out, tr) = tokio::join!(
+    let _ = social::publish_card(&tok).await; // friends see my profile
+    let (fa, fb, inc, out, tr, unread) = tokio::join!(
         query("friends", "a", &me, &tok),
         query("friends", "b", &me, &tok),
         query("requests", "to", &me, &tok),
         query("requests", "from", &me, &tok),
         query("transfers", "to", &me, &tok),
+        social::unread(&me, &tok),
     );
     let mut friends = vec![];
     for (_, d) in fa?.into_iter().chain(fb?) {
@@ -781,15 +786,16 @@ pub async fn friends_state() -> R<Value> {
         friends.push((other, pseudo, js_str(d.get("at"))));
     }
     // Their Konverto, all at once
-    let looks = futures_util::future::join_all(friends.iter().map(|(u, _, _)| get_doc_owned(format!("looks/{u}"), tok.clone()))).await;
+    let looks = futures_util::future::join_all(friends.iter().map(|(u, _, _)| social::look_cached(u, &tok))).await;
     let friends: Vec<Value> = friends
         .into_iter()
         .zip(looks)
         .map(|((u, p, at), l)| {
-            let mut v = l.ok().flatten().map(|d| look_of(&d)).unwrap_or(json!({ "look": null, "level": 1, "trophies": 0 }));
-            v["uid"] = json!(u);
+            let mut v = l.map(|d| look_of(&d)).unwrap_or(json!({ "look": null, "level": 1, "trophies": 0 }));
+            v["uid"] = json!(&u);
             v["pseudo"] = json!(p);
             v["since"] = json!(at.parse::<i64>().unwrap_or(0));
+            v["unread"] = json!(unread.contains(&u));
             v
         })
         .collect();
@@ -834,6 +840,7 @@ pub async fn friend_add(pseudo: &str) -> R<Value> {
     let fields = json!({ "from": sv(&me), "to": sv(&other), "fromPseudo": sv(mine), "toPseudo": sv(&p), "at": sv(now_ms().to_string()) });
     match commit(json!([{ "update": { "name": doc_path(&format!("requests/{me}_{other}")), "fields": fields }, "currentDocument": { "exists": false } }]), &tok).await {
         Err(e) if e.code == "FAILED_PRECONDITION" || e.code == "ALREADY_EXISTS" => Err(fail(format!("Tu as déjà demandé @{p} en ami"), "ALREADY")),
+        Err(e) if e.code == "PERMISSION_DENIED" => Err(fail(format!("Tu ne peux pas ajouter @{p}"), "BLOCKED")),
         Err(e) => Err(e),
         Ok(_) => Ok(json!({ "sent": p })),
     }

@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Konvert</title>
+<meta name="theme-color" content="#0c0e13">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Konvert">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/app/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/app/icon.png">
+<link rel="icon" href="/app/icon.png">
+<link rel="stylesheet" href="/app/app.css">
+</head>
+<body>
+<svg class="defs">
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 9h15M15.5 5.5 19 9M20 15H5M8.5 18.5 5 15"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c1-2.8 3-4.3 5.5-4.3s4.5 1.5 5.5 4.3M15.5 6.3a3 3 0 0 1 0 5.4M17.5 14.9c1.4.6 2.4 1.9 3 4.1"/></symbol>
+  <symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1-3.5 3.6-5.3 7-5.3s6 1.8 7 5.3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5 8 12l6.5 7"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14V3.5M8 7l4-3.5L16 7M7.5 10H5.5v10.5h13V10h-2"/></symbol>
+</svg>
+
+<main id="install" class="gate" hidden>
+  <img src="/app/ghost.webp" alt="">
+  <h1 data-t>Konvert sur ton iPhone</h1>
+  <p data-t>Ajoute Konvert à ton écran d’accueil : il s’ouvre comme une vraie app.</p>
+  <ol class="steps"><li><span data-t>Touche Partager dans Safari. Tu ne le vois pas ? Il est dans le menu à côté de l’adresse.</span> <svg class="ic"><use href="#i-share"/></svg></li><li data-t>Choisis « Sur l’écran d’accueil »</li><li data-t>Ouvre Konvert depuis ton écran d’accueil</li></ol>
+  <button class="btn ghost" id="skip" type="button" data-t>Continuer ici</button>
+</main>
+
+<main id="auth" class="gate" hidden>
+  <img src="/app/ghost.webp" alt="">
+  <form id="f-code"><h1 data-t>Relie ton ordinateur</h1>
+    <p data-t>Dans Konvert sur ton ordinateur : Réglages, puis « Relier un iPhone ». Tape le code affiché.</p>
+    <input id="code" class="big" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="9" placeholder="XXXX XXXX" aria-label="Code">
+    <button class="btn" data-t>Relier</button>
+    <button class="btn ghost" type="button" data-go="f-in" data-t>Me connecter avec un mail</button></form>
+  <form id="f-in" hidden><h1 data-t>Connexion</h1>
+    <label><span data-t>Mail</span><input name="email" type="email" autocomplete="username" required></label>
+    <label><span data-t>Mot de passe</span><input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="btn" data-t>Se connecter</button>
+    <button class="btn ghost" type="button" data-go="f-code" data-t>J’ai un code de mon ordinateur</button></form>
+  <p class="small"><a href="/privacy" data-t>Confidentialité</a></p>
+</main>
+
+<div id="app" hidden>
+  <section id="v-dl"><h1 data-t>Télécharger</h1>
+    <form id="f-link"><textarea id="url" rows="2" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" data-ph="Colle un lien"></textarea>
+      <div class="seg" id="fmt" role="radiogroup"><button type="button" role="radio" data-f="mp4" aria-checked="true" data-t>Vidéo</button><button type="button" role="radio" data-f="m4a" aria-checked="false" data-t>Son</button></div>
+      <div class="two"><button class="btn ghost" type="button" id="paste" data-t>Coller</button><button class="btn" data-t>Envoyer à mon ordinateur</button></div></form>
+    <ul class="list" id="links"></ul>
+    <p class="small" id="links-none" data-t>Ton ordinateur télécharge le lien, puis le fichier arrive ici. Konvert doit être ouvert sur ton ordinateur.</p></section>
+
+  <section id="v-cv" hidden><h1 data-t>Convertir</h1>
+    <label class="pick"><svg class="ic"><use href="#i-swap"/></svg><b data-t>Choisir une photo ou une vidéo</b><span data-t>Tout se passe sur ton téléphone, rien n’est envoyé</span><input id="file" type="file" accept="image/*,video/*,audio/*"></label>
+    <div id="cv" hidden><p class="name" id="cv-name"></p><div class="seg" id="cv-to"></div><button class="btn" id="cv-go" type="button" data-t>Convertir</button></div>
+    <div id="cv-out" hidden><p class="name" id="cv-res"></p><button class="btn" id="cv-save" type="button" data-t>Enregistrer</button></div></section>
+
+  <section id="v-fr" hidden><h1 data-t>Amis</h1>
+    <form id="f-add" class="line"><input id="pseudo" placeholder="@pseudo" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="25" data-al="Pseudo"><button class="btn" data-t>Ajouter</button></form>
+    <ul class="list" id="asks"></ul><ul class="list" id="friends"></ul>
+    <p class="small" id="fr-none" hidden data-t>Pas encore d’amis. Ajoute quelqu’un avec son pseudo.</p></section>
+
+  <section id="v-me" hidden><h1 data-t>Profil</h1>
+    <div class="me"><span class="av" id="me-av"></span><div><b id="me-name"></b><span id="me-pseudo"></span></div></div><p id="me-bio"></p>
+    <button class="btn ghost" id="out" type="button" data-t>Se déconnecter</button>
+    <p class="small"><a href="/privacy" data-t>Confidentialité</a></p></section>
+
+  <div class="edge" aria-hidden="true"></div>
+  <nav><button data-v="dl" aria-current="page"><svg class="ic"><use href="#i-down"/></svg><span data-t>Télécharger</span></button><button data-v="cv"><svg class="ic"><use href="#i-swap"/></svg><span data-t>Convertir</span></button><button data-v="fr"><svg class="ic"><use href="#i-users"/></svg><span data-t>Amis</span><i id="dot" hidden></i></button><button data-v="me"><svg class="ic"><use href="#i-me"/></svg><span data-t>Profil</span></button></nav>
+</div>
+
+<div id="chat" hidden><header><button id="back" class="orb" type="button" data-al="Retour"><svg class="ic"><use href="#i-back"/></svg></button><div class="who"><span class="av" id="c-av"></span><div><b id="c-who"></b><span id="c-bio"></span></div></div></header>
+  <ol id="msgs" aria-live="polite"></ol>
+  <form id="f-msg"><textarea id="msg" rows="1" maxlength="1000" data-ph="Écris un message"></textarea><button class="btn round" data-al="Envoyer"><svg class="ic"><use href="#i-send"/></svg></button></form></div>
+<div id="toast" role="status"></div>
+<script src="/app/texts.js"></script>
+<script src="/app/glass.js"></script>
+<script src="/app/app.js"></script>
+</body>
+</html>

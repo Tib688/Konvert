@@ -3,22 +3,9 @@
 // vérifie qui est la personne, puis signe un jeton de connexion Firebase pour elle.
 // Les secrets sont dans les variables d'environnement de Vercel, jamais dans ce fichier :
 //   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, FIREBASE_SERVICE_ACCOUNT (le fichier JSON de la clé, en entier)
-const crypto = require('crypto');
+const { customToken } = require('../lib/firebase');
 
 const REDIRECT = 'http://127.0.0.1:53134/discord'; // la même adresse dans l'appli Discord
-const AUDIENCE = 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit';
-
-const b64url = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
-
-// Jeton personnalisé Firebase, signé avec la clé du compte de service (valable une heure)
-function customToken(uid) {
-  const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64url({ alg: 'RS256', typ: 'JWT' });
-  const body = b64url({ iss: sa.client_email, sub: sa.client_email, aud: AUDIENCE, iat: now, exp: now + 3600, uid, claims: { provider: 'discord' } });
-  const sig = crypto.createSign('RSA-SHA256').update(`${head}.${body}`).sign(sa.private_key).toString('base64url');
-  return `${head}.${body}.${sig}`;
-}
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -46,7 +33,7 @@ module.exports = async (req, res) => {
     const u = await me.json();
 
     return res.status(200).json({
-      customToken: customToken(`discord:${u.id}`),
+      customToken: customToken(`discord:${u.id}`, { provider: 'discord' }),
       profile: {
         username: u.username || '',
         name: u.global_name || u.username || '',

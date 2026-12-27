@@ -1,0 +1,480 @@
+// Friends, beyond the list: their profile, friends of friends, blocking and messages.
+// cards/{uid}: name, bio and picture, read by friends only
+// circles/{uid}: my friends who agreed to be suggested, read by my friends (only when « meet » is on)
+// discover/{uid}: pseudo and Konverto of someone who agreed to be suggested
+// blocks/{me}_{other}: someone I no longer want to hear from
+// chats/{a}_{b}: who has something to read; chats/…/messages/{id}: the messages
+use super::*;
+use std::collections::HashMap;
+
+const MAX_TEXT: usize = 1000;
+const LOOKS_FOR: i64 = 5 * 60_000;
+
+/// What was already sent for this account, so nothing is written twice
+static SENT: Lazy<Mutex<HashMap<String, String>>> = Lazy::new(Default::default);
+type Looks = HashMap<String, (i64, Option<Map<String, Value>>)>;
+static LOOKS: Lazy<Mutex<Looks>> = Lazy::new(Default::default);
+
+/// « : » (Discord accounts) would be read as a command at the end of an address
+fn enc(p: &str) -> String {
+    p.replace(':', "%3A")
+}
+
+/// A friend's Konverto, asked again every 5 minutes only
+pub(super) async fn look_cached(u: &str, tok: &str) -> Option<Map<String, Value>> {
+    if let Some((at, d)) = LOOKS.lock().unwrap().get(u) {
+        if now_ms() - at < LOOKS_FOR {
+            return d.clone();
+        }
+    }
+    let d = get_doc(&format!("looks/{u}"), Some(tok)).await.ok()?;
+    LOOKS.lock().unwrap().insert(u.into(), (now_ms(), d.clone()));
+    d
+}
+
+async fn send_once(path: &str, fields: Value, tok: &str) -> R<()> {
+    let text = fields.to_string();
+    if SENT.lock().unwrap().get(path) == Some(&text) {
+        return Ok(());
+    }
+    commit(json!([{ "update": { "name": doc_path(path), "fields": fields } }]), tok).await?;
+    SENT.lock().unwrap().insert(path.into(), text);
+    Ok(())
+}
+
+/// My name, bio and picture, for my friends
+pub(super) async fn publish_card(tok: &str) -> R<()> {
+    let p = session_get("profile");
+    let g = |k: &str| sv(js_str(p.get(k)));
+    if js_str(p.get("pseudo")).is_empty() {
+        return Ok(());
+    }
+    send_once(&format!("cards/{}", uid()), json!({ "pseudo": g("pseudo"), "name": g("name"), "bio": g("bio"), "avatar": g("avatar") }), tok).await
+}
+
+/// A friend's profile
+pub async fn friend_profile(other: &str) -> R<Value> {
+    check_id(other)?;
+    let tok = token().await?;
+    let c = get_doc(&format!("cards/{other}"), Some(&tok)).await?.unwrap_or_default();
+    let avatar = js_str(c.get("avatar"));
+    let photo = if avatar.starts_with("data:image/") { avatar } else { String::new() };
+    Ok(json!({ "name": js_str(c.get("name")), "bio": js_str(c.get("bio")), "avatar": photo }))
+}
+
+/* ---------- Friends of friends ---------- */
+
+async fn my_friends(me: &str, tok: &str) -> R<Vec<(String, String)>> {
+    let (a, b) = tokio::join!(query("friends", "a", me, tok), query("friends", "b", me, tok));
+    Ok(a?.into_iter().map(|(_, d)| (js_str(d.get("b")), js_str(d.get("pb")))).chain(b?.into_iter().map(|(_, d)| (js_str(d.get("a")), js_str(d.get("pa"))))).collect())
+}
+fn circle_of(d: &Map<String, Value>) -> Vec<(String, String)> {
+    serde_json::from_str::<Vec<(String, String)>>(&js_str(d.get("list"))).unwrap_or_default().into_iter().filter(|(u, p)| ID.is_match(u) && PSEUDO.is_match(p)).take(100).collect()
+}
+/// People known by several friends first, never someone already known
+fn rank(circles: &[(String, Vec<(String, String)>)], known: &[String]) -> Vec<(String, String, Vec<String>)> {
+    let mut found: Vec<(String, String, Vec<String>)> = vec![];
+    for (friend, list) in circles {
+        for (u, p) in list {
+            if known.contains(u) {
+                continue;
+            }
+            match found.iter_mut().find(|f| &f.0 == u) {
+                Some(f) if !f.2.contains(friend) => f.2.push(friend.clone()),
+                Some(_) => {}
+                None => found.push((u.clone(), p.clone(), vec![friend.clone()])),
+            }
+        }
+    }
+    found.sort_by(|x, y| y.2.len().cmp(&x.2.len()).then(x.1.cmp(&y.1)));
+    found.truncate(12);
+    found
+}
+
+/// Turns suggestions on or off for me. Off: nothing about me is left for others to find.
+pub async fn meet(on: bool) -> R<String> {
+    need_pseudo()?;
+    let tok = token().await?;
+    let me = uid();
+    if on {
+        publish_circle(&me, &my_friends(&me, &tok).await?, &tok).await?;
+        return Ok(me);
+    }
+    commit(json!([{ "delete": doc_path(&format!("circles/{me}")) }, { "delete": doc_path(&format!("discover/{me}")) }]), &tok).await?;
+    let mut s = SENT.lock().unwrap();
+    s.remove(&format!("circles/{me}"));
+    s.remove(&format!("discover/{me}"));
+    Ok(String::new())
+}
+async fn publish_circle(me: &str, friends: &[(String, String)], tok: &str) -> R<()> {
+    let look = get_doc(&format!("looks/{me}"), Some(tok)).await?.unwrap_or_default();
+    let mine = look_of(&look);
+    send_once(&format!("discover/{me}"), json!({ "pseudo": sv(need_pseudo()?), "look": sv(mine["look"].to_string()), "level": sv(mine["level"].to_string()) }), tok).await?;
+    // Only the friends who agreed to be suggested too
+    let ok = futures_util::future::join_all(friends.iter().take(100).map(|(u, _)| async move { get_doc(&format!("discover/{u}"), Some(tok)).await.ok().flatten().is_some() })).await;
+    let mut list: Vec<&(String, String)> = friends.iter().take(100).zip(ok).filter(|(_, ok)| *ok).map(|(f, _)| f).collect();
+    list.sort();
+    send_once(&format!("circles/{me}"), json!({ "list": sv(json!(list).to_string()) }), tok).await
+}
+/// Suggestions, and the people I blocked
+/// `agreed`: the account that turned suggestions on, on this device
+pub async fn people(agreed: &str) -> R<Value> {
+    let tok = token().await?;
+    let me = uid();
+    let blocked = query("blocks", "from", &me, &tok).await?;
+    let blocked_ids: Vec<String> = blocked.iter().map(|(_, d)| js_str(d.get("to"))).collect();
+    let blocked: Vec<Value> = blocked.iter().map(|(_, d)| json!({ "uid": js_str(d.get("to")), "pseudo": js_str(d.get("pseudo")) })).collect();
+    if agreed != me {
+        return Ok(json!({ "on": false, "suggestions": [], "blocked": blocked }));
+    }
+    let friends = my_friends(&me, &tok).await?;
+    publish_circle(&me, &friends, &tok).await?;
+    let (inc, out) = tokio::join!(query("requests", "to", &me, &tok), query("requests", "from", &me, &tok));
+    let mut known = blocked_ids;
+    known.push(me);
+    known.extend(friends.iter().map(|f| f.0.clone()));
+    known.extend(inc?.iter().map(|(_, d)| js_str(d.get("from"))));
+    known.extend(out?.iter().map(|(_, d)| js_str(d.get("to"))));
+    let t = &tok;
+    let circles: Vec<(String, Vec<(String, String)>)> = futures_util::future::join_all(friends.iter().take(40).map(|(u, p)| async move {
+        (p.clone(), get_doc(&format!("circles/{u}"), Some(t)).await.ok().flatten().map(|d| circle_of(&d)).unwrap_or_default())
+    }))
+    .await;
+    let found = rank(&circles, &known);
+    let docs = futures_util::future::join_all(found.iter().map(|(u, _, _)| get_doc_owned(format!("discover/{u}"), tok.clone()))).await;
+    let list: Vec<Value> = found
+        .into_iter()
+        .zip(docs)
+        .filter_map(|((u, _, via), d)| {
+            let d = d.ok().flatten()?; // changed their mind: no longer suggested
+            let pseudo = js_str(d.get("pseudo"));
+            PSEUDO.is_match(&pseudo).then(|| {
+                let mut v = look_of(&d);
+                v["uid"] = json!(u);
+                v["pseudo"] = json!(pseudo);
+                v["via"] = json!(via);
+                v
+            })
+        })
+        .collect();
+    Ok(json!({ "on": true, "suggestions": list, "blocked": blocked }))
+}
+
+/* ---------- Blocking ---------- */
+
+pub async fn block(other: &str, pseudo: &str) -> R<()> {
+    check_id(other)?;
+    let tok = token().await?;
+    let me = uid();
+    commit(
+        json!([
+            { "update": { "name": doc_path(&format!("blocks/{me}_{other}")), "fields": { "from": sv(&me), "to": sv(other), "pseudo": sv(cut(&clean_pseudo(pseudo), 24)) } } },
+            { "delete": doc_path(&format!("friends/{}", pair(&me, other))) },
+            { "delete": doc_path(&format!("requests/{other}_{me}")) },
+            { "delete": doc_path(&format!("requests/{me}_{other}")) },
+        ]),
+        &tok,
+    )
+    .await?;
+    Ok(())
+}
+pub async fn unblock(other: &str) -> R<()> {
+    check_id(other)?;
+    let tok = token().await?;
+    commit(json!([{ "delete": doc_path(&format!("blocks/{}_{other}", uid())) }]), &tok).await?;
+    Ok(())
+}
+
+/* ---------- Messages ---------- */
+
+fn chat(other: &str) -> String {
+    format!("chats/{}", pair(&uid(), other))
+}
+fn message(id: &str, d: &Map<String, Value>, me: &str) -> Value {
+    json!({ "id": id, "mine": js_str(d.get("from")) == me, "text": js_str(d.get("text")), "at": js_str(d.get("at")) })
+}
+/// Friends who wrote something not read yet
+pub(super) async fn unread(me: &str, tok: &str) -> Vec<String> {
+    let list = query("chats", "unreadFor", me, tok).await.unwrap_or_default();
+    list.iter().map(|(_, d)| if js_str(d.get("a")) == me { js_str(d.get("b")) } else { js_str(d.get("a")) }).collect()
+}
+/// The last messages, or only those after `after` (the exact time of the last one known).
+/// Read through the list address: the query one refuses Discord accounts, whose id has a « : ».
+pub async fn chat_list(other: &str, after: &str) -> R<Value> {
+    check_id(other)?;
+    let tok = token().await?;
+    let me = uid();
+    let known = chrono::DateTime::parse_from_rfc3339(after).ok();
+    let waiting = get_doc(&enc(&chat(other)), Some(&tok)).await?.map(|d| js_str(d.get("unreadFor")) == me).unwrap_or(false);
+    if waiting {
+        // Marked as read before reading: a message that comes in meanwhile is flagged again
+        mark_read(other, &tok).await?;
+    } else if known.is_some() {
+        return Ok(json!([]));
+    }
+    let url = format!("{}/{}/messages?pageSize={}&orderBy=at%20desc", root(), enc(&chat(other)), if known.is_some() { 20 } else { 60 });
+    let r = call(reqwest::Method::GET, &url, Body::None, Some(&tok)).await?;
+    let mut list: Vec<Value> = r["documents"].as_array().into_iter().flatten().filter_map(|d| Some(message(d["name"].as_str()?.rsplit('/').next()?, &from_fields(&d["fields"]), &me))).collect();
+    if let Some(k) = known {
+        list.retain(|m| chrono::DateTime::parse_from_rfc3339(m["at"].as_str().unwrap_or("")).map(|t| t > k).unwrap_or(false));
+    }
+    list.reverse();
+    Ok(Value::Array(list))
+}
+fn chat_doc(other: &str, unread_for: &str) -> Value {
+    let me = uid();
+    let (a, b) = if me.as_str() < other { (me.as_str(), other) } else { (other, me.as_str()) };
+    json!({ "update": { "name": doc_path(&chat(other)), "fields": { "a": sv(a), "b": sv(b), "unreadFor": sv(unread_for) } } })
+}
+pub async fn chat_send(other: &str, text: &str) -> R<Value> {
+    check_id(other)?;
+    let t = cut(text.trim(), MAX_TEXT);
+    if t.is_empty() {
+        return Err(fail("Écris un message", "EMPTY"));
+    }
+    let tok = token().await?;
+    let me = uid();
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let r = commit(
+        json!([
+            { "update": { "name": doc_path(&format!("{}/messages/{id}", chat(other))), "fields": { "from": sv(&me), "text": sv(&t) } }, "currentDocument": { "exists": false }, "updateTransforms": [{ "fieldPath": "at", "setToServerValue": "REQUEST_TIME" }] },
+            chat_doc(other, other),
+        ]),
+        &tok,
+    )
+    .await
+    .map_err(|e| if e.code == "PERMISSION_DENIED" { fail("Vous n’êtes plus amis : ton message n’est pas parti", "NOT_FRIENDS") } else { e })?;
+    Ok(json!({ "id": id, "at": js_str(r["writeResults"][0]["transformResults"][0].get("timestampValue")) }))
+}
+async fn mark_read(other: &str, tok: &str) -> R<()> {
+    commit(json!([chat_doc(other, "")]), tok).await?;
+    Ok(())
+}
+pub async fn chat_delete(other: &str, id: &str) -> R<()> {
+    check_id(other)?;
+    check_id(id)?;
+    let tok = token().await?;
+    commit(json!([{ "delete": doc_path(&format!("{}/messages/{id}", chat(other))) }]), &tok).await?;
+    Ok(())
+}
+
+/* ---------- My iPhone ---------- */
+// The web app on the phone leaves links in remote/{id}; this computer downloads them,
+// then the file goes straight to the phone (the direct connection is agreed on in the same document).
+
+/// Short code to type on the phone, good for 10 minutes and one use
+pub async fn phone_code() -> R<Value> {
+    need_pseudo()?;
+    let tok = token().await?;
+    let r = post(&format!("{}/api/link", CONFIG.auth_server), &json!({ "idToken": tok }), None).await?;
+    Ok(json!({ "code": js_str(r.get("code")), "uid": uid() }))
+}
+fn remote_view(id: &str, d: &Map<String, Value>) -> Value {
+    let mut v = json!({ "id": id });
+    for k in ["url", "format", "state", "offer"] {
+        v[k] = json!(js_str(d.get(k)));
+    }
+    v
+}
+/// `agreed`: the account that linked a phone, on this device
+pub async fn remote_list(agreed: &str) -> R<Value> {
+    let me = uid();
+    let mut list = vec![];
+    if me.is_empty() || agreed != me {
+        return Ok(json!({ "on": false, "list": list }));
+    }
+    let tok = token().await?;
+    let tok = tok.as_str();
+    for (id, d) in query("remote", "uid", &me, tok).await? {
+        if now_ms() - js_str(d.get("at")).parse::<i64>().unwrap_or(0) > 24 * 3_600_000 {
+            let _ = commit(json!([{ "delete": doc_path(&format!("remote/{id}")) }]), tok).await;
+            continue;
+        }
+        list.push(remote_view(&id, &d));
+    }
+    Ok(json!({ "on": true, "list": list }))
+}
+pub async fn remote_get(id: &str) -> R<Value> {
+    check_id(id)?;
+    let tok = token().await?;
+    Ok(get_doc(&format!("remote/{id}"), Some(&tok)).await?.map(|d| remote_view(id, &d)).unwrap_or(Value::Null))
+}
+pub async fn remote_set(id: &str, patch: &Value) -> R<()> {
+    check_id(id)?;
+    let tok = token().await?;
+    let mut fields = Map::new();
+    for (k, max) in [("state", 12), ("name", 300), ("size", 20), ("percent", 5), ("error", 500), ("answer", 20000)] {
+        if let Some(v) = patch.get(k) {
+            fields.insert(k.into(), sv(cut(&js_str(Some(v)), max)));
+        }
+    }
+    let mask: Vec<String> = fields.keys().cloned().collect();
+    commit(json!([{ "update": { "name": doc_path(&format!("remote/{id}")), "fields": fields }, "updateMask": { "fieldPaths": mask }, "currentDocument": { "exists": true } }]), &tok).await?;
+    Ok(())
+}
+
+/* ---------- News on Discord ---------- */
+
+/// Does the Konvert bot write to me on Discord at each new version? On until turned off.
+/// `on`: the new choice, or None to read it. Null for accounts that did not come from Discord.
+pub async fn discord_news(on: Option<bool>) -> R<Value> {
+    load();
+    let me = uid();
+    if !me.starts_with("discord:") {
+        return Ok(Value::Null);
+    }
+    let tok = token().await?;
+    let path = format!("prefs/{me}");
+    if let Some(on) = on {
+        commit(json!([{ "update": { "name": doc_path(&path), "fields": { "discordNews": sv(if on { "1" } else { "0" }) } } }]), &tok).await?;
+        return Ok(json!(on));
+    }
+    Ok(json!(get_doc(&path, Some(&tok)).await?.map(|d| js_str(d.get("discordNews")) != "0").unwrap_or(true)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Signs in as someone on the local Firestore emulator (unsigned token, accepted there only)
+    fn be(u: &str, pseudo: &str) {
+        let b = |v: Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string());
+        let now = now_ms() / 1000;
+        let tok = format!("{}.{}.", b(json!({ "alg": "none", "typ": "JWT" })), b(json!({ "sub": u, "user_id": u, "iat": now, "exp": now + 3600, "aud": CONFIG.project_id, "iss": format!("https://securetoken.google.com/{}", CONFIG.project_id) })));
+        let mut st = ST.lock().unwrap();
+        st.loaded = true;
+        st.session = json!({ "uid": u, "refreshToken": "x", "profile": { "pseudo": pseudo, "name": pseudo, "bio": "salut", "avatar": "" } }).as_object().cloned();
+        st.id_token = Some(tok);
+        st.id_expires = now_ms() + 3_000_000;
+        LOOKS.lock().unwrap().clear();
+    }
+    async fn join(u: &str, pseudo: &str) {
+        be(u, pseudo);
+        let t = token().await.unwrap();
+        commit(json!([{ "update": { "name": doc_path(&format!("usernames/{pseudo}")), "fields": { "uid": sv(u) } }, "currentDocument": { "exists": false } }]), &t).await.unwrap();
+        publish_look(&json!({ "look": { "skin": "tiger" }, "level": 4, "trophies": 2 })).await.unwrap();
+    }
+    async fn befriend(a: (&str, &str), b: (&str, &str)) {
+        be(a.0, a.1);
+        friend_add(b.1).await.unwrap();
+        be(b.0, b.1);
+        friend_accept(a.0).await.unwrap();
+    }
+
+    /// Whole path against the real rules: KONVERT_STORE_URL=http://127.0.0.1:8085/v1 cargo test --lib -- --ignored social
+    #[tokio::test]
+    #[ignore]
+    async fn social_with_the_real_rules() {
+        assert!(std::env::var("KONVERT_STORE_URL").unwrap().contains("127.0.0.1"));
+        let (a, b, c) = (("aaaaaa1", "ana"), ("discord:222222", "ben"), ("cccccc3", "cleo"));
+        for x in [a, b, c] {
+            join(x.0, x.1).await;
+        }
+        befriend(a, b).await;
+        befriend(b, c).await;
+
+        // Suggestions: nothing until everybody agrees
+        be(a.0, a.1);
+        let ana = meet(true).await.unwrap();
+        assert_eq!(people(&ana).await.unwrap()["suggestions"], json!([]));
+        be(c.0, c.1);
+        meet(true).await.unwrap();
+        be(b.0, b.1);
+        meet(true).await.unwrap();
+        be(a.0, a.1);
+        let r = people(&ana).await.unwrap();
+        assert_eq!((r["suggestions"][0]["pseudo"].clone(), r["suggestions"][0]["via"].clone(), r["suggestions"][0]["look"]["skin"].clone()), (json!("cleo"), json!(["ben"]), json!("tiger")));
+        assert_eq!(people("someone else").await.unwrap()["on"], false);
+        be(c.0, c.1);
+        meet(false).await.unwrap();
+        be(a.0, a.1);
+        assert_eq!(people(&ana).await.unwrap()["suggestions"], json!([]));
+
+        // Profile: friends only
+        be(b.0, b.1);
+        friends_state().await.unwrap();
+        be(a.0, a.1);
+        assert_eq!(friend_profile(b.0).await.unwrap()["bio"], "salut");
+        be(c.0, c.1);
+        friends_state().await.unwrap();
+        be(a.0, a.1);
+        assert!(friend_profile(c.0).await.is_err());
+
+        // News on Discord: on by default, for Discord accounts only
+        assert_eq!(discord_news(None).await.unwrap(), Value::Null);
+        be(b.0, b.1);
+        assert_eq!(discord_news(None).await.unwrap(), true);
+        discord_news(Some(false)).await.unwrap();
+        assert_eq!(discord_news(None).await.unwrap(), false);
+        be(a.0, a.1);
+
+        // Links from the phone: one computer takes them, nobody else sees them
+        let t = token().await.unwrap();
+        let link = |u: &str| json!([{ "update": { "name": doc_path("remote/lien0001"), "fields": { "uid": sv(a.0), "url": sv(u), "format": sv("mp4"), "state": sv("new"), "at": sv(now_ms().to_string()) } } }]);
+        assert!(commit(link("file:///etc/passwd"), &t).await.is_err());
+        commit(link("https://example.invalid/v"), &t).await.unwrap();
+        assert_eq!(remote_list(a.0).await.unwrap()["list"][0]["state"], "new");
+        remote_set("lien0001", &json!({ "state": "taken" })).await.unwrap();
+        assert!(remote_set("lien0001", &json!({ "state": "taken" })).await.is_err(), "already taken");
+        remote_set("lien0001", &json!({ "state": "taken", "percent": "40" })).await.unwrap();
+        remote_set("lien0001", &json!({ "state": "done", "name": "v.mp4", "size": "12" })).await.unwrap();
+        be(c.0, c.1);
+        assert!(remote_get("lien0001").await.is_err());
+        be(a.0, a.1);
+
+        // Messages
+        assert!(chat_send(b.0, "Coucou !").await.unwrap()["at"].as_str().unwrap().starts_with("20"));
+        chat_send(b.0, "Ça va ?").await.unwrap();
+        assert!(chat_send(c.0, "on se connaît ?").await.is_err(), "not friends");
+        be(b.0, b.1);
+        assert_eq!(friends_state().await.unwrap()["friends"].as_array().unwrap().iter().filter(|f| f["unread"] == true).count(), 1);
+        let l = chat_list(a.0, "").await.unwrap();
+        assert_eq!((l.as_array().unwrap().len(), l[0]["text"].clone(), l[0]["mine"].clone()), (2, json!("Coucou !"), json!(false)));
+        be(a.0, a.1);
+        chat_send(b.0, "Tu es là ?").await.unwrap();
+        be(b.0, b.1);
+        let news = chat_list(a.0, l[1]["at"].as_str().unwrap()).await.unwrap();
+        assert_eq!((news.as_array().unwrap().len(), news[0]["text"].clone()), (1, json!("Tu es là ?")));
+        assert_eq!(chat_list(a.0, news[0]["at"].as_str().unwrap()).await.unwrap(), json!([]));
+        assert!(chat_delete(a.0, l[0]["id"].as_str().unwrap()).await.is_err(), "not mine");
+        assert!(unread(b.0, &token().await.unwrap()).await.is_empty());
+        chat_send(a.0, "Oui !").await.unwrap();
+        // The sender cannot clear the other's unread mark, nor a stranger read the chat
+        assert!(mark_read(a.0, &token().await.unwrap()).await.is_err());
+        be(c.0, c.1);
+        let t = token().await.unwrap();
+        let spy = call(reqwest::Method::GET, &format!("{}/{}/messages", root(), enc(&format!("chats/{}", pair(a.0, b.0)))), Body::None, Some(&t)).await;
+        assert!(spy.is_err(), "stranger");
+        let forged = commit(json!([{ "update": { "name": doc_path(&format!("chats/{}/messages/{}", pair(b.0, c.0), "f".repeat(32))), "fields": { "from": sv(b.0), "text": sv("faux") } }, "updateTransforms": [{ "fieldPath": "at", "setToServerValue": "REQUEST_TIME" }] }]), &t).await;
+        assert!(forged.is_err(), "in someone else's name");
+        be(a.0, a.1);
+        let mine = chat_list(b.0, "").await.unwrap();
+        chat_delete(b.0, mine[0]["id"].as_str().unwrap()).await.unwrap();
+        assert_eq!(chat_list(b.0, "").await.unwrap().as_array().unwrap().len(), 3);
+
+        // Blocking ends the friendship, the messages and new requests
+        block(b.0, b.1).await.unwrap();
+        assert_eq!(people(&ana).await.unwrap()["blocked"][0]["pseudo"], "ben");
+        be(b.0, b.1);
+        assert!(chat_send(a.0, "Hé").await.is_err());
+        assert_eq!(friend_add(a.1).await.unwrap_err().code, "BLOCKED");
+        be(a.0, a.1);
+        unblock(b.0).await.unwrap();
+        be(b.0, b.1);
+        friend_add(a.1).await.unwrap();
+    }
+
+    #[test]
+    fn friends_of_friends_are_ranked() {
+        let p = |u: &str, n: &str| (u.to_string(), n.to_string());
+        let c = [("lea".to_string(), vec![p("u1", "tom"), p("u2", "zoe"), p("me", "me")]), ("max".to_string(), vec![p("u2", "zoe"), p("u3", "ali")])];
+        let r = rank(&c, &["me".into(), "u3".into()]);
+        assert_eq!(r.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["zoe", "tom"]);
+        assert_eq!(r[0].2, ["lea", "max"]);
+    }
+    #[test]
+    fn a_circle_is_checked() {
+        let d = json!({ "list": "[[\"abcdef1\",\"tom\"],[\"x/../y\",\"tom\"],[\"abcdef2\",\"<b>\"]]" }).as_object().cloned().unwrap();
+        assert_eq!(circle_of(&d), [("abcdef1".to_string(), "tom".to_string())]);
+    }
+}

@@ -74,7 +74,8 @@
     moveIndicator();
     scheduleTip(name);
     if (name === 'download') $('#url').focus();
-    if (name === 'friends') refreshFriends({ quiet: false });
+    if (name === 'friends') { refreshFriends({ quiet: false }); refreshPeople(); }
+    if (name === 'settings') loadDiscordNews();
     if (name === 'profile') {
       renderLibrary();
       refreshBackup();
@@ -1472,6 +1473,19 @@
   });
   $('#open-out').addEventListener('click', () => run(k.openOutput()));
   $('#open-out-2').addEventListener('click', () => run(k.openOutput()));
+  // Nouveautés envoyées par le bot Discord : seulement pour les comptes Discord
+  async function loadDiscordNews() {
+    const on = await k.discordNews();
+    $('#row-discord').hidden = typeof on !== 'boolean';
+    $('#set-discord').checked = on === true;
+    $('#set-discord-add').hidden = on !== true;
+  }
+  $('#set-discord').addEventListener('change', async (e) => {
+    const r = await k.discordNews(e.target.checked);
+    if (r?.error) { e.target.checked = !e.target.checked; return toast(r.error, 'err'); }
+    $('#set-discord-add').hidden = !e.target.checked;
+  });
+  $('#set-discord-add').addEventListener('click', () => k.openLink('https://discord.com/oauth2/authorize?client_id=1583085613790531647&scope=applications.commands&integration_type=1'));
   $('#set-notify').addEventListener('change', (e) => k.setSettings({ notify: e.target.checked }));
   $('#set-tray').addEventListener('change', (e) => k.setSettings({ tray: e.target.checked }));
   if (!IS_MAC) {
@@ -3275,22 +3289,59 @@
     publishTimer = setTimeout(() => k.konvertoPublish({ look: kvLook, level: fame.level.level, trophies: fame.done.length }), delay);
   }
 
-  /* --- Le Konverto des autres --- */
+  /* --- Le profil d'un ami --- */
   let otherViewer = null;
-  async function showFriendKonverto(f) {
-    $('#kvv-kicker').textContent = `Niveau ${f.level} · ${f.trophies} succès`;
-    $('#kvv-title').textContent = `Le Konverto de @${f.pseudo}`;
+  let shown = null;
+  async function showProfile(f) {
+    shown = f;
+    const since = f.since ? new Date(f.since).toLocaleDateString(KV_LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    $('#kvv-kicker').textContent = f.look ? `Niveau ${f.level} · ${f.trophies} succès` : 'Konverto pas encore habillé';
+    $('#kvv-title').textContent = `@${f.pseudo}`;
+    $('#pf-name').textContent = '';
+    $('#pf-bio').textContent = '';
+    $('#pf-photo').hidden = true;
+    for (const id of ['#pf-remove', '#pf-block']) $(id).classList.remove('sure');
     const m = $('#kv-view-modal');
     m.hidden = false;
     m.classList.remove('leaving');
+    k.friendsProfile(f.uid).then((p) => {
+      if (shown !== f || !p || p.error) return;
+      $('#pf-name').textContent = p.name || '';
+      $('#pf-bio').textContent = p.bio || (since ? KV.t(`Ami depuis le ${since}`) : '');
+      if (p.avatar) $('#pf-photo img').src = p.avatar;
+      $('#pf-photo').hidden = !p.avatar;
+    });
     const K = await whenK3D();
+    if (shown !== f) return;
     otherViewer?.dispose();
     otherViewer = K.createKonverto(freshCanvas('#kvv-canvas'), { look: f.look || {} });
     setTimeout(() => otherViewer?.react('wave'), 300);
   }
-  $('#kvv-close').addEventListener('click', () => {
+  const closeProfile = () => {
+    shown = null;
     closeModal('#kv-view-modal');
-    setTimeout(() => { otherViewer?.dispose(); otherViewer = null; }, 160);
+    setTimeout(() => { if (!shown) { otherViewer?.dispose(); otherViewer = null; } }, 160);
+  };
+  $('#kvv-close').addEventListener('click', closeProfile);
+  $('#pf-chat').addEventListener('click', () => { const f = shown; closeProfile(); openChat(f); });
+  $('#pf-send').addEventListener('click', () => { const f = shown; closeProfile(); pickAndSend(f); });
+  // Deux clics pour les gestes qui coupent le lien
+  const sure = (sel, ask, fn) => $(sel).addEventListener('click', (e) => {
+    const b = e.currentTarget;
+    const f = shown;
+    if (!b.classList.contains('sure')) {
+      b.classList.add('sure');
+      toast(ask(f));
+      setTimeout(() => b.classList.remove('sure'), 4000);
+      return;
+    }
+    closeProfile();
+    fn(f);
+  });
+  sure('#pf-remove', (f) => `Clique encore pour retirer @${f.pseudo} de tes amis`, (f) => act(() => k.friendsRemove(f.uid), `@${f.pseudo} n’est plus dans tes amis`)());
+  sure('#pf-block', (f) => `Clique encore pour bloquer @${f.pseudo}`, async (f) => {
+    await act(() => k.friendsBlock(f.uid, f.pseudo), `@${f.pseudo} est bloqué`)();
+    refreshPeople(true);
   });
 
   /* ---------- Amis ---------- */
@@ -3298,6 +3349,7 @@
   let friends = { friends: [], incoming: [], outgoing: [], transfers: [] };
   let friendsTimer = 0;
   let seenAsks = null;
+  let seenUnread = null;
   const moves = new Map(); // envois et réceptions en cours
   const signedIn = () => !!(account.user && profile.handle);
 
@@ -3311,7 +3363,7 @@
       } else if (!quiet && r?.error) toast(r.error, 'err');
     }
     renderFriends();
-    friendsTimer = setTimeout(refreshFriends, currentView === 'friends' ? 8000 : 30000);
+    friendsTimer = setTimeout(refreshFriends, currentView === 'friends' && !document.hidden ? 8000 : 60000);
   }
   // Une demande ou un fichier arrive : petit message, une seule fois
   function noticeNew() {
@@ -3321,6 +3373,13 @@
       for (const x of friends.transfers) if (!seenAsks.has(`t${x.id}`)) toast(`@${x.fromPseudo} veut t’envoyer ${x.name}`);
     }
     seenAsks = ids;
+    // Un message arrive : dans Konvert, ou en notification si la fenêtre est derrière
+    const waiting = new Set(friends.friends.filter((f) => f.unread && f.uid !== chat?.uid).map((f) => f.uid));
+    if (seenUnread) for (const f of friends.friends) if (waiting.has(f.uid) && !seenUnread.has(f.uid)) {
+      toast(`@${f.pseudo} t’a écrit`);
+      k.notify(KV.t(`@${f.pseudo} t’a écrit`), KV.t('Ouvre Konvert pour lire son message'));
+    }
+    seenUnread = waiting;
   }
 
   function personRow(pseudo, sub, buttons) {
@@ -3354,7 +3413,7 @@
     const on = signedIn();
     $('#fr-out').hidden = on;
     $('#fr-in').hidden = !on;
-    const asks = on ? friends.incoming.length + friends.transfers.length : 0;
+    const asks = on ? friends.incoming.length + friends.transfers.length + friends.friends.filter((f) => f.unread && f.uid !== chat?.uid).length : 0;
     $('#live-friends').hidden = !asks;
     $('#live-friends').textContent = asks;
     $('#p-fr-count').hidden = !on || !friends.friends.length;
@@ -3382,39 +3441,202 @@
       const li = document.createElement('li');
       li.className = 'fr-card';
       li.innerHTML = `
-        <button class="fr-kv" type="button" title="Voir son Konverto"><img alt="" /></button>
+        <button class="fr-kv" type="button" title="Voir son profil"><img alt="" /></button>
         <div class="fr-info"><b translate="no"></b><span></span></div>
         <div class="fr-card-acts">
-          <button class="btn primary sm fr-send" type="button">${icon('send', 'ic sm')}Envoyer un fichier</button>
-          <button class="btn ghost sm icon-btn-sq fr-look" type="button" title="Voir son Konverto" aria-label="Voir son Konverto">${icon('ghost', 'ic sm')}</button>
-          <button class="btn ghost sm icon-btn-sq fr-remove" type="button" title="Retirer de mes amis" aria-label="Retirer de mes amis">${icon('x', 'ic sm')}</button>
+          <button class="btn primary sm fr-chat" type="button">${icon('chat', 'ic sm')}Écrire<i class="fr-dot" hidden></i></button>
+          <button class="btn ghost sm icon-btn-sq fr-send" type="button" title="Envoyer un fichier" aria-label="Envoyer un fichier">${icon('send', 'ic sm')}</button>
+          <button class="btn ghost sm icon-btn-sq fr-look" type="button" title="Voir son profil" aria-label="Voir son profil">${icon('user', 'ic sm')}</button>
         </div>`;
       $('b', li).textContent = `@${f.pseudo}`;
-      $('.fr-info span', li).textContent = f.look ? `Niveau ${f.level} · ${f.trophies} succès` : 'Konverto pas encore habillé';
+      const unread = f.unread && f.uid !== chat?.uid;
+      $('.fr-dot', li).hidden = !unread;
+      $('.fr-info span', li).textContent = unread ? 'Nouveau message' : f.look ? `Niveau ${f.level} · ${f.trophies} succès` : 'Konverto pas encore habillé';
       K.renderLook({ body: 'white', accent: 'orange', ...(f.look || {}) }, 160).then((src) => { $('img', li).src = src; }, () => { /* sans image */ });
-      const look = () => (f.look ? showFriendKonverto(f) : toast(`@${f.pseudo} n’a pas encore habillé son Konverto`));
-      $('.fr-kv', li).addEventListener('click', look);
-      $('.fr-look', li).addEventListener('click', look);
-      $('.fr-send', li).addEventListener('click', async () => {
-        const file = await k.sendPick();
-        if (!file) return;
-        if (file.error) return toast(file.error, 'err');
-        sendFile(f, file);
-      });
-      $('.fr-remove', li).addEventListener('click', async (e) => {
-        const b = e.currentTarget;
-        if (!b.classList.contains('sure')) {
-          b.classList.add('sure');
-          b.title = 'Clique encore pour retirer';
-          toast(`Clique encore pour retirer @${f.pseudo} de tes amis`);
-          setTimeout(() => b.classList.remove('sure'), 4000);
-          return;
-        }
-        act(() => k.friendsRemove(f.uid), `@${f.pseudo} n’est plus dans tes amis`)();
-      });
+      $('.fr-kv', li).addEventListener('click', () => showProfile(f));
+      $('.fr-look', li).addEventListener('click', () => showProfile(f));
+      $('.fr-chat', li).addEventListener('click', () => openChat(f));
+      $('.fr-send', li).addEventListener('click', () => pickAndSend(f));
       return li;
     }));
   }
+
+  async function pickAndSend(f) {
+    const file = await k.sendPick();
+    if (!file) return;
+    if (file.error) return toast(file.error, 'err');
+    sendFile(f, file);
+  }
+
+  /* --- Suggestions et personnes bloquées --- */
+  let peopleAt = 0;
+  async function refreshPeople(now) {
+    if (!signedIn() || (!now && Date.now() - peopleAt < 5 * 60000)) return;
+    peopleAt = Date.now();
+    const r = await k.friendsPeople();
+    if (!r || r.error) { peopleAt = 0; return; }
+    const K = r.suggestions.length ? await whenK3D() : null;
+    $('#fr-meet-on').checked = r.on;
+    $('#fr-meet-none').hidden = !r.on || !!r.suggestions.length;
+    $('#fr-meet-list').replaceChildren(...r.suggestions.map((x) => {
+      const via = x.via.map((p) => `@${p}`);
+      const sub = via.length === 1 ? `Ami de ${via[0]}` : via.length === 2 ? `Ami de ${via[0]} et ${via[1]}` : `${via.length} amis en commun`;
+      const li = personRow(x.pseudo, sub, [['Ajouter', 'primary', async () => {
+        const a = await k.friendsAdd(x.pseudo);
+        if (a?.error) return toast(a.error, 'err');
+        toast(a.accepted ? `@${a.accepted} est maintenant ton ami` : `Demande envoyée à @${a.sent}`, 'ok');
+        refreshFriends();
+        refreshPeople(true);
+      }]]);
+      const img = new Image();
+      img.alt = '';
+      K.renderLook({ body: 'white', accent: 'orange', ...(x.look || {}) }, 96).then((src) => { img.src = src; $('.fr-av', li).replaceChildren(img); }, () => { /* sans image */ });
+      return li;
+    }));
+    $('#fr-blocked-list').replaceChildren(...r.blocked.map((x) => personRow(x.pseudo, 'Ne peut plus t’écrire ni te demander en ami', [
+      ['Débloquer', 'ghost', async () => {
+        const u = await k.friendsUnblock(x.uid);
+        if (u?.error) return toast(u.error, 'err');
+        refreshPeople(true);
+      }],
+    ])));
+    $('#fr-blocked').hidden = !r.blocked.length;
+  }
+  $('#fr-meet-on').addEventListener('change', async (e) => {
+    const b = e.target;
+    b.disabled = true;
+    const r = await k.friendsMeet(b.checked);
+    b.disabled = false;
+    if (r?.error) { b.checked = !b.checked; return toast(r.error, 'err'); }
+    refreshPeople(true);
+  });
+
+  /* --- Messages --- */
+  let chat = null; // l'ami avec qui la conversation est ouverte
+  let chatMsgs = [];
+  let chatTimer = 0;
+  async function openChat(f) {
+    chat = f;
+    chatMsgs = [];
+    f.unread = false;
+    $('#chat-title').textContent = `@${f.pseudo}`;
+    $('#chat-list').replaceChildren();
+    $('#chat-none').hidden = true;
+    $('#chat-text').value = '';
+    growChat();
+    const m = $('#chat-modal');
+    m.hidden = false;
+    m.classList.remove('leaving');
+    if (!document.documentElement.classList.contains('platform-android')) $('#chat-text').focus();
+    whenK3D().then((K) => K.renderLook({ body: 'white', accent: 'orange', ...(f.look || {}) }, 96)).then((src) => { if (chat === f) $('#chat-who img').src = src; }, () => { /* sans image */ });
+    await loadChat(true);
+    renderFriends();
+  }
+  async function loadChat(first) {
+    clearTimeout(chatTimer);
+    const f = chat;
+    if (!f) return;
+    if (first || !document.hidden) {
+      // Depuis son dernier message à lui : le mien a pu partir juste après un des siens
+      const last = chatMsgs.filter((m) => m.at && !m.mine).at(-1);
+      const r = await k.chatList(f.uid, first ? '' : last?.at || '1970-01-01T00:00:00Z');
+      if (chat !== f) return;
+      if (Array.isArray(r)) {
+        const known = new Set(chatMsgs.map((m) => m.id));
+        const fresh = r.filter((m) => !known.has(m.id));
+        if (fresh.length || first) {
+          // L'ordre du serveur pour ce qu'il connaît, puis ce qui est en train de partir
+          chatMsgs = [...chatMsgs, ...fresh].sort((x, y) => (Date.parse(x.at) || Infinity) - (Date.parse(y.at) || Infinity));
+          paintChat();
+        }
+      } else if (first && r?.error) toast(r.error, 'err');
+    }
+    chatTimer = setTimeout(loadChat, 4000);
+  }
+  function paintChat() {
+    const list = $('#chat-list');
+    const low = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    let day = '';
+    const rows = [];
+    for (const m of chatMsgs) {
+      const d = m.at ? new Date(m.at) : new Date();
+      const label = d.toLocaleDateString(KV_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+      if (label !== day) {
+        day = label;
+        const li = document.createElement('li');
+        li.className = 'chat-day';
+        li.setAttribute('translate', 'no');
+        li.textContent = label;
+        rows.push(li);
+      }
+      const li = document.createElement('li');
+      li.className = `chat-msg${m.mine ? ' mine' : ''}${m.sending ? ' sending' : ''}`;
+      li.innerHTML = '<p translate="no"></p><time translate="no"></time>';
+      $('p', li).textContent = m.text;
+      $('time', li).textContent = d.toLocaleTimeString(KV_LOCALE, { hour: '2-digit', minute: '2-digit' });
+      if (m.mine && !m.sending) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chat-del';
+        b.title = 'Supprimer ce message';
+        b.setAttribute('aria-label', 'Supprimer ce message');
+        b.innerHTML = icon('trash', 'ic sm');
+        b.addEventListener('click', async () => {
+          b.disabled = true;
+          const r = await k.chatDelete(chat.uid, m.id);
+          if (r?.error) { b.disabled = false; return toast(r.error, 'err'); }
+          chatMsgs = chatMsgs.filter((x) => x !== m);
+          paintChat();
+        });
+        li.append(b);
+      }
+      rows.push(li);
+    }
+    list.replaceChildren(...rows);
+    $('#chat-none').hidden = !!chatMsgs.length;
+    if (low || chatMsgs.at(-1)?.mine) list.scrollTop = list.scrollHeight;
+  }
+  const growChat = () => { const t = $('#chat-text'); t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 120)}px`; };
+  $('#chat-text').addEventListener('input', growChat);
+  $('#chat-text').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-form').requestSubmit(); }
+  });
+  $('#chat-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = chat;
+    const text = $('#chat-text').value.trim();
+    if (!f || !text) return;
+    $('#chat-text').value = '';
+    growChat();
+    const m = { id: `local${Date.now()}`, mine: true, text, at: '', sending: true };
+    chatMsgs.push(m);
+    paintChat();
+    const r = await k.chatSend(f.uid, text);
+    if (chat !== f) return r?.error ? toast(r.error, 'err') : undefined;
+    if (r?.error) {
+      chatMsgs = chatMsgs.filter((x) => x !== m);
+      if (!$('#chat-text').value) $('#chat-text').value = text; // rien n'est perdu
+      growChat();
+      toast(r.error, 'err');
+    } else {
+      m.id = r.id;
+      m.at = r.at || '';
+      m.sending = false;
+    }
+    paintChat();
+  });
+  $('#chat-who').addEventListener('click', () => { const f = chat; closeChat(); showProfile(f); });
+  function closeChat() {
+    chat = null;
+    clearTimeout(chatTimer);
+    closeModal('#chat-modal');
+    refreshFriends();
+  }
+  $('#chat-close').addEventListener('click', closeChat);
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (chat) closeChat(); else if (shown) closeProfile();
+  });
 
   $('#fr-signin').addEventListener('click', () => (account.user ? showView('profile') : openAuth('welcome')));
   $('#fr-add').addEventListener('submit', async (e) => {
@@ -3440,6 +3662,7 @@
     }
     for (const m of moves.values()) {
       const li = personRow(m.who, '', m.done ? [] : [['Annuler', 'ghost', async () => m.stop('Envoi annulé')]]);
+      if (m.phone) $('b', li).textContent = KV.t('Ton iPhone');
       li.classList.add('fr-move');
       $('.row-text span', li).textContent = `${m.name} · ${KV.t(m.text)}`;
       $('.fr-av', li).innerHTML = icon(m.out ? 'upload' : 'download', 'ic sm');
@@ -3507,6 +3730,31 @@
     return `${Math.floor((m.sent / Math.max(1, m.size)) * 100)} % · ${nice.size(s > 0.5 ? m.sent / s : 0)}/s`;
   };
 
+  // Le fichier part morceau par morceau, puis l'autre appareil confirme
+  async function pump(dc, file, m) {
+    const ack = new Promise((res) => dc.addEventListener('message', (e) => res(typeof e.data === 'string' ? JSON.parse(e.data) : {})));
+    dc.send(JSON.stringify({ name: file.name, size: file.size }));
+    m.t0 = performance.now();
+    while (m.sent < file.size) {
+      if (m.stopped) throw new Error(m.stopped);
+      if (dc.readyState !== 'open') throw new Error('La connexion avec ton ami a été coupée');
+      const buf = new Uint8Array(await T.core.invoke('send_chunk', { path: file.path, offset: m.sent, len: READ }));
+      if (!buf.length) throw new Error('Le fichier n’a pas pu être lu');
+      for (let i = 0; i < buf.length; i += PIECE) {
+        if (dc.bufferedAmount > 4 * READ) await drained(dc);
+        dc.send(buf.subarray(i, i + PIECE));
+      }
+      m.sent += buf.length;
+      m.text = rate(m);
+      paintMoves();
+    }
+    dc.send(JSON.stringify({ end: true }));
+    m.text = 'Vérification…';
+    paintMoves();
+    const done = await Promise.race([ack, wait(120000).then(() => ({}))]);
+    if (!done.ok) throw new Error(done.error || 'Ton ami n’a pas reçu le fichier en entier');
+  }
+
   async function sendFile(f, file) {
     if (!window.RTCPeerConnection || !T) return toast('L’envoi direct n’est pas disponible sur cet ordinateur', 'err');
     const m = newMove({ id: `out-${Date.now()}`, out: true, who: f.pseudo, name: file.name, size: file.size });
@@ -3532,27 +3780,7 @@
         if (Date.now() > until) return m.finish(`@${f.pseudo} n’a pas répondu`, true);
       }
       await opened(dc, 25000);
-      const ack = new Promise((res) => dc.addEventListener('message', (e) => res(typeof e.data === 'string' ? JSON.parse(e.data) : {})));
-      dc.send(JSON.stringify({ name: file.name, size: file.size }));
-      m.t0 = performance.now();
-      while (m.sent < file.size) {
-        if (m.stopped) return;
-        if (dc.readyState !== 'open') throw new Error('La connexion avec ton ami a été coupée');
-        const buf = new Uint8Array(await T.core.invoke('send_chunk', { path: file.path, offset: m.sent, len: READ }));
-        if (!buf.length) throw new Error('Le fichier n’a pas pu être lu');
-        for (let i = 0; i < buf.length; i += PIECE) {
-          if (dc.bufferedAmount > 4 * READ) await drained(dc);
-          dc.send(buf.subarray(i, i + PIECE));
-        }
-        m.sent += buf.length;
-        m.text = rate(m);
-        paintMoves();
-      }
-      dc.send(JSON.stringify({ end: true }));
-      m.text = 'Vérification…';
-      paintMoves();
-      const done = await Promise.race([ack, wait(120000).then(() => ({}))]);
-      if (!done.ok) throw new Error(done.error || 'Ton ami n’a pas reçu le fichier en entier');
+      await pump(dc, file, m);
       m.finish(`Envoyé à @${f.pseudo}`);
       toast(`${file.name} envoyé à @${f.pseudo}`, 'ok');
     } catch (e) {
@@ -3628,6 +3856,122 @@
       m.finish(e.message || 'La réception n’a pas marché', true);
     }
   }
+
+  /* --- Liens envoyés depuis l'iPhone --- */
+  // Le téléphone laisse un lien, cet ordinateur le télécharge puis lui passe le fichier en direct
+  const remotes = new Map(); // id du lien -> { job, file, until, busy, said, queue, last }
+  // Une écriture à la fois par lien : lancées ensemble, « 40 % » et « prêt » se gênent et l'une des deux se perd
+  function tellPhone(id, patch) {
+    const o = remotes.get(id) || {};
+    return (o.queue = (o.queue || Promise.resolve()).then(() => k.remoteSet(id, patch)).catch((e) => ({ error: String(e) })));
+  }
+  // La fin (prêt ou erreur) doit arriver : tant qu'elle n'est pas passée, watchPhone la renvoie
+  async function endPhone(id, patch) {
+    const o = remotes.get(id);
+    if (!o) return;
+    o.last = patch;
+    const r = await tellPhone(id, patch);
+    if (!r?.error && o.last === patch) o.last = null;
+  }
+  let remoteTimer = 0;
+  async function watchPhone() {
+    clearTimeout(remoteTimer);
+    if (signedIn()) {
+      const r = await k.remoteList();
+      $('#phone-off').hidden = !r?.on;
+      if (!r || r.on === false) return; // aucun iPhone relié : on ne demande plus rien
+      for (const x of r.list || []) {
+        if (x.state === 'new' && !remotes.has(x.id)) takeLink(x);
+        if (x.state === 'want') handOver(x);
+        const last = remotes.get(x.id)?.last;
+        if (x.state === 'taken' && last) await endPhone(x.id, last);
+      }
+      const known = new Set((r.list || []).map((x) => x.id));
+      if (r.list) for (const id of remotes.keys()) if (!known.has(id)) remotes.delete(id);
+    }
+    // Un fichier attend d'être récupéré : on regarde plus souvent
+    const soon = [...remotes.values()].some((o) => o.last || o.job && (!o.over || o.until > Date.now()));
+    remoteTimer = setTimeout(watchPhone, soon ? 4000 : 15000);
+  }
+  async function takeLink(x) {
+    const o = {};
+    remotes.set(x.id, o);
+    const t = await k.remoteSet(x.id, { state: 'taken' });
+    if (t?.error) return; // un autre ordinateur l'a déjà pris
+    if (!/^https?:\/\//.test(x.url) || !/^[a-z0-9]{2,5}$/.test(x.format)) return endPhone(x.id, { state: 'error', error: KV.t('Lien refusé') });
+    toast('Ton iPhone t’envoie un lien');
+    o.job = await k.download({ url: x.url, filename: '', clipStart: '', clipEnd: '', format: x.format, options: optionsOf('dl', x.format), metadata: true, playlist: false });
+    if (jobState.has(o.job)) phoneJob(jobState.get(o.job));
+  }
+  async function phoneJob(d) {
+    const e = [...remotes].find(([, o]) => o.job === d.id);
+    if (!e || e[1].file || e[1].over) return;
+    const [id, o] = e;
+    // jobState peut ne pas encore avoir ce message : l'ordre des écoutes change d'un lancement à l'autre
+    const s = { ...jobState.get(d.id), ...d };
+    if (s.status === 'done') {
+      o.over = true;
+      const f = s.file ? await k.sendInfo(s.file) : { error: 'Fichier introuvable' };
+      if (f.error) return endPhone(id, { state: 'error', error: KV.t(f.error) });
+      o.file = f;
+      o.until = Date.now() + 10 * 60e3;
+      await endPhone(id, { state: 'done', name: f.name, size: String(f.size) });
+      watchPhone();
+    } else if (s.status === 'error' || s.status === 'cancelled') {
+      o.over = true;
+      endPhone(id, { state: 'error', error: KV.t(s.status === 'cancelled' ? 'Annulé sur l’ordinateur' : s.error || 'Le téléchargement n’a pas marché') });
+    } else if (s.percent > 0 && !(Date.now() - o.said < 4000)) {
+      o.said = Date.now();
+      tellPhone(id, { state: 'taken', percent: String(Math.round(s.percent)) });
+    }
+  }
+  k.onJob(phoneJob);
+  async function handOver(x) {
+    const o = remotes.get(x.id);
+    if (!o?.file || o.busy) return;
+    if (!window.RTCPeerConnection || !T) return k.remoteSet(x.id, { state: 'error', error: KV.t('L’envoi direct n’est pas disponible sur cet ordinateur') });
+    o.busy = true;
+    const m = newMove({ id: `phone-${x.id}`, out: true, who: '', phone: true, name: o.file.name, size: o.file.size });
+    try {
+      const pc = (m.pc = new RTCPeerConnection(ICE));
+      const channel = new Promise((res) => (pc.ondatachannel = (e) => res(e.channel)));
+      await pc.setRemoteDescription({ type: 'offer', sdp: x.offer });
+      await pc.setLocalDescription(await pc.createAnswer());
+      await gathered(pc);
+      const r = await tellPhone(x.id, { state: 'go', answer: pc.localDescription.sdp });
+      if (r?.error) throw new Error(r.error);
+      const dc = await Promise.race([channel, wait(30000).then(() => null)]);
+      if (!dc) throw new Error('Connexion directe impossible avec ton iPhone. Mets-les sur le même Wi-Fi.');
+      dc.binaryType = 'arraybuffer';
+      await opened(dc, 25000);
+      await pump(dc, o.file, m);
+      m.finish('Envoyé à ton iPhone');
+    } catch (e) {
+      m.finish(e.message || 'L’envoi n’a pas marché', true);
+      o.until = Date.now() + 10 * 60e3; // il peut réessayer
+    }
+    o.busy = false;
+  }
+  $('#phone-link').addEventListener('click', async (e) => {
+    if (!signedIn()) return account.user ? showView('profile') : openAuth('welcome');
+    const b = e.currentTarget;
+    b.disabled = true;
+    const r = await k.phoneCode();
+    b.disabled = false;
+    if (r?.error) return toast(r.error, 'err');
+    $('#phone-code').textContent = `${r.code.slice(0, 4)} ${r.code.slice(4)}`;
+    const m = $('#phone-modal');
+    m.hidden = false;
+    m.classList.remove('leaving');
+    watchPhone();
+  });
+  $('#phone-off').addEventListener('click', async () => {
+    await k.phoneOff();
+    $('#phone-off').hidden = true;
+    toast('Konvert ne prend plus les liens de ton iPhone', 'ok');
+  });
+  $('#phone-close').addEventListener('click', () => closeModal('#phone-modal'));
+  setTimeout(watchPhone, 5000);
 
   // Démarrage : réglages puis statistiques
   (async () => {

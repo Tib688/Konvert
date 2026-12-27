@@ -1,0 +1,1 @@
+{"name": "Konvert", "short_name": "Konvert", "id": "/app", "start_url": "/app", "scope": "/app", "display": "standalone", "background_color": "#0c0e13", "theme_color": "#0c0e13", "icons": [{"src": "/app/icon.png", "sizes": "512x512", "type": "image/png"}]}

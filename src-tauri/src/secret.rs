@@ -12,8 +12,8 @@ fn entry() -> Option<keyring::Entry> {
     keyring::Entry::new("Konvert", "account-key").ok()
 }
 /// Phones: the app's own folder is already private to it, the key is kept there
-#[cfg(mobile)]
-fn key(create: bool) -> Option<[u8; 32]> {
+#[cfg(any(mobile, debug_assertions))]
+fn file_key(create: bool) -> Option<[u8; 32]> {
     let f = crate::core::DATA_DIR.join("device.key");
     if let Ok(b) = std::fs::read(&f) {
         return b.try_into().ok();
@@ -26,8 +26,17 @@ fn key(create: bool) -> Option<[u8; 32]> {
     std::fs::write(&f, k).ok()?;
     Some(k)
 }
+#[cfg(mobile)]
+fn key(create: bool) -> Option<[u8; 32]> {
+    file_key(create)
+}
 #[cfg(desktop)]
 fn key(create: bool) -> Option<[u8; 32]> {
+    // Development tests use their own folder, and never the installed app's key
+    #[cfg(debug_assertions)]
+    if std::env::var("KONVERT_DATA_DIR").is_ok() {
+        return file_key(create);
+    }
     let e = entry()?;
     if let Ok(k) = e.get_password() {
         let b = STD.decode(k).ok()?;
