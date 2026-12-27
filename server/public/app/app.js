@@ -149,7 +149,7 @@
     clearTimeout(timer);
     const mine = ++turn;
     if (!ses) return;
-    if (now || !document.hidden) {
+    if (now || !document.hidden || window.webkit?.messageHandlers?.island) {
       try {
         if (view === 'dl' || working()) await loadLinks();
         if (view === 'fr' && !who) await loadFriends();
@@ -789,6 +789,7 @@
     const o = new URLSearchParams(location.search).get('open');
     if (o) { history.replaceState(null, '', '/app'); goTo(o); }
   }
+  window.konvertGo = (o) => { if (ses) goTo(o); }; // un toucher sur la Dynamic Island, dans l'app iPhone
   // Une notification touchée ouvre le bon endroit : les téléchargements, les amis ou une discussion
   async function goTo(o) {
     if (o === 'dl' || o === 'fr') { await closeChat(); return show(o); }
@@ -799,6 +800,7 @@
     if (f) openChat(f);
   }
   navigator.serviceWorker?.addEventListener('message', (e) => { if (ses && e.data?.open) goTo(e.data.open); });
+  $('#pings').hidden = !!window.webkit?.messageHandlers?.island; // l'app iPhone ne reçoit pas les notifications d'une page web
   const paintPings = () => $('#pings').setAttribute('aria-checked', window.pings.on());
   async function ringMe(on) {
     try {

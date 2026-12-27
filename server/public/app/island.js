@@ -1,6 +1,16 @@
 // L'îlot : il sort de la Dynamic Island de l'iPhone pour montrer un transfert en cours, tant que Konvert est à l'écran.
 // Petit, il entoure la Dynamic Island ; grand, il s'ouvre dessous. Sur un iPhone sans Dynamic Island, il se pose sous l'heure.
 window.island = (() => {
+  // Dans l'app iPhone, c'est la vraie Dynamic Island d'Apple qui montre le transfert (dossier ios)
+  const app = window.webkit?.messageHandlers?.island;
+  if (app) {
+    let sent = '';
+    return { set(s) {
+      const what = s ? { key: s.key, title: s.title, text: s.text, ...(s.p === undefined ? {} : { p: s.p }), done: !!s.done } : null;
+      const now = JSON.stringify(what);
+      if (now !== sent) { sent = now; app.postMessage(what); }
+    } };
+  }
   const el = document.createElement('button');
   el.type = 'button';
   el.id = 'island';
