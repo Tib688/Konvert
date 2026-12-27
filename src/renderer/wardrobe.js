@@ -271,6 +271,27 @@
     Object.entries(ITEMS).forEach(([id, it]) => { if (it.season === month || seasonal.includes(id)) items.add(id); });
     return items;
   }
+  /* Coffres surprises : un par niveau gagné, un par semaine de défis réussie, un tous les 10 fichiers.
+     Ils donnent les habits et les skins qu'aucun succès, défi ou saison ne donne. */
+  const CHEST_FILES = 10;
+  const CHEST_ODDS = { basic: 50, rare: 30, epic: 15, mythic: 5 };
+  const inChest = Object.fromEntries([
+    ...Object.entries(ITEMS).filter(([id, it]) => it.file && !it.weekly && it.season === undefined && !TROPHIES.some((t) => t.reward === id)),
+    ...Object.entries(SKINS).filter(([, s]) => !s.role),
+  ]);
+  const chestsEarned = (stats, level, weeks = 0) => level - 1 + weeks + Math.floor(files(stats) / CHEST_FILES);
+  const filesToChest = (stats) => CHEST_FILES - (files(stats) % CHEST_FILES);
+  // Tire une rareté, puis un objet de cette rareté, parmi ce qu'on n'a pas encore
+  function openChest(have, random = Math.random) {
+    const left = Object.keys(inChest).filter((id) => !have.has(id));
+    if (!left.length) return null;
+    const odds = Object.entries(CHEST_ODDS).filter(([r]) => left.some((id) => inChest[id].rarity === r));
+    let x = random() * odds.reduce((sum, [, o]) => sum + o, 0);
+    const rarity = (odds.find(([, o]) => (x -= o) < 0) || odds[odds.length - 1])[0];
+    const pool = left.filter((id) => inChest[id].rarity === rarity);
+    return pool[Math.floor(random() * pool.length)];
+  }
+  const slotOf = (id) => ITEMS[id]?.slot || (SKINS[id] ? 'skin' : null);
   const trophyFor = (itemId) => TROPHIES.find((t) => t.reward === itemId);
-  window.KWardrobe = { RARITY, SLOTS, ITEMS, SKINS, compatible, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
+  window.KWardrobe = { inChest, chestsEarned, filesToChest, openChest, slotOf, RARITY, SLOTS, ITEMS, SKINS, compatible, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
 })();

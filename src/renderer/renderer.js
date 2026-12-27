@@ -2695,9 +2695,9 @@
   var kvViewer = null;
   var kvSlot = 'head';
   var kvNew = [];
-  const kvOwned = () => W.owned(fame.done, [...(settingsCache.seasonal || []), ...(settingsCache.weeklyItems || [])]);
+  const kvOwned = () => W.owned(fame.done, [...(settingsCache.seasonal || []), ...(settingsCache.weeklyItems || []), ...(settingsCache.chestItems || []).filter((id) => W.ITEMS[id])]);
   // Skins : ceux d'admin et d'owner suivent le rôle du compte et ne sont jamais annoncés aux autres
-  const kvSkins = () => new Set([...(settingsCache.skins || []).filter((id) => W.SKINS[id] && !W.SKINS[id].role),
+  const kvSkins = () => new Set([...(settingsCache.chestItems || []).filter((id) => W.SKINS[id] && !W.SKINS[id].role),
     ...(profile.role ? ['admin'] : []), ...(profile.role === 'owner' ? ['owner'] : [])]);
   // Le niveau compte les succès et les défis de la semaine réussis
   const withWeekly = (r) => ({ ...r, level: W.levelOf(r.xp + (settingsCache.weeklyXp || 0)) });
@@ -2726,6 +2726,7 @@
       if (first) toast(`${r.fresh.length} succès débloqués grâce à ce que tu as déjà fait !`, 'ok');
       else r.fresh.forEach((t, i) => setTimeout(() => celebrate(t), i * 1800));
     }
+    checkChests();
     updateFameBadges();
     if (currentView === 'fame') renderFame();
     if (currentView === 'konverto') renderWardrobe();
@@ -2733,7 +2734,98 @@
   }
   function updateFameBadges() {
     $('#kv-new').hidden = !kvNew.length;
+    $('#chest-dot').hidden = !chestsLeft();
   }
+
+  /* --- Coffres surprises --- */
+  const chestHave = () => new Set(settingsCache.chestItems || []);
+  const chestsEarned = () => W.chestsEarned(fameStats, fame.level.level, settingsCache.weeklyWins || 0);
+  const chestPool = () => Object.keys(W.inChest).filter((id) => !chestHave().has(id)).length;
+  function chestsLeft() {
+    const c = settingsCache.chests;
+    return c ? Math.max(0, Math.min(chestPool(), chestsEarned() - c.base - c.opened)) : 0;
+  }
+  let chestsSeen = null;
+  function checkChests() {
+    // Première fois : ce qu'on a déjà fait dans Konvert donne jusqu'à 5 coffres de bienvenue
+    if (!settingsCache.chests) {
+      const chests = { base: Math.max(0, chestsEarned() - 5), opened: 0 };
+      settingsCache = { ...settingsCache, chests };
+      k.setSettings({ chests });
+    }
+    const left = chestsLeft();
+    if (left > (chestsSeen ?? 0)) toast(left === 1 ? 'Un coffre surprise t’attend dans le Hall of Fame' : `${left} coffres surprises t’attendent dans le Hall of Fame`, 'ok');
+    chestsSeen = left;
+  }
+  const CHEST = `<svg viewBox="0 0 160 140" aria-hidden="true">
+    <g class="chest-base"><path d="M18 66h124v52a10 10 0 0 1-10 10H28a10 10 0 0 1-10-10z" fill="#252a36"/><path d="M18 66h124v14H18z" fill="#12151c"/><path d="M38 66h14v62H38zM108 66h14v62h-14z" fill="#343b4b"/></g>
+    <g class="chest-lid"><path d="M14 66V50a30 30 0 0 1 30-30h72a30 30 0 0 1 30 30v16z" fill="#2f3543"/><path d="M38 21q3-1 6-1h8v46H38zM108 20h8q3 0 6 1v45h-14z" fill="#424a5d"/><path d="M14 58h132v8H14z" fill="#c6f45c"/><rect x="66" y="50" width="28" height="30" rx="7" fill="#c6f45c"/><path d="M76 58v14l12-7z" fill="#0c0e13"/></g>
+  </svg>`;
+  $('#chest-mini').innerHTML = CHEST;
+  function renderChests() {
+    const left = chestsLeft();
+    const none = !chestPool();
+    const n = W.filesToChest(fameStats);
+    $('#chest-title').textContent = none ? 'Tu as tout gagné, bravo !' : left > 1 ? `${left} coffres à ouvrir` : left ? 'Un coffre à ouvrir' : 'Coffres surprises';
+    $('#chest-sub').textContent = none ? 'Tous les habits et skins des coffres sont dans ta garde-robe'
+      : n === 1 ? 'Le prochain arrive avec ton prochain fichier, un nouveau niveau ou une semaine de défis réussie'
+        : `Le prochain dans ${n} fichiers, ou avec un nouveau niveau ou une semaine de défis réussie`;
+    $('#chest-open').hidden = !left;
+    $('#chest-bar').classList.toggle('ready', !!left);
+  }
+  let chestWon = null, chestBusy = false;
+  async function openChest() {
+    if (chestBusy || !chestsLeft()) return;
+    const id = W.openChest(chestHave());
+    if (!id) return;
+    chestBusy = true;
+    chestWon = id;
+    // Enregistré tout de suite : fermer l'app pendant l'ouverture ne fait rien perdre
+    const chests = { ...settingsCache.chests, opened: settingsCache.chests.opened + 1 };
+    const chestItems = [...(settingsCache.chestItems || []), id];
+    kvNew = [...new Set([...kvNew, id])];
+    settingsCache = { ...settingsCache, chests, chestItems };
+    k.setSettings({ chests, chestItems, kvNew });
+    chestsSeen = chestsLeft();
+    updateFameBadges();
+    renderChests();
+    const it = W.inChest[id];
+    const m = $('#chest-modal'), stage = $('#chest-stage');
+    m.hidden = false;
+    m.classList.remove('leaving');
+    stage.className = `chest-stage r-${it.rarity}`;
+    $('#chest-box').innerHTML = CHEST;
+    $('#chest-img').removeAttribute('src');
+    $('#chest-name').textContent = it.name;
+    $('#chest-rarity').innerHTML = rarityChip(it.rarity);
+    const shown = [$('#chest-won'), $('#chest-again'), $('#chest-wear')];
+    shown.forEach((e) => (e.style.visibility = 'hidden'));
+    const wait = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900;
+    const img = whenK3D().then((K) => K.itemThumb(id, W.slotOf(id), cleanLook(kvLook).accent)).catch(() => '');
+    await new Promise((r) => setTimeout(r, wait));
+    const src = await img;
+    chestBusy = false;
+    if (chestWon !== id) return;
+    if (src) $('#chest-img').src = src;
+    stage.classList.add('open');
+    shown.forEach((e) => (e.style.visibility = ''));
+    $('#chest-again').hidden = !chestsLeft();
+    $('#chest-wear').focus({ preventScroll: true });
+  }
+  const closeChest = () => { chestWon = null; closeModal('#chest-modal'); };
+  $('#chest-open').addEventListener('click', openChest);
+  $('#chest-again').addEventListener('click', openChest);
+  $('#chest-close').addEventListener('click', closeChest);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#chest-modal').hidden) closeChest(); });
+  $('#chest-wear').addEventListener('click', () => {
+    const id = chestWon;
+    closeChest();
+    if (!id) return;
+    kvSlot = W.slotOf(id);
+    showView('konverto');
+    wear(kvSlot, id);
+    renderWardrobe();
+  });
 
   // Petite fête quand un succès tombe
   function celebrate(t, kicker = 'Succès débloqué') {
@@ -2782,8 +2874,9 @@
       weeklyItems = [...new Set([...weeklyItems, wk.item])];
       kvNew = [...new Set([...kvNew, wk.item])];
     }
-    settingsCache = { ...settingsCache, weekly: ws, weeklyXp, weeklyItems };
-    k.setSettings({ weekly: ws, weeklyXp, weeklyItems, kvNew });
+    const weeklyWins = (settingsCache.weeklyWins || 0) + (allDone ? 1 : 0);
+    settingsCache = { ...settingsCache, weekly: ws, weeklyXp, weeklyItems, weeklyWins };
+    k.setSettings({ weekly: ws, weeklyXp, weeklyItems, weeklyWins, kvNew });
     fame = withWeekly(fame);
     if (allDone) setTimeout(() => celebrate({ name: 'Les 3 défis de la semaine', rarity: 'epic', reward: wk.item }, 'Semaine réussie !'), 400);
     else fresh.forEach((c, i) => setTimeout(() => toast(`Défi de la semaine réussi : ${c.desc} · +${W.WEEKLY_XP} XP`, 'ok'), i * 1500));
@@ -2833,6 +2926,7 @@
   }));
   function renderFame() {
     renderWeekly();
+    renderChests();
     const lv = fame.level;
     $('#fame-lv').textContent = lv.level;
     $('#fame-ring').style.setProperty('--p', `${Math.round(lv.pct * 100)}%`);
@@ -2948,7 +3042,7 @@
       b.className = 'kv-slot';
       b.setAttribute('aria-pressed', String(s.id === kvSlot));
       b.textContent = s.name;
-      const fresh = kvNew.some((id) => W.ITEMS[id]?.slot === s.id);
+      const fresh = kvNew.some((id) => W.slotOf(id) === s.id);
       if (fresh) b.insertAdjacentHTML('beforeend', '<span class="nav-dot"></span>');
       b.addEventListener('click', () => { kvSlot = s.id; renderWardrobe(); });
       return b;
@@ -2979,7 +3073,7 @@
       return b;
     }), ...(hidden ? [mysteryItem(hidden)] : []));
     // Les nouveautés de cette case ont été vues
-    const seen = kvNew.filter((id) => W.ITEMS[id]?.slot === kvSlot);
+    const seen = kvNew.filter((id) => W.slotOf(id) === kvSlot);
     if (seen.length) {
       kvNew = kvNew.filter((id) => !seen.includes(id));
       k.setSettings({ kvNew });
@@ -2995,7 +3089,7 @@
     $('span', b).textContent = `+${count}`;
     b.addEventListener('click', () => {
       kvViewer?.react('talk');
-      say('Surprise ! Réussis des succès et des défis pour le découvrir.');
+      say('Surprise ! Ouvre des coffres et réussis des succès pour le découvrir.');
     });
     return b;
   }

@@ -82,7 +82,7 @@
         </button>
         <span class="nav-sep" aria-hidden="true"></span>
         <button class="nav-item go" data-view="fame" data-c="fame" title="Hall of Fame">
-          <span class="nav-ic"><svg class="ic"><use href="#i-trophy"/></svg></span><span class="nav-label"><b>Hall of Fame</b><small>Le classement</small></span><span class="nav-live num" id="fame-badge" hidden></span>
+          <span class="nav-ic"><svg class="ic"><use href="#i-trophy"/></svg></span><span class="nav-label"><b>Hall of Fame</b><small>Le classement</small></span><span class="nav-live num" id="fame-badge" hidden></span><span class="nav-dot" id="chest-dot" hidden></span>
         </button>
         <button class="nav-item go" data-view="konverto" data-c="konverto" title="Konverto">
           <span class="nav-ic"><svg class="ic"><use href="#i-ghost"/></svg></span><span class="nav-label"><b>Konverto</b><small>Garde-robe et looks</small></span><span class="nav-dot" id="kv-new" hidden></span>
@@ -475,6 +475,11 @@
             </div>
           </div>
         </header>
+        <section class="chest-bar panel-card" id="chest-bar">
+          <span class="chest-mini" id="chest-mini"></span>
+          <div class="chest-text"><h2 id="chest-title"></h2><span id="chest-sub"></span></div>
+          <button class="btn primary" id="chest-open" type="button">Ouvrir un coffre</button>
+        </section>
         <section class="weekly panel-card" id="fame-weekly">
           <div class="weekly-head">
             <div class="weekly-title"><h2>Défis de la semaine</h2><span id="wk-left"></span></div>
@@ -515,7 +520,7 @@
             <div class="kv-head"><h2>Garde-robe</h2><span class="num" id="kv-count"></span></div>
             <div class="kv-slots" id="kv-slots" role="tablist"></div>
             <div class="kv-items" id="kv-items"></div>
-            <p class="kv-tip">Les habits se gagnent dans le Hall of Fame. Les couleurs se débloquent en montant de niveau.</p>
+            <p class="kv-tip">Les habits et les skins se gagnent dans le Hall of Fame, avec les succès, les défis et les coffres. Les couleurs se débloquent en montant de niveau.</p>
           </div>
         </div>
       </section>
@@ -1024,6 +1029,15 @@
       <img id="kvs-img" alt="Image de ton Konverto" />
       <p class="kvs-note" id="kvs-note"></p>
       <div class="modal-foot"><button class="btn ghost" id="kvs-copy" type="button"><svg class="ic sm"><use href="#i-copy"/></svg>Copier l’image</button><button class="btn primary" id="kvs-save" type="button"><svg class="ic sm"><use href="#i-download"/></svg>Enregistrer</button></div>
+    </div>
+  </div>
+
+  <div class="modal" id="chest-modal" hidden>
+    <div class="modal-card chest-card" role="dialog" aria-modal="true" aria-labelledby="chest-name">
+      <div class="modal-head"><h2>Coffre surprise</h2><button class="icon-btn" id="chest-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="chest-stage" id="chest-stage"><div class="chest-box" id="chest-box"></div><img id="chest-img" alt="" /></div>
+      <div class="chest-won" id="chest-won" aria-live="polite"><span id="chest-rarity"></span><b id="chest-name"></b></div>
+      <div class="modal-foot"><button class="btn ghost" id="chest-again" type="button">Ouvrir le suivant</button><button class="btn primary" id="chest-wear" type="button">Le porter</button></div>
     </div>
   </div>
 
