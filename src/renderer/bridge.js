@@ -40,7 +40,7 @@
     friendsProfile: 'friends:profile', friendsPeople: 'friends:people', friendsMeet: 'friends:meet',
     friendsBlock: 'friends:block', friendsUnblock: 'friends:unblock',
     chatList: 'chat:list', chatSend: 'chat:send', chatDelete: 'chat:delete', chatFile: 'chat:file', chatGet: 'chat:get',
-    discordNews: 'discord:news', notify: 'app:notify',
+    discordNews: 'discord:news', discordLink: 'discord:link', notify: 'app:notify',
     phoneCode: 'phone:code', phoneOff: 'phone:off', remoteList: 'remote:list', remoteGet: 'remote:get', remoteSet: 'remote:set',
     saveGet: 'save:get', savePut: 'save:put', statsAdd: 'stats:add',
     sendPick: 'send:pick', sendInfo: 'send:info', sendCreate: 'send:create', sendGet: 'send:get',

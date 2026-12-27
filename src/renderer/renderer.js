@@ -1473,13 +1473,51 @@
   });
   $('#open-out').addEventListener('click', () => run(k.openOutput()));
   $('#open-out-2').addEventListener('click', () => run(k.openOutput()));
-  // Nouveautés envoyées par le bot Discord : seulement pour les comptes Discord
-  async function loadDiscordNews() {
-    const on = await k.discordNews();
-    $('#row-discord').hidden = typeof on !== 'boolean';
-    $('#set-discord').checked = on === true;
-    $('#set-discord-add').hidden = on !== true;
+  // Nouveautés envoyées par le bot Discord : un interrupteur pour les comptes Discord,
+  // un bouton pour relier Discord avec les autres comptes
+  const DISCORD_SUB = 'Le bot Konvert t’écrit quand une nouvelle version sort, avec ce qui change';
+  let discordWait = false;
+  let discordOn = false;
+  function paintDiscordLink(d) {
+    discordOn = d?.linked === true;
+    const b = $('#set-discord-link');
+    b.hidden = false;
+    b.textContent = discordWait ? 'Annuler' : discordOn ? 'Déconnecter' : 'Connecter Discord';
+    $('#discord-sub').textContent = discordWait ? 'Termine la connexion dans ton navigateur' : discordOn ? (d.name ? `Relié à @${d.name}` : 'Discord est relié') : DISCORD_SUB;
+    $('#set-discord').hidden = true;
+    $('#set-discord-add').hidden = !(discordOn && d.open === false);
   }
+  async function loadDiscordNews() {
+    if (discordWait) return;
+    const on = await k.discordNews();
+    if (typeof on === 'boolean') {
+      $('#row-discord').hidden = false;
+      $('#set-discord-link').hidden = true;
+      $('#discord-sub').textContent = DISCORD_SUB;
+      $('#set-discord').hidden = false;
+      $('#set-discord').checked = on;
+      $('#set-discord-add').hidden = !on;
+      return;
+    }
+    const d = await k.discordLink();
+    $('#row-discord').hidden = !d;
+    if (d && !discordWait) paintDiscordLink(d);
+  }
+  $('#set-discord-link').addEventListener('click', async () => {
+    if (discordWait) return k.accountCancel();
+    if (discordOn) {
+      const r = await k.discordLink('off');
+      if (r?.error) return toast(r.error, 'err');
+      return paintDiscordLink(r);
+    }
+    discordWait = true;
+    paintDiscordLink();
+    const r = await k.discordLink('on');
+    discordWait = false;
+    paintDiscordLink(r);
+    if (r?.error) { if (r.error !== KV.t('Connexion annulée') && r.error !== 'Connexion annulée') toast(r.error, 'err'); return; }
+    toast(r.open === false ? 'Discord est relié. Ajoute le bot pour qu’il puisse t’écrire.' : 'Discord est relié : regarde tes messages privés', 'ok');
+  });
   $('#set-discord').addEventListener('change', async (e) => {
     const r = await k.discordNews(e.target.checked);
     if (r?.error) { e.target.checked = !e.target.checked; return toast(r.error, 'err'); }
@@ -1779,6 +1817,7 @@
       ['spark', 'Tout Konvert sur iPhone', 'Réglages, tous les formats, bibliothèque, profil, coffres, défis et garde-robe de Konverto : ouvre Profil dans Konvert sur ton iPhone.'],
       ['trophy', 'La même progression partout', 'Connecté à ton compte, tu retrouves tes niveaux, tes coffres et tes habits sur ton ordinateur et ton téléphone.'],
       ['convert', 'Convertis tes vidéos depuis l’iPhone', 'Choisis une vidéo : ton ordinateur la convertit et te la renvoie. Konvert doit être ouvert dessus.'],
+      ['spark', 'Reçois les nouveautés sur Discord', 'Avec n’importe quel compte : dans les réglages, touche « Connecter Discord » et le bot Konvert t’écrit à chaque nouvelle version.'],
       ['chat', 'Des images et des fichiers dans tes discussions', 'Touche le trombone à côté de ton message, ou colle une image. Ton ami la voit dans la discussion, même s’il ouvre Konvert plus tard.'],
       ['spark', 'Des notifications sur iPhone', 'Ton iPhone te prévient quand un ami t’écrit ou quand ton fichier est prêt, même si Konvert est fermé. Active-les dans ton profil, sur l’iPhone.'],
       ['download', 'Un îlot pour suivre tes téléchargements', 'Sur iPhone, l’avancée s’affiche autour de la Dynamic Island tant que Konvert est à l’écran.'],

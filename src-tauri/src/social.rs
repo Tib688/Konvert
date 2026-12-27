@@ -492,6 +492,27 @@ pub async fn discord_news(on: Option<bool>) -> R<Value> {
     Ok(json!(get_doc(&path, Some(&tok)).await?.map(|d| js_str(d.get("discordNews")) != "0").unwrap_or(true)))
 }
 
+/// The same news for accounts that did not come from Discord: « on » opens the browser to link a
+/// Discord account, « off » unlinks it, anything else reads the choice. Null when it does not apply.
+pub async fn discord_link(what: &str) -> R<Value> {
+    load();
+    let me = uid();
+    if me.is_empty() || me.starts_with("discord:") {
+        return Ok(Value::Null);
+    }
+    let tok = token().await?;
+    let server = &CONFIG.auth_server;
+    if what == "on" {
+        let _awake = crate::shell::SignIn::start().await;
+        return Ok(crate::oauth::discord_link(&CONFIG.discord_client_id, server, &tok).await?);
+    }
+    let mut body = json!({ "idToken": tok });
+    if what == "off" {
+        body["off"] = json!(true);
+    }
+    Ok(crate::oauth::ask_server(&format!("{server}/api/discord"), body, "Discord").await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

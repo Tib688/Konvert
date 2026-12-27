@@ -10,6 +10,13 @@
 ### 🏆 Same progress everywhere
 - Signed in to your account, your **levels, chests and outfits** follow you between your computer and your phone
 
+### 🤖 Update news on Discord, for everyone
+- In **Settings**, press **Connect Discord**: the Konvert bot sends you a message when a new version comes out, whatever account you use
+- One click to disconnect, whenever you want
+
+### 🖼️ A cleaner window
+- The page now sits in a neat rounded frame, and on Windows 11 the title bar takes Konvert's own color
+
 ### 📎 Pictures and files in your chats
 - Click the **paperclip** next to your message, or just **paste a picture**: your friend sees it right in the conversation
 - Up to 10 MB, they get it **even if they open Konvert later**. Bigger files go straight from your device to theirs

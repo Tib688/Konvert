@@ -522,3 +522,15 @@ pub fn kfile(req: Request<Vec<u8>>) -> Response<Vec<u8>> {
     b = if partial { b.status(StatusCode::PARTIAL_CONTENT).header("Content-Range", format!("bytes {start}-{end}/{size}")) } else { b.status(StatusCode::OK) };
     b.body(buf).unwrap()
 }
+
+/// Windows 11: title bar and thin border in the app's colors instead of the system's.
+/// Older versions of Windows do not know these settings and keep their own colors.
+#[cfg(windows)]
+pub fn dress_window(w: &tauri::WebviewWindow) {
+    use windows_sys::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DWMWA_TEXT_COLOR};
+    let Ok(h) = w.hwnd() else { return };
+    // 0x00BBGGRR: --bg-deep, a quiet edge, --text-2
+    for (what, color) in [(DWMWA_CAPTION_COLOR, 0x000c_0807u32), (DWMWA_BORDER_COLOR, 0x0032_2823), (DWMWA_TEXT_COLOR, 0x00b7_aba7)] {
+        unsafe { DwmSetWindowAttribute(h.0 as _, what as u32, &color as *const u32 as *const _, 4) };
+    }
+}

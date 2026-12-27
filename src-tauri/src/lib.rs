@@ -110,6 +110,8 @@ pub fn run() {
             });
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.set_title("Konvert");
+                #[cfg(windows)]
+                shell::dress_window(&w);
             }
             // Android: a link shared to Konvert from another app starts its download
             #[cfg(mobile)]

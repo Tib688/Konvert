@@ -167,6 +167,8 @@
           !native && (window.pings.can() ? ui.flip('Notifications', 'Messages, demandes d’amis et fichiers prêts', window.pings.on(), async (v) => { await K.ringMe(v); p.draw(); })
             : ui.line('Notifications', 'Ajoute Konvert à ton écran d’accueil pour les recevoir (iOS 16.4 ou plus)', () => {})),
           ui.flip('Astuces de Konverto', 'Il sort de temps en temps du bas de l’écran pour donner un conseil', saved('konvertTips', '1') === '1', async (v) => { localStorage.konvertTips = v ? '1' : '0'; }),
+          !discord && news !== null && (news ? ui.flip('Nouveautés sur Discord', 'Le bot Konvert t’écrit quand une nouvelle version sort', true, async () => { await K.ask('/api/discord', { idToken: await K.token(), off: true }); news = false; p.draw(); })
+            : ui.line('Nouveautés sur Discord', 'Connecte ton Discord dans les réglages de Konvert, sur ton ordinateur', () => {})),
           discord && news !== null && ui.flip('Nouveautés sur Discord', 'Le bot Konvert t’écrit quand une nouvelle version sort', news, async (v) => { await commit([put(`prefs/${K.ses.uid}`, { discordNews: v ? '1' : '0' })]); news = v; }),
           discord && ui.line('Ajouter le bot Discord', 'Il faut l’ajouter une fois pour qu’il puisse t’écrire', () => { window.open('https://discord.com/oauth2/authorize?client_id=1583085613790531647&scope=applications.commands&integration_type=1', '_blank', 'noopener'); }),
         ),
@@ -207,6 +209,7 @@
     }, () => { setPage = null; });
     const p = setPage;
     const redraw = () => { if (p.open) p.draw(); };
+    if (!discord) K.token().then((id) => K.ask('/api/discord', { idToken: id })).then((r) => { news = r.linked === true; redraw(); }, () => {});
     if (discord) get(`prefs/${K.ses.uid}`).then((d) => { news = d?.discordNews !== '0'; redraw(); }, () => {});
     // Les comptes reliés par code ne gardaient pas le mail
     if (!discord && !K.ses.mail) K.token().then((id) => K.ask(`${K.AUTH}/accounts:lookup?key=${K.KEY}`, { idToken: id })).then((r) => { const m = r.users?.[0]?.email; if (m) { K.ses.mail = m; K.keep(); redraw(); } }).catch(() => {});

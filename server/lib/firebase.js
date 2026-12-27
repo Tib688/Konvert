@@ -69,6 +69,16 @@ function store(project, token) {
       } }) });
       return rows.filter((r) => r.document).map((r) => ({ uid: r.document.name.split('/').pop(), since: Date.parse(r.document.fields?.createdAt?.timestampValue) || 0 }));
     },
+    // Comptes Discord reliés dans les réglages, dans l'ordre de leur identifiant
+    links: async (after) => {
+      const rows = await ask(`${STORE}/${name}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: {
+        from: [{ collectionId: 'botlinks' }],
+        ...(after && { where: { fieldFilter: { field: { fieldPath: '__name__' }, op: 'GREATER_THAN', value: { referenceValue: `${name}/botlinks/${after}` } } } }),
+        orderBy: [{ field: { fieldPath: '__name__' } }],
+        limit: 200,
+      } }) });
+      return rows.filter((r) => r.document).map((r) => ({ id: r.document.name.split('/').pop(), since: Number(r.document.fields?.since?.stringValue) || 0 }));
+    },
   };
 }
 

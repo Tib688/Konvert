@@ -725,10 +725,10 @@
             <div class="row-text"><b>Notification à la fin</b><span>Quand Konvert n’est pas au premier plan</span></div>
             <input type="checkbox" class="switch" id="set-notify" />
           </label>
-          <label class="row" id="row-discord" hidden>
-            <div class="row-text"><b>Nouveautés sur Discord</b><span>Le bot Konvert t’écrit quand une nouvelle version sort, avec ce qui change</span></div>
-            <span class="row-actions"><button class="btn ghost sm" id="set-discord-add" type="button">Ajouter le bot</button><input type="checkbox" class="switch" id="set-discord" /></span>
-          </label>
+          <div class="row" id="row-discord" hidden>
+            <div class="row-text"><b>Nouveautés sur Discord</b><span id="discord-sub">Le bot Konvert t’écrit quand une nouvelle version sort, avec ce qui change</span></div>
+            <span class="row-actions"><button class="btn ghost sm" id="set-discord-add" type="button">Ajouter le bot</button><button class="btn ghost sm" id="set-discord-link" type="button" hidden>Connecter Discord</button><input type="checkbox" class="switch" id="set-discord" aria-label="Nouveautés sur Discord" /></span>
+          </div>
           <div class="row desk-only">
             <div class="row-text"><b>Konvert sur iPhone</b><span>Envoie un lien depuis ton iPhone : cet ordinateur le télécharge et lui passe le fichier</span></div>
             <div class="row-actions"><button class="btn ghost xs" id="phone-off" type="button" hidden>Arrêter</button><button class="btn ghost sm" id="phone-link" type="button">Relier un iPhone</button></div>

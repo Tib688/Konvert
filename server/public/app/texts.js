@@ -177,6 +177,7 @@ window.TEXTS = {
   "Ouvre Konvert 2.3.1 ou plus récent sur ton ordinateur, avec le même compte : ses réglages apparaîtront ici.": ["Open Konvert 2.3.1 or later on your computer, with the same account: its settings will show up here.", "Öffne Konvert 2.3.1 oder neuer auf deinem Computer, mit demselben Konto: Seine Einstellungen erscheinen dann hier."],
   "Débit prévu": ["Expected bitrate", "Voraussichtliche Bitrate"],
   "Mets Konvert à jour sur ton ordinateur pour convertir depuis ton iPhone": ["Update Konvert on your computer to convert from your iPhone", "Aktualisiere Konvert auf deinem Computer, um vom iPhone aus umzuwandeln"],
+  "Connecte ton Discord dans les réglages de Konvert, sur ton ordinateur": ["Connect your Discord in Konvert’s settings, on your computer", "Verbinde dein Discord in den Einstellungen von Konvert auf deinem Computer"],
   "Réparer les téléchargements": ["Repair downloads", "Downloads reparieren"],
   "Réparation lancée sur ton ordinateur…": ["Repair started on your computer…", "Reparatur auf deinem Computer gestartet …"],
   "Konvert doit être ouvert sur ton ordinateur. Le dossier, les cookies du navigateur et la clé admin se règlent directement dessus.": ["Konvert has to be open on your computer. The folder, browser cookies and admin key are set on the computer itself.", "Konvert muss auf deinem Computer geöffnet sein. Ordner, Browser-Cookies und Admin-Schlüssel stellst du direkt dort ein."],

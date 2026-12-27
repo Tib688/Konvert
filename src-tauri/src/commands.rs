@@ -226,6 +226,13 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         }
         "chat:delete" => attempt(acc(account::social::chat_delete(&s0, &js_str(args.get(1)), crate::util::js_int(args.get(2)).unwrap_or(0).max(0) as u64).await).map(|_| json!(true))),
         "discord:news" => attempt(acc(account::social::discord_news(args.first().and_then(|v| v.as_bool())).await)),
+        "discord:link" => {
+            let r = attempt(acc(account::social::discord_link(&s0).await));
+            if s0 == "on" {
+                shell::show_window();
+            }
+            r
+        }
         "phone:code" => attempt(async {
             let r = acc(account::social::phone_code().await)?;
             set_setting("phone", r["uid"].clone());

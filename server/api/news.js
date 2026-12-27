@@ -1,4 +1,4 @@
-// Le bot Konvert écrit sur Discord aux personnes connectées avec Discord quand une nouvelle version sort.
+// Le bot Konvert écrit sur Discord aux personnes connectées avec Discord, ou qui l'ont relié dans les réglages, quand une nouvelle version sort.
 // Vercel appelle cette adresse une fois par jour (vercel.json). Rien ne part :
 //   - si la personne a coupé « Nouveautés sur Discord » dans les réglages de Konvert ;
 //   - si elle a déjà reçu cette version, ou si elle a créé son compte après la sortie.
@@ -6,14 +6,12 @@
 //   DISCORD_BOT_TOKEN, CRON_SECRET, FIREBASE_SERVICE_ACCOUNT
 const crypto = require('crypto');
 const { openStore } = require('../lib/firebase');
+const { wait, write } = require('../lib/discord');
 
-const DISCORD = process.env.DISCORD_API || 'https://discord.com/api/v10';
 const GITHUB = process.env.GITHUB_API || 'https://api.github.com';
 const PAUSE = Number(process.env.NEWS_PAUSE ?? 1500); // entre deux personnes
 const TIME = 240000; // le reste attend le lendemain
 const FRESH = 7 * 864e5; // une version plus vieille n'est plus une nouveauté
-
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function allowed(req) {
   const secret = process.env.CRON_SECRET || '';
@@ -27,24 +25,6 @@ function changelog(body) {
   const text = String(body || '').replace(/\r/g, '').split(/\n(?:-{3,}|## [^\n]*Download[^\n]*)(?=\n|$)/i)[0].replace(/^## .*\n+/, '').replace(/<!--[\s\S]*?-->/g, '').trim();
   if (text.length <= 3500) return text;
   return `${text.slice(0, text.lastIndexOf('\n', 3500))}\n…`;
-}
-
-async function discord(path, body) {
-  for (let i = 0; i < 3; i++) {
-    const r = await fetch(`${DISCORD}${path}`, { method: 'POST', headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const d = await r.json().catch(() => ({}));
-    if (r.ok) return d;
-    if (r.status === 429 && d.retry_after < 20 && !d.global) { await wait(d.retry_after * 1000 + 250); continue; }
-    // Messages fermés, bot bloqué ou pas ajouté : on passe à la personne suivante
-    if ([50007, 50278].includes(d.code)) return null;
-    // Tout le reste (jeton faux, Discord qui freine) arrête l'envoi du jour
-    const e = new Error(`Discord : ${r.status} ${d.code || ''}`);
-    e.stop = true;
-    throw e;
-  }
-  const e = new Error('Discord : trop de demandes');
-  e.stop = true;
-  throw e;
 }
 
 module.exports = async (req, res) => {
@@ -79,21 +59,33 @@ module.exports = async (req, res) => {
       components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Get the update', url: rel.html_url }] }],
       allowed_mentions: { parse: [] },
     };
+    // Rend faux quand le temps est écoulé : la suite partira le lendemain
+    const tell = async (id, since, mark, wants) => {
+      if (Date.now() - start > TIME) { count.left = true; return false; }
+      // La trace est au nom du compte Discord : une seule fois, même relié à deux comptes Konvert
+      const seen = `botsent/discord:${id}`;
+      if (!/^\d{5,25}$/.test(id) || since > out || (await db.get(seen))?.version === version || !(await wants())) return true;
+      // Noté avant l'envoi : mieux vaut un message manqué qu'un message en double
+      await db.set(seen, { version });
+      await db.set('bot/news', { version, done: '0', after: mark });
+      (await write(id, message)) ? count.sent++ : count.closed++;
+      await wait(PAUSE);
+      return true;
+    };
     let after = (state.version === version && state.after) || 'discord:';
-    for (let list = await db.people(after); list.length; list = await db.people(after)) {
-      for (const { uid, since } of list) {
-        if (Date.now() - start > TIME) { count.left = true; return res.status(200).json({ ...count, version }); }
-        after = uid;
-        const id = uid.slice('discord:'.length);
-        const [prefs, got] = await Promise.all([db.get(`prefs/${uid}`), db.get(`botsent/${uid}`)]);
-        if (!/^\d{5,25}$/.test(id) || since > out || prefs?.discordNews === '0' || got?.version === version) continue;
-        // Noté avant l'envoi : mieux vaut un message manqué qu'un message en double
-        await db.set(`botsent/${uid}`, { version });
-        await db.set('bot/news', { version, done: '0', after: uid });
-        const dm = await discord('/users/@me/channels', { recipient_id: id });
-        const ok = dm && (await discord(`/channels/${dm.id}/messages`, message));
-        ok ? count.sent++ : count.closed++;
-        await wait(PAUSE);
+    if (after.startsWith('discord:')) {
+      for (let list = await db.people(after); list.length; list = await db.people(after)) {
+        for (const { uid, since } of list) {
+          if (!(await tell(uid.slice('discord:'.length), since, uid, async () => (await db.get(`prefs/${uid}`))?.discordNews !== '0'))) return res.status(200).json({ ...count, version });
+          after = uid;
+        }
+      }
+      after = 'link:';
+    }
+    for (let list = await db.links(after.slice(5)); list.length; list = await db.links(after.slice(5))) {
+      for (const { id, since } of list) {
+        if (!(await tell(id, since, `link:${id}`, async () => true))) return res.status(200).json({ ...count, version });
+        after = `link:${id}`;
       }
     }
     await db.set('bot/news', { version, done: '1', after: '' });

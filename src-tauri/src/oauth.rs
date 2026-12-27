@@ -139,7 +139,7 @@ async fn wait_for_code(port: u16, path: &str, build: impl FnOnce(&str, &str) -> 
     }
 }
 
-async fn ask_server(url: &str, body: Value, who: &str) -> Result<Value, Fail> {
+pub(crate) async fn ask_server(url: &str, body: Value, who: &str) -> Result<Value, Fail> {
     let res = client()
         .post(url)
         .json(&body)
@@ -193,4 +193,17 @@ pub async fn discord(client_id: &str, server: &str) -> Result<Value, Fail> {
         return Err(fail("Discord ne répond pas pour le moment. Réessaie dans un moment.", "DISCORD"));
     }
     Ok(data) // { customToken, profile: { username, name, email, avatar } }
+}
+
+/// Discord, only to receive the news: the same page also adds the Konvert bot, so it can write.
+/// The server ties this Discord account to the signed-in Konvert account.
+pub async fn discord_link(client_id: &str, server: &str, id_token: &str) -> Result<Value, Fail> {
+    let (code, redirect) = wait_for_code(DISCORD_PORT, "/discord", |redirect, state| {
+        format!(
+            "https://discord.com/oauth2/authorize?{}",
+            query(&[("client_id", client_id), ("redirect_uri", redirect), ("response_type", "code"), ("scope", "identify applications.commands"), ("integration_type", "1"), ("state", state)])
+        )
+    })
+    .await?;
+    ask_server(&format!("{server}/api/discord"), json!({ "idToken": id_token, "code": code, "redirectUri": redirect, "lang": crate::i18n::lang() }), "Discord").await
 }
