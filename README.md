@@ -43,11 +43,32 @@
 | 👥 **Friends** | Add your friends by their username, see their Konverto and **send them files directly**, from one computer to another |
 | 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off** |
 | 🧩 **In your browser** | A **Download with Konvert** button for Chrome, Edge, Brave and Opera, without copying the link |
-| 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with **achievements and weekly challenges**, and climb the 🏆 Hall of Fame |
+| 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with the outfits and skins you win: **achievements, weekly challenges and 🎁 surprise chests** |
 | ⌨️ **Keyboard** | **⌘K / Ctrl K** to paste a link, switch page or format in a few letters |
 
 > 🔒 Everything happens **on your device**: your videos are never uploaded anywhere.<br>
 > 🌍 Konvert speaks **English, French and German**.
+
+## 🖼️ Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="assets/app.png" alt="The Download page, with the formats to choose from"></td>
+    <td width="50%"><img src="assets/wardrobe.png" alt="The wardrobe, where Konverto tries on outfits and skins"></td>
+  </tr>
+  <tr>
+    <td align="center">📥 <b>Paste a link, pick a format</b></td>
+    <td align="center">👻 <b>Dress up Konverto</b></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="assets/phone.png" alt="Konvert on an Android phone" width="240">
+  &nbsp;&nbsp;&nbsp;
+  <img src="assets/phone-konverto.png" alt="Konverto on an Android phone" width="240">
+  <br>
+  📱 <b>The same Konvert on your Android phone</b>
+</p>
 
 ## 📚 Contents
 
