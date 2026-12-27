@@ -46,6 +46,16 @@ function store(project, token) {
       const r = await fetch(`${STORE}/${name}:commit`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ delete: `${name}/${p}`, currentDocument: { exists: true } }] }) });
       return r.ok;
     },
+    find: async (from, field, value) => {
+      const rows = await ask(`${STORE}/${name}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: from }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } }, limit: 10 } }) });
+      return rows.filter((r) => r.document).map((r) => ({ id: r.document.name.split('/').pop(), ...Object.fromEntries(Object.entries(r.document.fields).map(([k, v]) => [k, v.stringValue ?? ''])) }));
+    },
+    // Les noms des documents dont la date est passée, puis leur suppression
+    expired: async (from, field, limit) => {
+      const rows = await ask(`${STORE}/${name}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: from }], select: { fields: [{ fieldPath: '__name__' }] }, where: { fieldFilter: { field: { fieldPath: field }, op: 'LESS_THAN', value: { timestampValue: new Date().toISOString() } } }, limit } }) });
+      return rows.filter((r) => r.document).map((r) => r.document.name);
+    },
+    drop: (names) => ask(`${STORE}/${name}:commit`, { method: 'POST', body: JSON.stringify({ writes: names.map((n) => ({ delete: n })) }) }),
     // Comptes Discord : leur identifiant commence par « discord: ». Rien d'autre que la date n'est lu.
     people: async (after) => {
       const ref = (id) => ({ referenceValue: `${name}/users/${id}` });

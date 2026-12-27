@@ -1775,6 +1775,11 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.3.1': [
+      ['chat', 'Des images et des fichiers dans tes discussions', 'Touche le trombone à côté de ton message, ou colle une image. Ton ami la voit dans la discussion, même s’il ouvre Konvert plus tard.'],
+      ['spark', 'Des notifications sur iPhone', 'Ton iPhone te prévient quand un ami t’écrit ou quand ton fichier est prêt, même si Konvert est fermé. Active-les dans ton profil, sur l’iPhone.'],
+      ['download', 'Un îlot pour suivre tes téléchargements', 'Sur iPhone, l’avancée s’affiche autour de la Dynamic Island tant que Konvert est à l’écran.'],
+    ],
     '2.3.0': [
       ['chat', 'Écris à tes amis', 'Discute avec tes amis dans Konvert et ouvre leur profil pour voir leur photo, leur bio et leur Konverto.'],
       ['users', 'Trouve des gens que tu connais', 'Active les suggestions dans Amis pour voir les amis de tes amis. Tu peux bloquer quelqu’un à tout moment.'],
@@ -3579,6 +3584,7 @@
       li.className = `chat-msg${m.mine ? ' mine' : ''}${m.sending ? ' sending' : ''}`;
       li.innerHTML = '<p translate="no"></p><time translate="no"></time>';
       $('p', li).textContent = m.text;
+      if (m.file) $('p', li).replaceWith(attachment(m));
       $('time', li).textContent = d.toLocaleTimeString(KV_LOCALE, { hour: '2-digit', minute: '2-digit' });
       if (m.mine && !m.sending) {
         const b = document.createElement('button');
@@ -3589,7 +3595,7 @@
         b.innerHTML = icon('trash', 'ic sm');
         b.addEventListener('click', async () => {
           b.disabled = true;
-          const r = await k.chatDelete(chat.uid, m.id);
+          const r = await k.chatDelete(chat.uid, m.id, m.file?.parts || 0);
           if (r?.error) { b.disabled = false; return toast(r.error, 'err'); }
           chatMsgs = chatMsgs.filter((x) => x !== m);
           paintChat();
@@ -3602,6 +3608,134 @@
     $('#chat-none').hidden = !!chatMsgs.length;
     if (low || chatMsgs.at(-1)?.mine) list.scrollTop = list.scrollHeight;
   }
+  /* Images et fichiers : jusqu'à 10 Mo ils attendent l'ami, au-delà ils partent en direct */
+  const CHAT_MAX = 10e6;
+  const pics = new Map(); // adresse locale de chaque image déjà arrivée
+  const TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', heic: 'image/heic', avif: 'image/avif' };
+  const typeOf = (n) => TYPES[n.split('.').pop().toLowerCase()] || '';
+  function picture(m) {
+    if (!pics.has(m.id)) pics.set(m.id, k.chatGet(m.id, m.file.name, m.file.size, m.file.parts, false).then((r) => {
+      if (!r?.data) { pics.delete(m.id); throw new Error(r?.error || 'Image plus disponible'); }
+      return URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], { type: typeOf(m.file.name) || 'image/jpeg' }));
+    }));
+    return pics.get(m.id);
+  }
+  async function saveAttached(m) {
+    if (m.saved) return k.showItem(m.saved);
+    const r = await k.chatGet(m.id, m.file.name, m.file.size, m.file.parts, true);
+    if (r?.error || !r?.file) return toast(r?.error || 'Ce fichier n’est plus disponible', 'err');
+    m.saved = r.file;
+    toast('Enregistré dans tes téléchargements', 'ok');
+    refreshLibrary();
+  }
+  let picShown = null;
+  function attachment(m) {
+    const f = m.file;
+    const b = document.createElement('button');
+    b.type = 'button';
+    if (f.image) {
+      b.className = 'chat-pic';
+      b.setAttribute('aria-label', f.name);
+      const s = Math.min(1, 280 / (f.w || 280), 320 / (f.h || 280));
+      b.style.width = `${Math.max(80, Math.round((f.w || 280) * s))}px`;
+      b.style.aspectRatio = `${f.w || 1} / ${f.h || 1}`;
+      picture(m).then((src) => {
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = src;
+        b.replaceChildren(img);
+        b.onclick = () => { picShown = m; $('#pic-name').textContent = f.name; $('#pic-img').src = src; const o = $('#pic-modal'); o.hidden = false; o.classList.remove('leaving'); $('#pic-save').focus(); };
+      }, () => { b.disabled = true; b.textContent = KV.t('Image plus disponible'); });
+      return b;
+    }
+    b.className = 'chat-doc';
+    b.innerHTML = `${icon(m.sending ? 'upload' : 'download', 'ic')}<span><b translate="no"></b><small></small></span>`;
+    $('b', b).textContent = f.name;
+    const say = (s) => { $('small', b).textContent = `${nice.size(f.size)} · ${KV.t(s)}`; };
+    say(m.sending ? 'Envoi…' : m.saved ? 'Afficher' : 'Enregistrer');
+    b.addEventListener('click', async () => {
+      if (m.sending || b.disabled) return;
+      b.disabled = true;
+      if (!m.saved) say('Réception…');
+      await saveAttached(m);
+      b.disabled = false;
+      say(m.saved ? 'Afficher' : 'Enregistrer');
+    });
+    return b;
+  }
+  $('#pic-close').addEventListener('click', () => closeModal('#pic-modal'));
+  $('#pic-save').addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; await saveAttached(picShown); b.disabled = false; });
+  // Une image est réduite, et perd le lieu et la date que l'appareil photo y met. Un GIF part tel quel.
+  async function lighten(blob, name) {
+    if (!blob.type.startsWith('image/')) return null;
+    const url = URL.createObjectURL(blob);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const [w, h] = [img.naturalWidth, img.naturalHeight];
+      if (blob.type === 'image/gif') return blob.size <= CHAT_MAX ? { blob, name, w, h } : null;
+      for (let max = 1600, q = 0.84; max > 300; max *= 0.8, q -= 0.05) {
+        const s = Math.min(1, max / Math.max(w, h));
+        const c = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round(w * s)), height: Math.max(1, Math.round(h * s)) });
+        const x = c.getContext('2d');
+        x.fillStyle = '#fff';
+        x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(img, 0, 0, c.width, c.height);
+        const out = await new Promise((r) => c.toBlob(r, 'image/jpeg', q));
+        if (out && out.size <= 600000) return { blob: out, name: `${name.replace(/\.[^.]+$/, '')}.jpg`, w: c.width, h: c.height };
+      }
+    } catch { /* image illisible ici : elle part comme un fichier */ } finally { URL.revokeObjectURL(url); }
+    return null;
+  }
+  async function attach(f, { blob, path, name, size }) {
+    const type = typeOf(name);
+    if (!blob && type && size < 60e6) {
+      const parts = [];
+      for (let o = 0; o < size;) {
+        const b = await T.core.invoke('send_chunk', { path, offset: o, len: 1024 * 1024 });
+        if (!b.byteLength) break;
+        parts.push(b);
+        o += b.byteLength;
+      }
+      blob = new Blob(parts, { type });
+    }
+    const pic = blob && await lighten(blob, name);
+    if (!pic && !path) return toast('Cette image n’a pas pu être lue', 'err');
+    if (!pic && !size) return toast('Ce fichier est vide', 'err');
+    if (!pic && size > CHAT_MAX) {
+      toast('Gros fichier : il part en direct, dès que ton ami accepte');
+      return sendFile(f, { path, name, size });
+    }
+    const file = pic ? { name: pic.name, size: pic.blob.size, image: true, w: pic.w, h: pic.h } : { name, size, image: false };
+    const m = { id: `local${Date.now()}`, mine: true, text: '', at: '', sending: true, file };
+    if (pic) pics.set(m.id, Promise.resolve(URL.createObjectURL(pic.blob)));
+    if (chat === f) { chatMsgs.push(m); paintChat(); }
+    const data = pic && await new Promise((r) => { const d = new FileReader(); d.onload = () => r(d.result.split(',')[1]); d.readAsDataURL(pic.blob); });
+    const r = await k.chatFile(f.uid, { ...file, ...(pic ? { data } : { path }) });
+    if (r?.error) {
+      chatMsgs = chatMsgs.filter((x) => x !== m);
+      toast(r.error, 'err');
+    } else {
+      if (pic) pics.set(r.id, pics.get(m.id));
+      Object.assign(m, { id: r.id, at: r.at || '', sending: false, file: r.file || file });
+    }
+    if (chat === f) paintChat();
+  }
+  $('#chat-clip').addEventListener('click', async () => {
+    const f = chat;
+    const file = await k.sendPick();
+    if (!f || !file) return;
+    if (file.error) return toast(file.error, 'err');
+    attach(f, file);
+  });
+  // Coller une capture d'écran l'envoie
+  $('#chat-text').addEventListener('paste', (e) => {
+    const x = [...(e.clipboardData?.files || [])].find((y) => y.type.startsWith('image/'));
+    if (!x || !chat) return;
+    e.preventDefault();
+    attach(chat, { blob: x, name: x.name || 'image.png', size: x.size });
+  });
   const growChat = () => { const t = $('#chat-text'); t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 120)}px`; };
   $('#chat-text').addEventListener('input', growChat);
   $('#chat-text').addEventListener('keydown', (e) => {
@@ -3641,7 +3775,7 @@
   $('#chat-close').addEventListener('click', closeChat);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
-    if (chat) closeChat(); else if (shown) closeProfile();
+    if (!$('#pic-modal').hidden) closeModal('#pic-modal'); else if (chat) closeChat(); else if (shown) closeProfile();
   });
 
   $('#fr-signin').addEventListener('click', () => (account.user ? showView('profile') : openAuth('welcome')));

@@ -40,8 +40,8 @@
 | --- | --- |
 | 📥 **Download** | A video or a song from YouTube, TikTok, X, Instagram, Twitch, SoundCloud and **1,000+ other sites**. Pick the format (MP4, MP3, FLAC…), the quality, only part of the video, or subtitles |
 | 🔄 **Convert** | Your own files: a video to a GIF, a clip to MP3, a MOV to MP4. Presets for **Discord, WhatsApp, Instagram and TikTok**, a maximum file size, cropping, speed, rotation, or no sound |
-| 👥 **Friends** | Add your friends by their username, **chat with them**, see their profile and their Konverto, and **send them files directly**, from one computer to another |
-| 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off**. On iPhone, **send a link to your computer** and get the file back |
+| 👥 **Friends** | Add your friends by their username, **chat with them**, send **pictures and files** in the conversation, see their profile and their Konverto, and **send them files directly**, from one computer to another |
+| 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off**. On iPhone, **send a link to your computer**, follow it around the **Dynamic Island** and get a **notification** when your file is ready |
 | 🔔 **On Discord** | The Konvert bot can write to you when a **new version** is out. You can turn it off |
 | 🧩 **In your browser** | A **Download with Konvert** button for Chrome, Edge, Brave and Opera, without copying the link |
 | 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with the outfits and skins you win: **achievements, weekly challenges and 🎁 surprise chests** |
@@ -195,7 +195,9 @@ No. Downloads and conversions happen on your device. The account only keeps your
 <details>
 <summary>👥 <b>How does sending a file to a friend work?</b></summary>
 
-Open **Friends**, then **Send a file** next to your friend. The file goes straight from your computer to theirs, without going through a server, so **both of you need Konvert open**. Your friend chooses to accept or decline it.
+**In a chat**, click the paperclip or paste a picture. Up to 10 MB, your friend gets it even if they open Konvert later. Files stay available for 7 days, pictures for 30.
+
+**For big files**, open **Friends**, then **Send a file** next to your friend. The file goes straight from your computer to theirs, without going through a server, so **both of you need Konvert open**. Your friend chooses to accept or decline it.
 
 </details>
 
@@ -235,6 +237,8 @@ Yes, as a web app you add to your Home Screen. It converts files, chats with you
 2. Tap **Share**, then **Add to Home Screen**.
 3. On your computer, open Konvert **2.3 or newer**, go to **Settings** and click **Link an iPhone**. A code appears.
 4. Open Konvert from your iPhone's Home Screen and type the code.
+
+To be told when a friend writes or when a file is ready, open **Profile** on your iPhone and turn on **Notifications** (iOS 16.4 or newer).
 
 Paste a link on your iPhone: your computer downloads the video and passes you the file. **Konvert has to be open on your computer**, and both devices work best on the same Wi-Fi.
 

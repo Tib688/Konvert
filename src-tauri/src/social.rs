@@ -7,6 +7,8 @@
 use super::*;
 use std::collections::HashMap;
 
+use base64::engine::general_purpose::STANDARD as B64;
+
 const MAX_TEXT: usize = 1000;
 const LOOKS_FOR: i64 = 5 * 60_000;
 
@@ -191,7 +193,17 @@ fn chat(other: &str) -> String {
     format!("chats/{}", pair(&uid(), other))
 }
 fn message(id: &str, d: &Map<String, Value>, me: &str) -> Value {
-    json!({ "id": id, "mine": js_str(d.get("from")) == me, "text": js_str(d.get("text")), "at": js_str(d.get("at")) })
+    json!({ "id": id, "mine": js_str(d.get("from")) == me, "text": js_str(d.get("text")), "at": js_str(d.get("at")), "file": attached(&js_str(d.get("file"))) })
+}
+/// What is attached to a message, checked: it was written by someone else
+fn attached(text: &str) -> Value {
+    let Ok(f) = serde_json::from_str::<Value>(text) else { return Value::Null };
+    let n = |k: &str| f[k].as_u64().unwrap_or(0);
+    let parts = n("p");
+    if parts == 0 || parts > MAX_PARTS || n("s") > MAX_FILE as u64 {
+        return Value::Null;
+    }
+    json!({ "name": cut(f["n"].as_str().unwrap_or("Fichier"), 200), "size": n("s"), "image": f["k"] == "image", "parts": parts, "w": n("w").min(10000), "h": n("h").min(10000) })
 }
 /// Friends who wrote something not read yet
 pub(super) async fn unread(me: &str, tok: &str) -> Vec<String> {
@@ -232,28 +244,135 @@ pub async fn chat_send(other: &str, text: &str) -> R<Value> {
     if t.is_empty() {
         return Err(fail("Écris un message", "EMPTY"));
     }
+    write_message(other, &uuid::Uuid::new_v4().simple().to_string(), json!({ "from": sv(uid()), "text": sv(&t) })).await
+}
+async fn write_message(other: &str, id: &str, fields: Value) -> R<Value> {
     let tok = token().await?;
-    let me = uid();
-    let id = uuid::Uuid::new_v4().simple().to_string();
     let r = commit(
         json!([
-            { "update": { "name": doc_path(&format!("{}/messages/{id}", chat(other))), "fields": { "from": sv(&me), "text": sv(&t) } }, "currentDocument": { "exists": false }, "updateTransforms": [{ "fieldPath": "at", "setToServerValue": "REQUEST_TIME" }] },
+            { "update": { "name": doc_path(&format!("{}/messages/{id}", chat(other))), "fields": fields }, "currentDocument": { "exists": false }, "updateTransforms": [{ "fieldPath": "at", "setToServerValue": "REQUEST_TIME" }] },
             chat_doc(other, other),
         ]),
         &tok,
     )
     .await
     .map_err(|e| if e.code == "PERMISSION_DENIED" { fail("Vous n’êtes plus amis : ton message n’est pas parti", "NOT_FRIENDS") } else { e })?;
+    ring(json!({ "kind": "message", "to": other }));
     Ok(json!({ "id": id, "at": js_str(r["writeResults"][0]["transformResults"][0].get("timestampValue")) }))
+}
+
+/// Asks the server to notify the iPhone of a friend (or mine). Nothing waits for it.
+pub(super) fn ring(mut what: Value) {
+    if std::env::var("KONVERT_STORE_URL").is_ok() {
+        return; // tests
+    }
+    tokio::spawn(async move {
+        if let Ok(tok) = token().await {
+            what["idToken"] = json!(tok);
+            let _ = post(&format!("{}/api/push", CONFIG.auth_server), &what, None).await;
+        }
+    });
+}
+
+/* ---------- Pictures and small files in a chat ---------- */
+// The message says what is attached; the bytes are in parts/{message}-{0, 1, …}, readable by the
+// two friends. The server deletes them later. Bigger files go straight from one device to the other.
+
+pub const MAX_FILE: usize = 10_000_000;
+const PART: usize = 600_000;
+const MAX_PARTS: u64 = 17;
+
+fn part_path(id: &str, i: u64) -> String {
+    format!("parts/{id}-{i}")
+}
+async fn drop_parts(id: &str, n: u64, tok: &str) {
+    let writes: Vec<Value> = (0..n).map(|i| json!({ "delete": doc_path(&part_path(id, i)) })).collect();
+    let _ = commit(json!(writes), tok).await;
+}
+/// `f`: { name, image, w, h } and either `data` (base64, a picture made smaller) or `path` (a file the person picked)
+pub async fn chat_file(other: &str, f: &Value) -> R<Value> {
+    check_id(other)?;
+    let bytes = match f["data"].as_str() {
+        Some(d) => B64.decode(d).map_err(|_| fail("Le fichier n’a pas pu être lu", "BAD_DATA"))?,
+        None => {
+            let p = std::path::PathBuf::from(f["path"].as_str().unwrap_or_default());
+            if !crate::transfer::sendable(&p) || std::fs::metadata(&p).map(|m| m.len() > MAX_FILE as u64).unwrap_or(true) {
+                return Err(fail("Le fichier n’a pas pu être lu", "BAD_FILE"));
+            }
+            std::fs::read(&p).map_err(|_| fail("Le fichier n’a pas pu être lu", "BAD_FILE"))?
+        }
+    };
+    if bytes.is_empty() || bytes.len() > MAX_FILE {
+        return Err(fail("Le fichier est vide ou trop gros", "SIZE"));
+    }
+    let image = f["image"] == true;
+    let name = cut(f["name"].as_str().unwrap_or("Fichier"), 120);
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    let until = (chrono::Utc::now() + chrono::Duration::days(if image { 30 } else { 7 })).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let n = bytes.len().div_ceil(PART) as u64;
+    let me = uid();
+    for (i, part) in bytes.chunks(PART).enumerate() {
+        let tok = token().await?;
+        let w = json!({ "writes": [{ "update": { "name": doc_path(&part_path(&id, i as u64)), "fields": { "chat": sv(pair(&me, other)), "from": sv(&me), "data": { "bytesValue": B64.encode(part) }, "until": { "timestampValue": until } } }, "currentDocument": { "exists": false } }] });
+        if let Err(e) = call_for(90, reqwest::Method::POST, &format!("{}:commit", root()), Body::Json(&w), Some(&tok)).await {
+            drop_parts(&id, i as u64, &tok).await;
+            return Err(if e.code == "PERMISSION_DENIED" { fail("Vous n’êtes plus amis : ton message n’est pas parti", "NOT_FRIENDS") } else { e });
+        }
+    }
+    let what = json!({ "n": name, "s": bytes.len(), "k": if image { "image" } else { "file" }, "p": n, "w": f["w"].as_u64().unwrap_or(0), "h": f["h"].as_u64().unwrap_or(0) });
+    // The text is for older versions of Konvert, which only know messages
+    match write_message(other, &id, json!({ "from": sv(&me), "text": sv(format!("📎 {name}")), "file": sv(what.to_string()) })).await {
+        Ok(mut r) => {
+            r["file"] = attached(&what.to_string());
+            Ok(r)
+        }
+        Err(e) => {
+            drop_parts(&id, n, &token().await?).await;
+            Err(e)
+        }
+    }
+}
+/// The bytes attached to a message. `save`: into the downloads folder, otherwise to be shown.
+pub async fn chat_get(id: &str, name: &str, size: u64, parts: u64, save: bool) -> R<Value> {
+    check_id(id)?;
+    if parts == 0 || parts > MAX_PARTS || size > MAX_FILE as u64 {
+        return Err(fail("Ce fichier n’est plus disponible", "GONE"));
+    }
+    let mut all = Vec::with_capacity(size as usize);
+    for i in 0..parts {
+        let tok = token().await?;
+        let d = call_for(90, reqwest::Method::GET, &format!("{}/{}", root(), part_path(id, i)), Body::None, Some(&tok)).await;
+        let d = d.map_err(|e| if e.code == "404" || e.code == "NOT_FOUND" { fail("Ce fichier n’est plus disponible", "GONE") } else { e })?;
+        all.extend(B64.decode(d["fields"]["data"]["bytesValue"].as_str().unwrap_or_default()).unwrap_or_default());
+        if all.len() as u64 > size {
+            break;
+        }
+    }
+    if all.len() as u64 != size {
+        return Err(fail("Le fichier est arrivé incomplet", "SIZE"));
+    }
+    if !save {
+        return Ok(json!({ "data": B64.encode(&all) }));
+    }
+    let b = crate::transfer::begin(id, name, size);
+    if b.get("error").is_some() {
+        return Ok(b);
+    }
+    let ok = crate::transfer::push(id, &all).is_ok();
+    Ok(crate::transfer::end(id, ok))
 }
 async fn mark_read(other: &str, tok: &str) -> R<()> {
     commit(json!([chat_doc(other, "")]), tok).await?;
     Ok(())
 }
-pub async fn chat_delete(other: &str, id: &str) -> R<()> {
+/// `parts`: how many pieces are attached to it
+pub async fn chat_delete(other: &str, id: &str, parts: u64) -> R<()> {
     check_id(other)?;
     check_id(id)?;
     let tok = token().await?;
+    if parts > 0 {
+        drop_parts(id, parts.min(MAX_PARTS), &tok).await;
+    }
     commit(json!([{ "delete": doc_path(&format!("{}/messages/{id}", chat(other))) }]), &tok).await?;
     Ok(())
 }
@@ -309,7 +428,11 @@ pub async fn remote_set(id: &str, patch: &Value) -> R<()> {
         }
     }
     let mask: Vec<String> = fields.keys().cloned().collect();
+    let ready = patch["state"] == "done";
     commit(json!([{ "update": { "name": doc_path(&format!("remote/{id}")), "fields": fields }, "updateMask": { "fieldPaths": mask }, "currentDocument": { "exists": true } }]), &tok).await?;
+    if ready {
+        ring(json!({ "kind": "ready", "id": id }));
+    }
     Ok(())
 }
 
@@ -436,7 +559,7 @@ mod tests {
         let news = chat_list(a.0, l[1]["at"].as_str().unwrap()).await.unwrap();
         assert_eq!((news.as_array().unwrap().len(), news[0]["text"].clone()), (1, json!("Tu es là ?")));
         assert_eq!(chat_list(a.0, news[0]["at"].as_str().unwrap()).await.unwrap(), json!([]));
-        assert!(chat_delete(a.0, l[0]["id"].as_str().unwrap()).await.is_err(), "not mine");
+        assert!(chat_delete(a.0, l[0]["id"].as_str().unwrap(), 0).await.is_err(), "not mine");
         assert!(unread(b.0, &token().await.unwrap()).await.is_empty());
         chat_send(a.0, "Oui !").await.unwrap();
         // The sender cannot clear the other's unread mark, nor a stranger read the chat
@@ -449,8 +572,27 @@ mod tests {
         assert!(forged.is_err(), "in someone else's name");
         be(a.0, a.1);
         let mine = chat_list(b.0, "").await.unwrap();
-        chat_delete(b.0, mine[0]["id"].as_str().unwrap()).await.unwrap();
+        chat_delete(b.0, mine[0]["id"].as_str().unwrap(), 0).await.unwrap();
         assert_eq!(chat_list(b.0, "").await.unwrap().as_array().unwrap().len(), 3);
+
+        // A picture and a file in the chat: both friends read them, nobody else
+        let bytes: Vec<u8> = (0..1_500_000u32).map(|i| (i * 31 + (i >> 9)) as u8).collect();
+        let sent = chat_file(b.0, &json!({ "name": "vidéo.mp4", "data": B64.encode(&bytes) })).await.unwrap();
+        let fid = sent["id"].as_str().unwrap().to_string();
+        assert_eq!((sent["file"]["parts"].clone(), sent["file"]["size"].clone()), (json!(3), json!(1_500_000)));
+        assert!(chat_file(c.0, &json!({ "name": "x", "data": "AAAA" })).await.is_err(), "not friends");
+        assert!(chat_file(b.0, &json!({ "name": "x", "path": "/etc/passwd" })).await.is_err(), "not picked");
+        be(b.0, b.1);
+        let last = chat_list(a.0, "").await.unwrap().as_array().unwrap().last().unwrap().clone();
+        assert_eq!((last["file"]["name"].clone(), last["file"]["image"].clone(), last["text"].clone()), (json!("vidéo.mp4"), json!(false), json!("📎 vidéo.mp4")));
+        assert_eq!(B64.decode(chat_get(&fid, "v", 1_500_000, 3, false).await.unwrap()["data"].as_str().unwrap()).unwrap(), bytes);
+        let t = token().await.unwrap();
+        assert!(commit(json!([{ "delete": doc_path(&part_path(&fid, 0)) }]), &t).await.is_err(), "not mine");
+        be(c.0, c.1);
+        assert!(chat_get(&fid, "v", 1_500_000, 3, false).await.is_err(), "stranger");
+        be(a.0, a.1);
+        chat_delete(b.0, &fid, 3).await.unwrap();
+        assert_eq!(chat_get(&fid, "v", 1_500_000, 3, false).await.unwrap_err().code, "GONE");
 
         // Blocking ends the friendship, the messages and new requests
         block(b.0, b.1).await.unwrap();
@@ -471,6 +613,13 @@ mod tests {
         let r = rank(&c, &["me".into(), "u3".into()]);
         assert_eq!(r.iter().map(|x| x.1.as_str()).collect::<Vec<_>>(), ["zoe", "tom"]);
         assert_eq!(r[0].2, ["lea", "max"]);
+    }
+    #[test]
+    fn attachments_are_checked() {
+        assert_eq!(attached("{\"n\":\"a.png\",\"s\":12,\"k\":\"image\",\"p\":1,\"w\":4,\"h\":3}")["image"], true);
+        for bad in ["", "x", "{}", "{\"p\":99,\"s\":1}", "{\"p\":1,\"s\":99000000}"] {
+            assert_eq!(attached(bad), Value::Null);
+        }
     }
     #[test]
     fn a_circle_is_checked() {

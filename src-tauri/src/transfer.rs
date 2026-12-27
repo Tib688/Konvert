@@ -26,7 +26,7 @@ static PICKED: Lazy<Mutex<HashSet<PathBuf>>> = Lazy::new(|| Mutex::new(HashSet::
 pub fn picked(p: &Path) {
     PICKED.lock().unwrap().insert(crate::core::absolute(p));
 }
-fn sendable(p: &Path) -> bool {
+pub fn sendable(p: &Path) -> bool {
     is_known(p) || PICKED.lock().unwrap().contains(&crate::core::absolute(p))
 }
 
@@ -90,6 +90,15 @@ pub fn recv_chunk(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     if inc.got + bytes.len() as u64 > inc.size {
         return Err("Le fichier reçu est plus gros que prévu".into());
     }
+    inc.file.write_all(bytes).map_err(|e| e.to_string())?;
+    inc.got += bytes.len() as u64;
+    Ok(())
+}
+
+/// Same as recv_chunk, for bytes the engine fetched itself
+pub fn push(id: &str, bytes: &[u8]) -> Result<(), String> {
+    let mut map = INCOMING.lock().unwrap();
+    let inc = map.get_mut(id).ok_or("Envoi inconnu")?;
     inc.file.write_all(bytes).map_err(|e| e.to_string())?;
     inc.got += bytes.len() as u64;
     Ok(())

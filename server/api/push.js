@@ -1,0 +1,65 @@
+// Notifications sur l'iPhone : message d'un ami, demande d'ami, fichier à recevoir, téléchargement prêt.
+//   GET : la clé publique. POST { idToken, sub, lang } : ce téléphone veut être prévenu. POST { idToken, off } : il ne veut plus.
+//   POST { idToken, kind, to | id } : prévenir quelqu'un. Le serveur vérifie d'abord dans la base que c'est vrai.
+// Le contenu des messages n'est jamais lu ni envoyé.
+const crypto = require('crypto');
+const { openStore } = require('../lib/firebase');
+const { keys, goodSub, send } = require('../lib/push');
+
+const AUTH = process.env.AUTH_URL || 'https://identitytoolkit.googleapis.com/v1';
+const KEY = 'AIzaSyAmxn3CwAJI51TSnSxEA2w5ZMeD8gaj4bI'; // clé publique du projet, la même que dans l'app
+const ID = /^[A-Za-z0-9:-]{6,64}$/;
+const SAY = {
+  message: { fr: ['@{p} t’a écrit', 'Ouvre Konvert pour lire son message'], en: ['@{p} wrote to you', 'Open Konvert to read the message'], de: ['@{p} hat dir geschrieben', 'Öffne Konvert, um die Nachricht zu lesen'] },
+  ask: { fr: ['@{p} veut être ton ami', 'Réponds dans Konvert'], en: ['@{p} wants to be your friend', 'Answer in Konvert'], de: ['@{p} möchte dein Freund sein', 'Antworte in Konvert'] },
+  file: { fr: ['@{p} t’envoie un fichier', 'Ouvre Konvert dans les 5 minutes pour le recevoir'], en: ['@{p} is sending you a file', 'Open Konvert within 5 minutes to get it'], de: ['@{p} schickt dir eine Datei', 'Öffne Konvert innerhalb von 5 Minuten, um sie zu empfangen'] },
+  ready: { fr: ['Ton fichier est prêt', 'Ouvre Konvert pour le recevoir'], en: ['Your file is ready', 'Open Konvert to get it'], de: ['Deine Datei ist bereit', 'Öffne Konvert, um sie zu empfangen'] },
+};
+const place = (endpoint) => `subs/${crypto.createHash('sha256').update(endpoint).digest('hex')}`;
+
+module.exports = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    if (req.method === 'GET') return res.status(200).json({ key: keys().pub });
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Méthode non prise en charge' });
+    const { idToken, sub, off, lang, kind, to, id } = req.body || {};
+    if (typeof idToken !== 'string' || idToken.length > 5000) return res.status(401).json({ error: 'Reconnecte-toi dans Konvert, puis réessaie.' });
+    const r = await fetch(`${AUTH}/accounts:lookup?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
+    const me = r.ok && (await r.json()).users?.[0]?.localId;
+    if (!me) return res.status(401).json({ error: 'Reconnecte-toi dans Konvert, puis réessaie.' });
+    const db = await openStore();
+
+    if (sub) {
+      if (!goodSub(sub)) return res.status(400).json({ error: 'Les notifications ne marchent pas sur ce téléphone' });
+      await db.set(place(sub.endpoint), { uid: me, sub: JSON.stringify({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } }), lang: ['fr', 'de'].includes(lang) ? lang : 'en' });
+      return res.status(200).json({ on: true });
+    }
+    if (off) {
+      const p = place(String(off));
+      if ((await db.get(p))?.uid === me) await db.take(p);
+      return res.status(200).json({ on: false });
+    }
+
+    const who = kind === 'ready' ? me : to;
+    if (!Object.hasOwn(SAY, kind) || !ID.test(who || '') || (id !== undefined && !ID.test(id))) return res.status(400).json({ error: 'Demande incomplète' });
+    // Rien ne part sans la trace correspondante dans la base : elle n'existe qu'entre amis
+    const pair = me < who ? `${me}_${who}` : `${who}_${me}`;
+    const real = kind === 'message' ? (await db.get(`chats/${pair}`))?.unreadFor === who && (await db.get(`friends/${pair}`))
+      : kind === 'ask' ? await db.get(`requests/${me}_${who}`)
+        : await db.get(`${kind === 'file' ? 'transfers' : 'remote'}/${id}`).then((d) => (kind === 'file' ? d?.from === me && d.to === who : d?.uid === me && d.state === 'done'));
+    if (!real) return res.status(200).json({ sent: 0 });
+    const list = await db.find('subs', 'uid', who);
+    if (!list.length) return res.status(200).json({ sent: 0 });
+    const pseudo = kind === 'ready' ? '' : (await db.get(`users/${me}`))?.pseudo || '?';
+    const done = await Promise.all(list.map(async (s) => {
+      const [title, body] = SAY[kind][s.lang] || SAY[kind].en;
+      const ok = await send(JSON.parse(s.sub), { title: title.replace('{p}', pseudo), body, tag: `${kind}-${kind === 'ready' ? id : me}`, open: kind === 'message' ? me : kind === 'ready' ? 'dl' : 'fr' }).catch((e) => { console.error('notification', e.message); return false; });
+      if (ok === 'gone') await db.take(`subs/${s.id}`);
+      return ok === true;
+    }));
+    return res.status(200).json({ sent: done.filter(Boolean).length });
+  } catch (e) {
+    console.error('notifications', e.message);
+    return res.status(500).json({ error: 'Le serveur de Konvert a un souci. Réessaie dans un moment.' });
+  }
+};

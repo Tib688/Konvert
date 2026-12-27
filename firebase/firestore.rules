@@ -190,13 +190,31 @@ service cloud.firestore {
       match /messages/{mid} {
         allow get, list: if isMine(id) && stillFriends();
         allow create: if isMine(id) && stillFriends()
-          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'file'])
+          && shortText(request.resource.data.get('file', ''), 600)
           && request.resource.data.from == request.auth.uid
           && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
           && request.resource.data.at == request.time;
         allow delete: if isMine(id) && resource.data.from == request.auth.uid;
         allow update: if false;
       }
+    }
+
+    // Images et petits fichiers d'une discussion, en morceaux : lus par les deux amis, effacés par le serveur à la date « until »
+    match /parts/{id} {
+      function inChat(c) {
+        return c is string && request.auth.uid in c.split('_') && exists(/databases/$(db)/documents/friends/$(c));
+      }
+      // Un morceau déjà effacé se lit comme « absent » (l'identifiant est tiré au hasard)
+      allow get: if request.auth != null && (resource == null || inChat(resource.data.chat));
+      allow list, update: if false;
+      allow create: if request.auth != null && id.matches('^[0-9a-f]{32}-1?[0-9]$')
+        && request.resource.data.keys().hasOnly(['chat', 'from', 'data', 'until'])
+        && request.resource.data.from == request.auth.uid && inChat(request.resource.data.chat)
+        && request.resource.data.data is bytes && request.resource.data.data.size() <= 600000
+        && request.resource.data.until is timestamp && request.resource.data.until > request.time
+        && request.resource.data.until < request.time + duration.value(31, 'd');
+      allow delete: if request.auth != null && (resource == null || resource.data.from == request.auth.uid);
     }
 
     // Le bot Discord m'écrit-il à chaque nouvelle version ? (le serveur de Konvert lit ce choix)

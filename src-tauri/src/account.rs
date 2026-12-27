@@ -144,7 +144,11 @@ enum Body<'a> {
     Form(&'a [(&'a str, &'a str)]),
 }
 async fn call(method: reqwest::Method, url: &str, body: Body<'_>, token: Option<&str>) -> R<Value> {
-    let mut req = client().request(method, url).timeout(Duration::from_secs(12));
+    call_for(12, method, url, body, token).await
+}
+/// `secs`: how long to wait, for the big requests
+async fn call_for(secs: u64, method: reqwest::Method, url: &str, body: Body<'_>, token: Option<&str>) -> R<Value> {
+    let mut req = client().request(method, url).timeout(Duration::from_secs(secs));
     if let Some(t) = token {
         req = req.bearer_auth(t);
     }
@@ -842,7 +846,10 @@ pub async fn friend_add(pseudo: &str) -> R<Value> {
         Err(e) if e.code == "FAILED_PRECONDITION" || e.code == "ALREADY_EXISTS" => Err(fail(format!("Tu as déjà demandé @{p} en ami"), "ALREADY")),
         Err(e) if e.code == "PERMISSION_DENIED" => Err(fail(format!("Tu ne peux pas ajouter @{p}"), "BLOCKED")),
         Err(e) => Err(e),
-        Ok(_) => Ok(json!({ "sent": p })),
+        Ok(_) => {
+            social::ring(json!({ "kind": "ask", "to": other }));
+            Ok(json!({ "sent": p }))
+        }
     }
 }
 pub async fn friend_accept(other: &str) -> R<()> {
@@ -892,6 +899,7 @@ pub async fn transfer_create(to: &str, name: &str, size: i64, offer: &str) -> R<
     let id = uuid::Uuid::new_v4().simple().to_string();
     let fields = json!({ "from": sv(uid()), "to": sv(to), "fromPseudo": sv(mine), "name": sv(cut(name, 200)), "size": sv(size.max(0).to_string()), "offer": sv(offer), "answer": sv(""), "status": sv("offer"), "at": sv(now_ms().to_string()) });
     commit(json!([{ "update": { "name": doc_path(&format!("transfers/{id}")), "fields": fields }, "currentDocument": { "exists": false } }]), &tok).await?;
+    social::ring(json!({ "kind": "file", "to": to, "id": id }));
     Ok(id)
 }
 pub async fn transfer_get(id: &str) -> R<Value> {

@@ -20,7 +20,15 @@ This information is stored with Google Firebase. It is only used to make your ac
 
 If you add friends, Konvert keeps the list of your friends and your pending requests, so they show up on all your devices. Your Konverto (its outfit, level and achievements) is visible to your friends only.
 
-When you send a file to a friend, it goes directly from your device to theirs. The file itself never goes through Konvert's servers: only the short message that connects the two devices does, and it is deleted afterwards.
+Your messages are stored with Google Firebase, without end-to-end encryption. In Konvert, only you and your friend can read them, and you can delete yours.
+
+Pictures and files of up to 10 MB sent in a chat are stored there too, so your friend can get them later. Files are deleted after 7 days and pictures after 30 days, or as soon as you delete the message. Pictures shown in the chat are made lighter first, which removes the location saved in them. A picture Konvert can't open is sent as it is, like any other file.
+
+Bigger files, and those sent with **Send a file**, go directly from your device to your friend's. They never go through Konvert's servers: only the short message that connects the two devices does, and it is deleted afterwards.
+
+## Notifications on iPhone
+
+If you turn on notifications, Konvert keeps the address Apple gives your iPhone to receive them, and its language. A notification says who wrote to you, never what they wrote. Turning notifications off deletes that address.
 
 With Google or Discord, Konvert only receives your name, email address and profile picture. It never has access to your password, your messages or your files.
 

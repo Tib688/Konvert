@@ -49,7 +49,8 @@
     <symbol id="i-admin" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.4 7 9 4.1-1.6 7-4.7 7-9V6z"/><path d="m9 12 2.2 2.2L15.2 10"/></symbol>
     <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c1-2.8 3-4.3 5.5-4.3s4.5 1.5 5.5 4.3"/><path d="M15.5 6.3a3 3 0 0 1 0 5.4M17.5 14.9c1.4.6 2.4 1.9 3 4.1"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 19.5l1.4-4.4A7.5 7.5 0 1 1 20 11.5z"/></symbol>
-    <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
+    <symbol id="i-attach" viewBox="0 0 24 24"><path d="M19.5 11.5 12 19a4.6 4.6 0 0 1-6.5-6.5l8-8a3.1 3.1 0 0 1 4.4 4.4l-7.7 7.7a1.5 1.5 0 0 1-2.2-2.2l7-7"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5"/></symbol>
     <symbol id="i-scissors" viewBox="0 0 24 24"><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="6.5" cy="17.5" r="2.5"/><path d="M8.5 8 19.5 18M8.5 16 19.5 6"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17.2v.01"/></symbol>
@@ -462,7 +463,7 @@
           </div>
           <div class="fr-block" id="fr-sent" hidden><h2 class="section-title">Demandes envoyées</h2><ul class="fr-list" id="fr-sent-list"></ul></div>
           <div class="fr-block" id="fr-blocked" hidden><h2 class="section-title">Personnes bloquées</h2><ul class="fr-list" id="fr-blocked-list"></ul></div>
-          <p class="fr-note"><svg class="ic sm"><use href="#i-lock"/></svg><span>Les fichiers passent directement de ton ordinateur à celui de ton ami, sans être gardés en ligne. Vous devez avoir Konvert ouvert tous les deux. Les messages, eux, sont gardés en ligne et seuls vous deux pouvez les lire dans Konvert.</span></p>
+          <p class="fr-note"><svg class="ic sm"><use href="#i-lock"/></svg><span>« Envoyer un fichier » passe directement de ton appareil à celui de ton ami, avec Konvert ouvert des deux côtés. Les messages, images et petits fichiers de vos discussions sont gardés en ligne, et seuls vous deux pouvez les voir dans Konvert.</span></p>
         </div>
       </section>
 
@@ -1075,7 +1076,14 @@
       <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <ol class="chat-list" id="chat-list" aria-live="polite" tabindex="0"></ol>
       <p class="chat-none" id="chat-none" hidden>Pas encore de message. Dis-lui bonjour.</p>
-      <form class="chat-form" id="chat-form"><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Écris un message" aria-label="Ton message"></textarea><button class="btn primary sm" type="submit" aria-label="Envoyer" title="Envoyer"><svg class="ic sm"><use href="#i-send"/></svg></button></form>
+      <form class="chat-form" id="chat-form"><button class="btn ghost sm chat-clip" id="chat-clip" type="button" aria-label="Envoyer une image ou un fichier" title="Envoyer une image ou un fichier"><svg class="ic sm"><use href="#i-attach"/></svg></button><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Écris un message" aria-label="Ton message"></textarea><button class="btn primary sm" type="submit" aria-label="Envoyer" title="Envoyer"><svg class="ic sm"><use href="#i-send"/></svg></button></form>
+    </div>
+  </div>
+  <div class="modal" id="pic-modal" hidden>
+    <div class="modal-card pic-card" role="dialog" aria-modal="true" aria-labelledby="pic-name">
+      <div class="modal-head"><h2 id="pic-name" translate="no"></h2><button class="icon-btn" id="pic-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <img id="pic-img" alt="" />
+      <button class="btn primary sm" id="pic-save" type="button">Enregistrer</button>
     </div>
   </div>
   <div class="modal" id="kv-view-modal" hidden>

@@ -23,6 +23,10 @@
   <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.5 19c1-2.8 3-4.3 5.5-4.3s4.5 1.5 5.5 4.3M15.5 6.3a3 3 0 0 1 0 5.4M17.5 14.9c1.4.6 2.4 1.9 3 4.1"/></symbol>
   <symbol id="i-me" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20c1-3.5 3.6-5.3 7-5.3s6 1.8 7 5.3"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5 10 14M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M13.5 3.5H7a1.5 1.5 0 0 0-1.5 1.5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5zM13.5 3.5v5h5"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M19.5 10.5A7.8 7.8 0 0 0 5.3 8M4.5 13.5A7.8 7.8 0 0 0 18.7 16M5 4v4.2h4.2M19 20v-4.2h-4.2"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5 10 17.5 19.5 7"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5 8 12l6.5 7"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 14V3.5M8 7l4-3.5L16 7M7.5 10H5.5v10.5h13V10h-2"/></symbol>
 </svg>
@@ -65,11 +69,13 @@
 
   <section id="v-fr" hidden><h1 data-t>Amis</h1>
     <form id="f-add" class="line"><input id="pseudo" placeholder="@pseudo" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="25" data-al="Pseudo"><button class="btn" data-t>Ajouter</button></form>
-    <ul class="list" id="asks"></ul><ul class="list" id="friends"></ul>
+    <div class="tell" id="tell" hidden><b data-t>Sois prévenu quand un ami t’écrit</b><div class="two"><button class="btn sm ghost" type="button" id="tell-no" data-t>Plus tard</button><button class="btn sm" type="button" id="tell-yes" data-t>Activer</button></div></div>
+    <ul class="list" id="moves"></ul><ul class="list" id="asks"></ul><ul class="list" id="friends"></ul>
     <p class="small" id="fr-none" hidden data-t>Pas encore d’amis. Ajoute quelqu’un avec son pseudo.</p></section>
 
   <section id="v-me" hidden><h1 data-t>Profil</h1>
     <div class="me"><span class="av" id="me-av"></span><div><b id="me-name"></b><span id="me-pseudo"></span></div></div><p id="me-bio"></p>
+    <button class="set" id="pings" type="button" role="switch" aria-checked="false"><span><b data-t>Notifications</b><span data-t>Messages, demandes d’amis et fichiers prêts</span></span><i></i></button>
     <button class="btn ghost" id="out" type="button" data-t>Se déconnecter</button>
     <p class="small"><a href="/privacy" data-t>Confidentialité</a></p></section>
 
@@ -79,10 +85,13 @@
 
 <div id="chat" hidden><header><button id="back" class="orb" type="button" data-al="Retour"><svg class="ic"><use href="#i-back"/></svg></button><div class="who"><span class="av" id="c-av"></span><div><b id="c-who"></b><span id="c-bio"></span></div></div></header>
   <ol id="msgs" aria-live="polite"></ol>
-  <form id="f-msg"><textarea id="msg" rows="1" maxlength="1000" data-ph="Écris un message"></textarea><button class="btn round" data-al="Envoyer"><svg class="ic"><use href="#i-send"/></svg></button></form></div>
+  <form id="f-msg"><button class="orb" id="clip" type="button" data-al="Envoyer une photo ou un fichier"><svg class="ic"><use href="#i-plus"/></svg></button><input id="clip-in" type="file" multiple hidden><textarea id="msg" rows="1" maxlength="1000" data-ph="Écris un message"></textarea><button class="btn round" data-al="Envoyer"><svg class="ic"><use href="#i-send"/></svg></button></form></div>
+<div id="look" hidden><img alt=""><div class="two"><button class="btn ghost" type="button" id="look-x" data-t>Fermer</button><button class="btn" type="button" id="look-save" data-t>Enregistrer</button></div></div>
 <div id="toast" role="status"></div>
 <script src="/app/texts.js"></script>
 <script src="/app/glass.js"></script>
+<script src="/app/island.js"></script>
+<script src="/app/notify.js"></script>
 <script src="/app/app.js"></script>
 </body>
 </html>

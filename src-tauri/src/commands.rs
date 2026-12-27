@@ -216,7 +216,12 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "friends:unblock" => attempt(acc(account::social::unblock(&s0).await).map(|_| json!(true))),
         "chat:list" => attempt(acc(account::social::chat_list(&s0, &js_str(args.get(1))).await)),
         "chat:send" => attempt(acc(account::social::chat_send(&s0, &js_str(args.get(1))).await)),
-        "chat:delete" => attempt(acc(account::social::chat_delete(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
+        "chat:file" => attempt(acc(account::social::chat_file(&s0, &a(1)).await)),
+        "chat:get" => {
+            let n = |i: usize| crate::util::js_int(args.get(i)).unwrap_or(0).max(0) as u64;
+            attempt(acc(account::social::chat_get(&s0, &js_str(args.get(1)), n(2), n(3), truthy(args.get(4))).await))
+        }
+        "chat:delete" => attempt(acc(account::social::chat_delete(&s0, &js_str(args.get(1)), crate::util::js_int(args.get(2)).unwrap_or(0).max(0) as u64).await).map(|_| json!(true))),
         "discord:news" => attempt(acc(account::social::discord_news(args.first().and_then(|v| v.as_bool())).await)),
         "phone:code" => attempt(async {
             let r = acc(account::social::phone_code().await)?;

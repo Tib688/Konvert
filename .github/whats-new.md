@@ -1,22 +1,16 @@
-## What's new in Konvert 2.3
+## What's new in Konvert 2.3.1
 
-### 💬 Chat with your friends
-- **Write to your friends** right inside Konvert, on your computer and on your phone
-- Open a friend's **profile** to see their photo, their bio and their Konverto
-- **Friend suggestions**: find the friends of your friends. It's off until you turn it on, and you can block anyone
+### 📎 Pictures and files in your chats
+- Click the **paperclip** next to your message, or just **paste a picture**: your friend sees it right in the conversation
+- Up to 10 MB, they get it **even if they open Konvert later**. Bigger files go straight from your device to theirs
+- Works on your computer, on Android and on iPhone
 
-### 🍏 Konvert on iPhone
-- Open **[konvert-auth.vercel.app/app](https://konvert-auth.vercel.app/app)** in Safari, tap **Share**, then **Add to Home Screen**: Konvert opens like a real app
-- **Send a link from your iPhone**: your computer downloads it and passes you the file. Konvert has to be open on your computer
-- Convert your photos and videos, and chat with your friends
-- To link it, open **Settings** on your computer, then **Link an iPhone**
+### 🔔 Notifications on iPhone
+- Your iPhone tells you when **a friend writes to you**, sends you a file or a friend request, and when **your download is ready**, even if Konvert is closed
+- Open **Profile** in Konvert on your iPhone and turn on **Notifications**. You need iOS 16.4 or newer, and Konvert on your Home Screen
 
-### 🔔 News on Discord
-- Signed in with Discord? The **Konvert bot** can write to you when a new version is out, with what changes
-- You can turn it off in **Settings**
+### 🏝️ Your downloads around the Dynamic Island
+- On iPhone, the progress now **grows out of the Dynamic Island** while Konvert is on screen. Tap it when your file is ready
 
-### 👻 A new opening on phones
-- Konverto now **pulls the app up himself** when you open Konvert. Tap the screen to skip it
-
-### 🛠️ Fixes
-- On Android, the keyboard no longer opens on its own when you enter a conversation
+### 📥 Add Konvert to your iPhone
+- Open **[konvert-auth.vercel.app/app](https://konvert-auth.vercel.app/app)** in Safari, tap **Share**, then **Add to Home Screen**
