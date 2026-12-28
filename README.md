@@ -29,6 +29,8 @@
   &nbsp;·&nbsp;
   <a href="https://github.com/Tib688/Konvert/releases">✨ What's new</a>
   &nbsp;·&nbsp;
+  <a href="https://discord.gg/FjZ4kPPBxm">💬 Discord</a>
+  &nbsp;·&nbsp;
   <a href="#7-faq">❓ FAQ</a>
 </p>
 
@@ -49,6 +51,22 @@
 
 > 🔒 Everything happens **on your device**: your videos are never uploaded anywhere.<br>
 > 🌍 Konvert speaks **English, French and German**.
+
+## 💬 Join the Discord
+
+<p align="center">
+  <a href="https://discord.gg/FjZ4kPPBxm"><img src="assets/discord-join.png" alt="Join us on Discord, with Konverto waving above the Discord logo" width="100%"></a>
+</p>
+
+- 🛟 **Get help** when something doesn't work
+- 💡 **Share your ideas** and report bugs
+- 👥 **Find friends** to chat and make groups with in Konvert
+- 👻 **Show off your Konverto** and your group's house
+- 📣 **Hear about new versions**, posted by the Konvert bot
+
+<p align="center">
+  <a href="https://discord.gg/FjZ4kPPBxm"><img src="https://img.shields.io/badge/Join%20the%20Discord-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Join the Discord"></a>
+</p>
 
 ## 🖼️ Screenshots
 
