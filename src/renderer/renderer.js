@@ -3623,7 +3623,7 @@
     const m = $(id);
     if (m.hidden) return;
     m.classList.add('leaving');
-    setTimeout(() => { m.hidden = true; m.classList.remove('leaving'); }, 150);
+    setTimeout(() => { if (!m.classList.contains('leaving')) return; m.hidden = true; m.classList.remove('leaving'); }, 150); // rouverte entre-temps : elle reste
   };
   $('#kvs-close').addEventListener('click', () => closeModal('#kv-share-modal'));
   $('#kvs-copy').addEventListener('click', async () => {
@@ -3879,16 +3879,35 @@
     seenAsks = ids;
     // Un message arrive : dans Konvert, ou en notification si la fenêtre est derrière
     const waiting = new Set([...friends.friends.filter((f) => f.unread && f.uid !== chat?.uid).map((f) => f.uid), ...friends.groups.filter((g) => g.unread && g.id !== chat?.uid).map((g) => g.id)]);
-    if (seenUnread) for (const g of friends.groups) if (waiting.has(g.id) && !seenUnread.has(g.id)) {
-      toast(`Du nouveau dans « ${g.name} »`);
-      k.notify(KV.t(`Du nouveau dans « ${g.name} »`), KV.t('Ouvre Konvert pour lire le groupe'));
-    }
+    for (const g of friends.groups) if (waiting.has(g.id)) newInGroup(g, !!seenUnread && !seenUnread.has(g.id), !!seenUnread); else called.delete(g.id);
     if (seenUnread) for (const f of friends.friends) if (waiting.has(f.uid) && !seenUnread.has(f.uid)) {
       toast(`@${f.pseudo} t’a écrit`);
       k.notify(KV.t(`@${f.pseudo} t’a écrit`), KV.t('Ouvre Konvert pour lire son message'));
     }
     seenUnread = waiting;
   }
+
+  // Un groupe a du nouveau : si quelqu'un m'y mentionne, c'est ça que je veux savoir
+  const called = new Map(); // groupe : { last : dernier message regardé, id : celui qui me mentionne, by : son auteur }
+  async function newInGroup(g, isNew, tell) {
+    const old = called.get(g.id);
+    if (old?.last === g.last) return;
+    const now = { id: '', by: '', ...old, last: g.last };
+    called.set(g.id, now);
+    const r = await k.groupCalled(g.id, old?.last || g.seen || '');
+    if (called.get(g.id) !== now) return;
+    if (r?.id && r.id !== now.id && !blocked.has(r.from)) {
+      Object.assign(now, { id: r.id, by: r.by });
+      renderFriends();
+      if (!tell) return;
+      toast(`@${r.by} t’a mentionné dans « ${g.name} »`);
+      return k.notify(KV.t(`@${r.by} t’a mentionné`), g.name);
+    }
+    if (!isNew) return;
+    toast(`Du nouveau dans « ${g.name} »`);
+    k.notify(KV.t(`Du nouveau dans « ${g.name} »`), KV.t('Ouvre Konvert pour lire le groupe'));
+  }
+  const newsOf = (x) => (called.get(x.id)?.by ? `@${called.get(x.id).by} t’a mentionné` : 'Nouveau message');
 
   function personRow(pseudo, sub, buttons) {
     const li = document.createElement('li');
@@ -4001,7 +4020,7 @@
     b.innerHTML = '<span class="ms-face"></span><span class="ms-text"><b translate="no"></b><small></small></span><i class="ms-dot"></i>';
     $('b', b).textContent = isGroup ? x.name : `@${x.pseudo}`;
     const sub = $('small', b);
-    if (x.unread && !open) sub.textContent = 'Nouveau message';
+    if (x.unread && !open) sub.textContent = isGroup ? newsOf(x) : 'Nouveau message';
     else if (isGroup) { sub.textContent = others(x).map((m) => `@${m.pseudo}`).join(', ') || KV.t('Toi'); sub.setAttribute('translate', 'no'); }
     else sub.textContent = levelOf(x);
     if (isGroup) groupFace($('.ms-face', b), x); else $('.ms-face', b).replaceChildren(faceOf(uid));
@@ -4199,6 +4218,7 @@
     if (chat) { const t = editing ? '' : $('#chat-text').value; if (t.trim()) drafts.set(chat.uid, t); else drafts.delete(chat.uid); }
     leaveWatch();
     C.stop();
+    asking.close();
     setReply(null);
     recDrop();
     C.quiet();
@@ -4215,7 +4235,7 @@
     chatFixed = '';
     chatTune = null;
     pinBar.set('');
-    $('#chat-home').hidden = $('#chat-add').hidden = !f.group;
+    $('#chat-home').hidden = $('#chat-add').hidden = $('#chat-album').hidden = !f.group;
     dockTune();
     follow = C.follower();
     setReply(null);
@@ -4226,7 +4246,7 @@
     chatMark = '';
     f.unread = false;
     const g = f.group && friends.groups.find((x) => x.id === f.uid);
-    if (g) g.unread = false;
+    if (g) { g.unread = false; called.delete(g.id); }
     $('#chat-title').textContent = f.group ? f.pseudo : `@${f.pseudo}`;
     $('#chat-who').title = KV.t(f.group ? 'Voir le groupe' : 'Voir son profil');
     $('#chat-group').hidden = !f.group;
@@ -4318,7 +4338,8 @@
       li.className = `chat-msg${m.mine ? ' mine' : ''}${m.sending ? ' sending' : ''}`;
       li.innerHTML = '<div class="chat-body"><p translate="no"></p></div><time translate="no"></time>';
       li.dataset.id = m.id;
-      $('p', li).textContent = m.text;
+      $('p', li).append(C.words(m, kit.me));
+      li.classList.toggle('called', C.calls(m, kit.me));
       if (m.file) $('p', li).replaceWith(attachment(m));
       const extra = C.body(m, kit);
       if (extra) $('p', li).replaceWith(extra);
@@ -4385,7 +4406,7 @@
       if (!m.sending) {
         act(C.pins(chatPins).some((p) => p.i === m.id) ? 'Ne plus épingler' : 'Épingler', 'pin', () => togglePin(m));
         if (m.file && !m.file.voice && window.KTune.SOUND.test(m.file.name)) act('Écouter ensemble', 'music', () => queue(chat, m));
-        if (m.mine && !m.file && (!m.more || (m.more.re && Object.keys(m.more).length === 1))) act('Modifier', 'pencil', () => setReply(m, true));
+        if (m.mine && !m.file && (!m.more || Object.keys(m.more).every((x) => x === 're' || x === 'at'))) act('Modifier', 'pencil', () => setReply(m, true));
       }
       if ((m.mine || (chat?.group && friends.groups.find((g) => g.id === chat.uid)?.owner === account.user?.uid)) && !m.sending) {
         const b = document.createElement('button');
@@ -4569,7 +4590,7 @@
         img.alt = '';
         img.src = src;
         b.replaceChildren(img);
-        b.onclick = () => { picShown = m; $('#pic-name').textContent = f.name; $('#pic-img').src = src; const o = $('#pic-modal'); o.hidden = false; o.classList.remove('leaving'); $('#pic-save').focus(); };
+        b.onclick = () => showPic(m);
       }, () => { b.disabled = true; b.textContent = KV.t('Image plus disponible'); });
       return b;
     }
@@ -4595,7 +4616,69 @@
     }
     return b;
   }
-  $('#pic-close').addEventListener('click', () => closeModal('#pic-modal'));
+  // Une photo ou une vidéo en grand. set : toutes celles de l'album, pour passer de l'une à l'autre
+  let picSet = [];
+  const clipOf = (m) => {
+    if (!pics.has(m.id)) pics.set(m.id, k.chatGet(m.id, m.file.name, m.file.size, m.file.parts, false).then((r) => {
+      if (!r?.data) { pics.delete(m.id); throw new Error(r?.error || 'Cette vidéo n’est plus disponible'); }
+      return URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], { type: /\.webm$/i.test(m.file.name) ? 'video/webm' : 'video/mp4' }));
+    }));
+    return pics.get(m.id);
+  };
+  async function showPic(m, set = []) {
+    picShown = m;
+    picSet = set;
+    const [img, video] = [$('#pic-img'), $('#pic-video')];
+    video.pause();
+    video.removeAttribute('src');
+    img.removeAttribute('src');
+    img.hidden = !m.file.image;
+    video.hidden = m.file.image;
+    $('#pic-name').textContent = m.file.name;
+    $('#pic-prev').hidden = $('#pic-next').hidden = set.length < 2;
+    $('#pic-prev').disabled = set[0] === m;
+    $('#pic-next').disabled = set.at(-1) === m;
+    const o = $('#pic-modal');
+    o.classList.remove('leaving');
+    if (o.hidden) { o.hidden = false; $('#pic-save').focus(); }
+    $('.pic-stage').classList.add('wait');
+    try {
+      const src = await (m.file.image ? picture(m) : clipOf(m));
+      if (picShown !== m || o.hidden) return;
+      (m.file.image ? img : video).src = src;
+      if (!m.file.image) video.play().catch(() => {});
+    } catch (e) { if (picShown === m) toast(e.message, 'err'); } finally { if (picShown === m) $('.pic-stage').classList.remove('wait'); }
+  }
+  const turnPic = (n) => { const m = picSet[picSet.indexOf(picShown) + n]; if (m) showPic(m, picSet); };
+  function closePic() { picShown = null; $('#pic-video').pause(); closeModal('#pic-modal'); }
+  $('#pic-prev').addEventListener('click', () => turnPic(-1));
+  $('#pic-next').addEventListener('click', () => turnPic(1));
+  $('#pic-video').addEventListener('error', () => { if (picShown && !picShown.file.image && $('#pic-video').hasAttribute('src')) toast('Cette vidéo ne se lit pas ici. Enregistre-la pour la regarder.', 'err'); });
+  document.addEventListener('keydown', (e) => {
+    if ($('#pic-modal').hidden || e.target === $('#pic-video')) return;
+    if (e.key === 'ArrowLeft') turnPic(-1); else if (e.key === 'ArrowRight') turnPic(1);
+  });
+  $('#pic-close').addEventListener('click', closePic);
+  /* Album du groupe */
+  let albumOf = '';
+  async function openAlbum(g) {
+    if (!g) return;
+    const box = $('#album-list');
+    albumOf = g.id;
+    $('#album-name').textContent = g.name;
+    box.innerHTML = '<p class="ck-none">Chargement…</p>';
+    show('#album-modal');
+    $('#album-close').focus();
+    const r = await k.groupAlbum(g.id);
+    if (albumOf !== g.id) return;
+    if (!Array.isArray(r)) { closeAlbum(); return toast(r?.error || 'L’album n’a pas pu s’ouvrir', 'err'); }
+    box.replaceChildren(C.album(r.filter((m) => !blocked.has(m.from)), { t: KV.t, icon: (n) => icon(n), locale: KV_LOCALE, size: nice.size, load: picture, open: showPic }));
+    box.scrollTop = 0;
+  }
+  function closeAlbum() { albumOf = ''; closeModal('#album-modal'); }
+  $('#album-close').addEventListener('click', closeAlbum);
+  $('#chat-album').addEventListener('click', () => openAlbum(friends.groups.find((x) => x.id === chat?.uid)));
+  $('#gr-album').addEventListener('click', () => openAlbum(group));
   $('#pic-save').addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; await saveAttached(picShown); b.disabled = false; });
   // Une image est réduite, et perd le lieu et la date que l'appareil photo y met. Un GIF part tel quel.
   async function lighten(blob, name) {
@@ -4989,6 +5072,9 @@
     typedAt = Date.now();
     k.chatAlive(chat.uid, 'typing');
   });
+  // Écrire @ dans un groupe propose ses membres
+  const members = () => (chat?.group && others(friends.groups.find((g) => g.id === chat.uid) || { members: [] })) || [];
+  const asking = C.asker($('#chat-text'), $('#chat-form'), { t: KV.t, people: () => (editing ? [] : members()), face: (p) => faceOf(p.uid) });
   $('#chat-text').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-form').requestSubmit(); }
   });
@@ -5014,11 +5100,12 @@
       return;
     }
     const to = replyTo;
+    const at = chat.group && C.named(text, members());
     $('#chat-text').value = '';
     growChat();
     setReply(null);
     typedAt = 0;
-    say(text, to && { re: { i: to.id, u: to.from, t: C.brief(to, KV.t) } });
+    say(text, (to || at) && { ...(to && { re: { i: to.id, u: to.from, t: C.brief(to, KV.t) } }), ...(at && { at }) });
   });
   // Un message, avec ce qu'il porte : réponse, sondage, émote ou invitation
   async function say(text, more) {
@@ -5031,7 +5118,7 @@
     if (chat !== f) return r?.error ? toast(r.error, 'err') : undefined;
     if (r?.error) {
       chatMsgs = chatMsgs.filter((x) => x !== m);
-      if (!$('#chat-text').value && (!more || more.re)) $('#chat-text').value = text; // rien n'est perdu
+      if (!$('#chat-text').value && (!more || more.re || more.at)) $('#chat-text').value = text; // rien n'est perdu
       growChat();
       toast(r.error, 'err');
     } else {
@@ -5057,7 +5144,7 @@
     $('#gr-none').hidden = !!friends.groups.length;
     $('#fr-group-list').replaceChildren(...friends.groups.map((g) => {
       const unread = g.unread && g.id !== chat?.uid;
-      const li = personRow('', unread ? 'Nouveau message' : g.members.map((m) => (m.uid === account.user?.uid ? KV.t('Toi') : `@${m.pseudo}`)).join(', '), [
+      const li = personRow('', unread ? newsOf(g) : g.members.map((m) => (m.uid === account.user?.uid ? KV.t('Toi') : `@${m.pseudo}`)).join(', '), [
         ['Écrire', 'primary', () => openChat(roomOf(g))],
         ['Ajouter', 'ghost', () => openGroup(g, true)],
         ['Voir', 'ghost', () => openGroup(g)],
@@ -5100,7 +5187,7 @@
     $('#gr-rename').hidden = fresh;
     $('#gr-in').hidden = fresh;
     $('#gr-leave').hidden = fresh;
-    $('#gr-home').hidden = $('#gr-add').hidden = fresh;
+    $('#gr-home').hidden = $('#gr-add').hidden = $('#gr-album').hidden = fresh;
     $('#gr-make').hidden = !fresh;
     const inside = new Set((g.members || []).map((m) => m.uid));
     $('#gr-members').replaceChildren(...(g.members || []).map((m) => {
@@ -5197,7 +5284,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || document.fullscreenElement) return;
     const top = ['#emote-modal', '#poll-modal', '#watch-modal', '#tune-modal', '#game-modal', '#add-modal', '#sticker-modal', '#qr-modal'].find((id) => !$(id).hidden);
-    if (top) closeModal(top); else if (house) closeHome(); else if (!$('#pic-modal').hidden) closeModal('#pic-modal'); else if (moods) closeMoods(); else if (rec) recDrop(); else if (editing || replyTo) { setReply(null); growChat(); } else if (group) closeGroup(); else if (chat) closeChat(); else if (shown) closeProfile();
+    if (top) closeModal(top); else if (house) closeHome(); else if (!$('#pic-modal').hidden) closePic(); else if (!$('#album-modal').hidden) closeAlbum(); else if (moods) closeMoods(); else if (rec) recDrop(); else if (editing || replyTo) { setReply(null); growChat(); } else if (group) closeGroup(); else if (chat) closeChat(); else if (shown) closeProfile();
   });
 
   /* --- Ajouter un ami : le QR code et son lien --- */

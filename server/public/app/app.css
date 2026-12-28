@@ -133,7 +133,9 @@ body:not(.chatting):has(#island.wide) #toast { top: calc(86px + env(safe-area-in
 .mine.up .doc::before { content: none; }
 .mine.up:has(.doc)::after { background: var(--on); }
 #look { position: fixed; inset: 0; z-index: 4; display: flex; flex-direction: column; gap: 16px; padding: calc(12px + env(safe-area-inset-top)) 16px calc(12px + var(--foot)); background: var(--deep); }
-#look img { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+#look img, #look video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+#look [hidden] { display: none; }
+#look-at { margin: 0; min-height: 20px; font-size: 13px; line-height: 20px; text-align: center; color: var(--text-3); font-variant-numeric: tabular-nums; }
 #look .two .btn { flex: 1; }
 /* Notifications */
 .tell { padding: 16px; border-radius: 24px; background: var(--card); display: flex; flex-direction: column; gap: 12px; }
@@ -454,3 +456,6 @@ span.thumb { visibility: visible !important; display: grid; place-items: center;
 .snd .doc { padding: 4px 16px 12px; border-radius: 0; }
 .snd .doc .ic { display: none; }
 #f-link .ask { margin: 4px 4px -4px; }
+#msgs li.called { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
+#f-msg .ck-ask { left: 12px; bottom: calc(100% - 16px); }
+#f-msg .ck-ask .av { font-size: 13px; }

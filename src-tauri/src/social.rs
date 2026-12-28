@@ -218,7 +218,7 @@ fn message(id: &str, d: &Map<String, Value>, me: &str) -> Value {
     json!({ "id": id, "from": js_str(d.get("from")), "by": js_str(d.get("by")), "mine": js_str(d.get("from")) == me, "text": js_str(d.get("text")), "at": js_str(d.get("at")), "file": attached(&js_str(d.get("file"))), "more": more_of(&js_str(d.get("more"))), "edited": d.contains_key("edited") })
 }
 /// What is attached to a message, checked: it was written by someone else
-fn attached(text: &str) -> Value {
+pub(super) fn attached(text: &str) -> Value {
     let Ok(f) = serde_json::from_str::<Value>(text) else { return Value::Null };
     let n = |k: &str| f[k].as_u64().unwrap_or(0);
     let parts = n("p");
@@ -229,7 +229,7 @@ fn attached(text: &str) -> Value {
 }
 /// What a message carries besides its text, checked: the message it answers, a poll,
 /// one of Konverto's emotes, a game, or an invitation to watch a video together
-fn more_of(text: &str) -> Value {
+pub(super) fn more_of(text: &str) -> Value {
     let Ok(m) = serde_json::from_str::<Value>(text) else { return Value::Null };
     let st = |v: &Value, n: usize| cut(v.as_str().unwrap_or("").trim(), n);
     let mut out = Map::new();
@@ -247,6 +247,11 @@ fn more_of(text: &str) -> Value {
     if !emote.is_empty() && emote.chars().all(|c| c.is_ascii_lowercase()) {
         let look: Map<String, Value> = m["emote"]["l"].as_object().into_iter().flatten().filter(|(k, v)| k.len() <= 12 && v.as_str().is_some_and(|x| x.len() <= 40)).take(12).map(|(k, v)| (k.clone(), v.clone())).collect();
         out.insert("emote".into(), json!({ "e": emote, "l": look }));
+    }
+    // Who is mentioned: { account: the pseudo as it is written in the text }
+    let at: Map<String, Value> = m["at"].as_object().into_iter().flatten().filter(|(u, p)| check_id(u).is_ok() && PSEUDO.is_match(p.as_str().unwrap_or(""))).take(10).map(|(u, p)| (u.clone(), p.clone())).collect();
+    if !at.is_empty() {
+        out.insert("at".into(), Value::Object(at));
     }
     let w = &m["watch"];
     if !st(&w["n"], 200).is_empty() {
@@ -1197,6 +1202,42 @@ mod tests {
         assert!(st["groups"][0]["members"].as_array().unwrap().iter().any(|m| m["pseudo"] == "emil2"), "{st}");
         // Still private: someone who is not a friend cannot read the picture
         assert!(friend_profile(c.0).await.is_err());
+    }
+
+    #[tokio::test]
+    #[ignore]
+    async fn social_mentions_and_album() {
+        assert!(std::env::var("KONVERT_STORE_URL").unwrap().contains("127.0.0.1"));
+        let (a, b, c) = (("ment01", "gina"), ("discord:888888", "hugo"), ("ment03", "iris"));
+        for x in [a, b, c] {
+            join(x.0, x.1).await;
+        }
+        befriend(a, b).await;
+        be(a.0, a.1);
+        let g = groups::create("Album", &json!([b.0])).await.unwrap()["id"].as_str().unwrap().to_string();
+        let r = chat_send(&g, "salut @hugo", &json!({ "at": { "discord:888888": "hugo", "x": "no", "ment01": "Pas Bon" } })).await.unwrap();
+        assert_eq!(r["more"], json!({ "at": { "discord:888888": "hugo" } }));
+        be(b.0, b.1);
+        let called = groups::called(&g, "").await.unwrap();
+        assert_eq!((called["by"].clone(), called["id"].clone()), (json!("gina"), r["id"].clone()));
+        assert!(groups::called(&g, r["at"].as_str().unwrap()).await.unwrap().is_null(), "already known");
+        chat_send(&g, "oui", &json!(null)).await.unwrap();
+        assert!(groups::called(&g, "").await.unwrap().is_null(), "answered since");
+        // More files than one page holds, one of them bad
+        let t = token().await.unwrap();
+        assert_eq!(groups::album(&g).await.unwrap(), json!([]));
+        for i in 0..203 {
+            let id = uuid::Uuid::new_v4().simple().to_string();
+            let file = if i == 0 { "{}".to_string() } else { json!({ "n": format!("{i}.jpg"), "s": 10, "k": "image", "p": 1, "w": 4, "h": 3 }).to_string() };
+            commit(json!([{ "update": { "name": doc_path(&format!("groups/{g}/messages/{id}")), "fields": { "from": sv(b.0), "by": sv(b.1), "text": sv("x"), "file": sv(file) } }, "currentDocument": { "exists": false }, "updateTransforms": [{ "fieldPath": "at", "setToServerValue": "REQUEST_TIME" }] }]), &t).await.unwrap();
+        }
+        let l = groups::album(&g).await.unwrap();
+        let ids: std::collections::HashSet<String> = l.as_array().unwrap().iter().map(|m| js_str(m.get("id"))).collect();
+        assert_eq!((ids.len(), l.as_array().unwrap().len(), l[0]["file"]["name"].clone()), (202, 202, json!("202.jpg")));
+        // Not in the group: nothing to see
+        be(c.0, c.1);
+        assert!(groups::album(&g).await.is_err());
+        assert!(groups::called(&g, "").await.is_err());
     }
 
     #[tokio::test]

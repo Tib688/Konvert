@@ -44,7 +44,7 @@ pub(super) async fn mine(me: &str, tok: &str) -> Vec<Value> {
         .iter()
         .map(|(id, d)| {
             let who: Vec<Value> = people(d).iter().map(|u| json!({ "uid": u, "pseudo": js_str(d.get("names").and_then(|n| n.get(u))) })).collect();
-            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")), "looks": d.get("looks").cloned().unwrap_or(json!({})) })
+            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")), "seen": js_str(d.get("seen").and_then(|s| s.get(me))), "looks": d.get("looks").cloned().unwrap_or(json!({})) })
         })
         .collect();
     let when = |g: &Value| chrono::DateTime::parse_from_rfc3339(g["last"].as_str().unwrap_or("")).map(|t| t.timestamp_millis()).unwrap_or(0);
@@ -144,6 +144,58 @@ pub async fn remove(id: &str, who: &str) -> R<()> {
     })
     .await
 }
+async fn messages(id: &str, filter: Value, order: &str, from: Option<&Value>, limit: u64, tok: &str) -> R<Vec<Value>> {
+    let desc = |f: &str| json!({ "field": { "fieldPath": f }, "direction": "DESCENDING" });
+    let mut q = json!({ "from": [{ "collectionId": "messages" }], "where": { "fieldFilter": filter }, "orderBy": [desc(order), desc("__name__")], "limit": limit });
+    if let Some(d) = from {
+        q["startAt"] = json!({ "before": false, "values": [d["fields"][order], { "referenceValue": d["name"] }] });
+    }
+    let r = post(&format!("{}/groups/{id}:runQuery", root()), &json!({ "structuredQuery": q }), Some(tok)).await.map_err(|e| if e.code == "PERMISSION_DENIED" { gone() } else { e })?;
+    Ok(r.as_array().into_iter().flatten().filter_map(|x| x.get("document").cloned()).collect())
+}
+/// The last message that mentions me after `since`: { id, from, by }, or null
+pub async fn called(id: &str, since: &str) -> R<Value> {
+    check(id)?;
+    let tok = token().await?;
+    let me = uid();
+    let since = if chrono::DateTime::parse_from_rfc3339(since).is_ok() { since } else { "1970-01-01T00:00:00Z" };
+    let l = messages(id, json!({ "field": { "fieldPath": "at" }, "op": "GREATER_THAN", "value": { "timestampValue": since } }), "at", None, 10, &tok).await?;
+    for d in &l {
+        let m = from_fields(&d["fields"]);
+        if js_str(m.get("from")) == me {
+            break; // I was there after that
+        }
+        if social::more_of(&js_str(m.get("more")))["at"].get(&me).is_some() {
+            return Ok(json!({ "id": d["name"].as_str().and_then(|n| n.rsplit('/').next()), "from": js_str(m.get("from")), "by": js_str(m.get("by")) }));
+        }
+    }
+    Ok(Value::Null)
+}
+/// Every file sent in the group, the newest first
+pub async fn album(id: &str) -> R<Value> {
+    check(id)?;
+    let tok = token().await?;
+    let mut docs: Vec<Value> = vec![];
+    for _ in 0..10 {
+        let l = messages(id, json!({ "field": { "fieldPath": "file" }, "op": "GREATER_THAN", "value": sv("") }), "file", docs.last(), 200, &tok).await?;
+        let more = l.len() == 200;
+        docs.extend(l);
+        if !more {
+            break;
+        }
+    }
+    let mut out: Vec<Value> = docs
+        .iter()
+        .filter_map(|d| {
+            let m = from_fields(&d["fields"]);
+            let file = social::attached(&js_str(m.get("file")));
+            (!file.is_null()).then(|| json!({ "id": d["name"].as_str().and_then(|n| n.rsplit('/').next()), "from": js_str(m.get("from")), "by": js_str(m.get("by")), "at": js_str(m.get("at")), "file": file }))
+        })
+        .collect();
+    let when = |m: &Value| chrono::DateTime::parse_from_rfc3339(m["at"].as_str().unwrap_or("")).map(|t| t.timestamp_millis()).unwrap_or(0);
+    out.sort_by_key(|m| std::cmp::Reverse(when(m)));
+    Ok(json!(out))
+}
 /// My new pseudo, in the groups that still show the old one
 pub(super) async fn rename_me(groups: &[Value], tok: &str) {
     let (me, pseudo) = (uid(), me_pseudo());
@@ -212,7 +264,8 @@ pub(super) async fn write(id: &str, mid: &str, mut fields: Value) -> R<Value> {
         ]);
         match commit(w, &tok).await {
             Ok(r) => {
-                ring(json!({ "kind": "group", "to": id }));
+                let called: Vec<String> = social::more_of(&js_str(fields["more"].get("stringValue")))["at"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+                ring(if called.is_empty() { json!({ "kind": "group", "to": id }) } else { json!({ "kind": "group", "to": id, "at": called }) });
                 return Ok(json!({ "id": mid, "at": js_str(r["writeResults"][0]["transformResults"][0].get("timestampValue")) }));
             }
             // Someone may have left at the same time

@@ -173,7 +173,7 @@
   }
 
   /* ---------- Ce qu'un message porte en plus de son texte ---------- */
-  // Réponse { re: { i, u, t } }, sondage { poll: { q, o } }, jeu { game: { g, v } }, émote { emote: { e, l } }, invitation { watch: { n, s } }
+  // Réponse { re: { i, u, t } }, mentions { at: { personne : pseudo } }, sondage { poll: { q, o } }, jeu { game: { g, v } }, émote { emote: { e, l } }, invitation { watch: { n, s } }
   const EMOTES = [['wave', 'Coucou', 1], ['joy', 'Youpi', 1], ['sad', 'Snif', 1], ['dance', 'Danse', 2], ['nap', 'Dodo', 3], ['spin', 'Toupie', 4], ['rock', 'Rock', 5], ['robot', 'Robot', 6], ['flip', 'Salto', 7], ['party', 'Champion', 8], ['disco', 'Disco', 9], ['moonwalk', 'Moonwalk', 10]];
   const KEYS = ['head', 'face', 'neck', 'outfit', 'back', 'ears', 'fx', 'body', 'accent', 'skin'];
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -188,6 +188,8 @@
     if (str(m.poll?.q, 140) && o.length > 1) out.poll = { q: str(m.poll.q, 140), o };
     if (EMOTES.some((e) => e[0] === m.emote?.e)) out.emote = { e: m.emote.e, l: Object.fromEntries(KEYS.filter((k) => /^[a-z0-9]{1,16}$/.test(m.emote.l?.[k] ?? '')).map((k) => [k, m.emote.l[k]])) };
     if (['ttt', 'c4', 'rps'].includes(m.game?.g) && str(m.game.v, 128)) out.game = { g: m.game.g, v: str(m.game.v, 128) };
+    const at = Object.entries(m.at && typeof m.at === 'object' ? m.at : {}).filter(([u, p]) => /^[A-Za-z0-9:_-]{6,128}$/.test(u) && /^[a-z0-9._]{3,24}$/.test(p)).slice(0, 10);
+    if (at.length) out.at = Object.fromEntries(at);
     if (str(m.watch?.n, 200)) out.watch = { n: str(m.watch.n, 200), s: Number(m.watch.s) || 0 };
     return Object.keys(out).length ? out : null;
   }
@@ -383,5 +385,130 @@
       },
     };
   }
-  window.KChat = { REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, sound, isSound, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, swap, sticker };
+
+  /* ---------- Mentions ---------- */
+  const NAMED = /(^|[^\w.@])@([a-z0-9._]{3,24})/gi;
+  const bare = (p) => p.toLowerCase().replace(/\.+$/, '');
+  // Les membres nommés dans un texte : { personne : pseudo }, ou rien
+  function named(text, people) {
+    const out = {};
+    for (const [,, p] of text.matchAll(NAMED)) {
+      const m = people.find((x) => x.pseudo === p.toLowerCase()) || people.find((x) => x.pseudo === bare(p));
+      if (m && Object.keys(out).length < 10) out[m.uid] = m.pseudo;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+  // Le texte d'un message, avec les pseudos mentionnés mis en valeur
+  function words(m, me) {
+    const box = document.createDocumentFragment();
+    const at = new Map(Object.entries(m.more?.at || {}).map(([u, p]) => [p, u]));
+    let from = 0;
+    if (at.size) for (const x of m.text.matchAll(NAMED)) {
+      const p = at.has(x[2].toLowerCase()) ? x[2] : x[2].slice(0, bare(x[2]).length);
+      if (!at.has(p.toLowerCase())) continue;
+      const start = x.index + x[1].length;
+      box.append(m.text.slice(from, start), el('span', `ck-at${at.get(p.toLowerCase()) === me ? ' me' : ''}`, `@${p}`));
+      from = start + 1 + p.length;
+    }
+    box.append(m.text.slice(from));
+    return box;
+  }
+  const calls = (m, me) => m.from !== me && !!m.more?.at && Object.hasOwn(m.more.at, me);
+  // Écrire @ propose les membres du groupe. c : { t, people() → [{ uid, pseudo }], face(personne) → image }
+  function asker(field, host, c) {
+    const box = el('div', 'ck-ask');
+    box.id = `${field.id}-ask`;
+    box.setAttribute('role', 'listbox');
+    box.setAttribute('aria-label', c.t('Mentionner quelqu’un'));
+    box.hidden = true;
+    host.append(box);
+    let l = [];
+    let on = 0;
+    let start = 0;
+    const close = () => { box.hidden = true; l = []; field.removeAttribute('aria-activedescendant'); };
+    const mark = () => [...box.children].forEach((b, i) => { b.setAttribute('aria-selected', i === on); if (i === on) { field.setAttribute('aria-activedescendant', b.id); b.scrollIntoView({ block: 'nearest' }); } });
+    function pick(p) {
+      const end = field.selectionStart;
+      field.value = `${field.value.slice(0, start)}@${p.pseudo} ${field.value.slice(end).replace(/^ /, '')}`;
+      const at = start + p.pseudo.length + 2;
+      close();
+      field.focus();
+      field.setSelectionRange(at, at);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    function look() {
+      const m = field.selectionStart === field.selectionEnd && /(^|[^\w.@])@([a-z0-9._]{0,24})$/i.exec(field.value.slice(0, field.selectionStart));
+      const q = m ? m[2].toLowerCase() : '';
+      const found = m ? c.people().filter((p) => p.pseudo.startsWith(q)) : [];
+      // Le pseudo est écrit en entier : Entrée envoie le message
+      if (!found.length || (found.length === 1 && found[0].pseudo === q)) return close();
+      start = field.selectionStart - q.length - 1;
+      if (!box.hidden && String(found.map((p) => p.uid)) === String(l.map((p) => p.uid))) return;
+      l = found;
+      on = 0;
+      box.replaceChildren(...l.map((p, i) => {
+        const b = el('button');
+        b.id = `${box.id}-${i}`;
+        b.tabIndex = -1;
+        b.setAttribute('role', 'option');
+        b.append(c.face(p), el('span', '', `@${p.pseudo}`));
+        b.addEventListener('mousedown', (e) => e.preventDefault()); // le clavier du téléphone reste ouvert
+        b.addEventListener('click', () => pick(p));
+        return b;
+      }));
+      box.hidden = false;
+      mark();
+    }
+    field.addEventListener('input', look);
+    field.addEventListener('click', look);
+    field.addEventListener('keyup', (e) => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) look(); });
+    field.addEventListener('blur', close);
+    field.addEventListener('keydown', (e) => {
+      if (box.hidden || e.isComposing) return;
+      const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+      if (step) { on = (on + step + l.length) % l.length; mark(); } else if (e.key === 'Enter' || e.key === 'Tab') pick(l[on]); else if (e.key === 'Escape') close(); else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    return { close };
+  }
+
+  /* ---------- Album d'un groupe ---------- */
+  const isVideo = (name) => /\.(mp4|m4v|mov|webm|mkv|avi)$/i.test(name || '');
+  // Ce que le serveur garde encore : les photos 30 jours, les vidéos 7
+  const media = (list) => list.filter((m) => m.file && !m.file.voice && (m.file.image || isVideo(m.file.name)) && Date.now() - Date.parse(m.at) < (m.file.image ? 30 : 7) * 864e5);
+  // c : { t, icon, locale, size(octets), load(m) → adresse de la photo, open(m, toutes) }
+  function album(list, c) {
+    const all = media(list);
+    const box = el('div', 'ck-album');
+    const line = (cls, text) => { const p = el('p', cls); p.textContent = text; return p; };
+    const count = (n, one, many) => (n ? [c.t(n > 1 ? `${n} ${many}` : one)] : []);
+    const photos = all.filter((m) => m.file.image).length;
+    if (!all.length) box.append(line('ck-none', c.t('Pas encore de photo ni de vidéo. Celles que vous envoyez dans le groupe arrivent ici.')));
+    else box.append(line('ck-count', [...count(photos, '1 photo', 'photos'), ...count(all.length - photos, '1 vidéo', 'vidéos')].join(' · ')));
+    let month = '';
+    let tiles = null;
+    const see = window.IntersectionObserver && new IntersectionObserver((l) => { for (const e of l) if (e.isIntersecting) { see.unobserve(e.target); e.target.early(); } }, { rootMargin: '300px' });
+    for (const m of all) {
+      const d = new Date(m.at);
+      const name = d.toLocaleDateString(c.locale, { month: 'long', year: 'numeric' });
+      if (name !== month) { month = name; tiles = el('div', 'ck-tiles'); box.append(el('h3', '', name), tiles); }
+      const b = el('button', 'ck-tile');
+      b.setAttribute('aria-label', `${m.file.image ? c.t('Photo') : m.file.name}, @${m.by}, ${d.toLocaleDateString(c.locale, { day: 'numeric', month: 'long' })}`);
+      b.title = `@${m.by}`;
+      b.addEventListener('click', () => c.open(m, all));
+      if (m.file.image) {
+        b.early = () => c.load(m).then((src) => { const i = el('img'); i.alt = ''; i.src = src; b.append(i); }, () => { b.disabled = true; b.textContent = c.t('Image plus disponible'); });
+        if (see) see.observe(b); else b.early();
+      } else {
+        b.classList.add('film');
+        b.innerHTML = c.icon('play');
+        b.append(el('b', '', m.file.name), el('small', '', c.size(m.file.size)));
+      }
+      tiles.append(b);
+    }
+    if (all.length) box.append(line('ck-kept', c.t('Les photos restent 30 jours, les vidéos 7 jours. Enregistre celles que tu veux garder.')));
+    return box;
+  }
+  window.KChat = { named, words, calls, asker, album, isVideo, REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, sound, isSound, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, swap, sticker };
 })();

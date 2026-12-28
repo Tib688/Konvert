@@ -885,7 +885,7 @@
       const put = (f) => { if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(f)); img.src = pictures.get(m.id); b.classList.add('ok'); };
       if (blobs.has(m.id)) put(blobs.get(m.id));
       else fileOf(m, a).then(put, () => { b.textContent = t('Image plus disponible'); b.disabled = true; });
-      b.addEventListener('click', () => { if (!pictures.has(m.id)) return; shown = blobs.get(m.id); shownMsg = m; $('#look-del').hidden = !canWipe(m); $('#look img').src = pictures.get(m.id); $('#look').hidden = false; $('#msg').blur(); slide($('#look'), [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], 260); });
+      b.addEventListener('click', () => { if (pictures.has(m.id)) look(m, a); });
       return b;
     }
     b.className = 'doc';
@@ -912,8 +912,49 @@
     }
     return b;
   }
-  $('#look-x').addEventListener('click', () => { $('#look').hidden = true; });
-  $('#look-del').addEventListener('click', () => { const m = shownMsg; $('#look').hidden = true; wipe(m)().catch((e) => toast(e.message)); });
+  // En grand. set : les photos et vidéos de l'album, [{ id, file }] ; on glisse de l'une à l'autre
+  let lookSet = [];
+  const mediaOf = async (m) => { const f = await fileOf(m, m.file); if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(f)); return pictures.get(m.id); };
+  async function look(m, a, set = []) {
+    const box = $('#look');
+    const [img, video] = [$('#look img'), $('#look video')];
+    shownMsg = m;
+    lookSet = set;
+    shown = blobs.get(m.id) || null;
+    video.pause();
+    video.removeAttribute('src');
+    img.removeAttribute('src');
+    img.hidden = !a.image;
+    video.hidden = !!a.image;
+    $('#look-del').hidden = !!set.length || !canWipe(m);
+    $('#look-save').disabled = !shown;
+    const at = set.findIndex((x) => x.id === m.id);
+    $('#look-at').textContent = set.length > 1 ? `${at + 1} / ${set.length}` : '';
+    if (box.hidden) { box.hidden = false; $('#msg').blur(); slide(box, [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], 260); }
+    if (!shown) $('#look-at').textContent += `  ${t('Réception…')}`;
+    try {
+      const src = await mediaOf({ id: m.id, file: a });
+      if (shownMsg !== m || box.hidden) return;
+      shown = blobs.get(m.id);
+      $('#look-save').disabled = false;
+      $('#look-at').textContent = set.length > 1 ? `${at + 1} / ${set.length}` : '';
+      (a.image ? img : video).src = src;
+      if (!a.image) video.play().catch(() => {});
+    } catch (e) { if (shownMsg === m) { $('#look-at').textContent = ''; toast(e.message); } }
+  }
+  function lookOut() { $('#look').hidden = true; $('#look video').pause(); shownMsg = null; }
+  const turn1 = (n) => { const m = lookSet[lookSet.findIndex((x) => x.id === shownMsg?.id) + n]; if (m) look(m, m.file, lookSet); };
+  let swipe = null;
+  $('#look').addEventListener('touchstart', (e) => { swipe = e.touches.length === 1 && !e.target.closest('button, video') ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+  $('#look').addEventListener('touchend', (e) => {
+    if (!swipe) return;
+    const [x, y] = [e.changedTouches[0].clientX - swipe[0], e.changedTouches[0].clientY - swipe[1]];
+    swipe = null;
+    if (Math.abs(x) > 48 && Math.abs(x) > Math.abs(y) * 1.5) turn1(x < 0 ? 1 : -1);
+  }, { passive: true });
+  $('#look video').addEventListener('error', () => { if ($('#look video').hasAttribute('src')) toast('Cette vidéo ne se lit pas ici. Enregistre-la pour la regarder.'); });
+  $('#look-x').addEventListener('click', lookOut);
+  $('#look-del').addEventListener('click', () => { const m = shownMsg; lookOut(); wipe(m)().catch((e) => toast(e.message)); });
   $('#look-save').addEventListener('click', () => save(shown).catch((e) => toast(e.message)));
   $('#clip').addEventListener('click', () => {
     if (!who) return;
@@ -1024,6 +1065,17 @@
     $('#msg').focus();
   }
   $('#re-x').addEventListener('click', () => setReply(null));
+  // Écrire @ dans un groupe propose ses membres
+  const members = () => { const g = who?.group && window.groups.get(who.uid); return g ? g.members.filter((u) => u !== ses.uid).map((u) => ({ uid: u, pseudo: g.names[u] })) : []; };
+  const asking = C.asker($('#msg'), $('#f-msg'), {
+    t, people: () => (editing ? [] : members()),
+    face(p) {
+      const s = ui.el('span', 'av');
+      if (pals.some((f) => f.uid === p.uid)) window.people.portrait(s, p.uid, p.pseudo, looks.get(p.uid)?.look || '{}');
+      else { face(s, p.pseudo); const l = window.groups.get(who.uid)?.looks?.[p.uid]; if (l) window.people.paint(s, l); }
+      return s;
+    },
+  });
 
   /* ---------- Émotes et sondages ---------- */
   function emotes() {
@@ -1246,6 +1298,8 @@
       const a = attached(m);
       const extra = a ? null : C.body(m, kit);
       const e = li(`${m.from === ses.uid ? 'mine' : ''}${a || extra ? ' att' : ''}${m.up !== undefined ? ' up' : ''}`, a || extra ? '' : m.text);
+      if (!a && !extra) e.replaceChildren(C.words(m, ses.uid));
+      if (C.calls(m, ses.uid)) e.classList.add('called');
       e.dataset.id = m.id;
       if (extra) e.append(extra);
       if (m.edited) e.append(ui.el('small', 'edited', t('modifié')));
@@ -1397,7 +1451,8 @@
       paintChat();
       return swap();
     }
-    await say(text, replyTo && { re: { i: replyTo.id, u: replyTo.from, t: C.brief(full(replyTo), t) } });
+    const at = C.named(text, members());
+    await say(text, (replyTo || at) && { ...(replyTo && { re: { i: replyTo.id, u: replyTo.from, t: C.brief(full(replyTo), t) } }), ...(at && { at }) });
     $('#msg').value = '';
     typedAt = 0;
     if (who !== f) return;
@@ -1419,6 +1474,7 @@
     if (!who) return;
     leaveWatch();
     C.stop();
+    asking.close();
     who = null;
     recDrop();
     C.quiet();
@@ -1509,7 +1565,7 @@
   }
   $('#tell-yes').addEventListener('click', () => { $('#tell').hidden = true; ringMe(true); });
   $('#tell-no').addEventListener('click', () => { $('#tell').hidden = true; localStorage.konvertLater = '1'; });
-  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photo, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, accept, attach, attached, say, peek, swapText, live, paintBanner, leaveWatch, soundOf, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, where, get ses() { return ses; }, get pals() { return pals; }, get asks() { return wanted; }, get song() { return song; }, get view() { return view; }, looks };
+  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photo, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, accept, attach, say, peek, swapText, live, paintBanner, leaveWatch, soundOf, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, where, get ses() { return ses; }, get pals() { return pals; }, get asks() { return wanted; }, get song() { return song; }, attached, look, mediaOf, asked: (path, q) => token().then((k) => ask(`${BASE}/${path}:runQuery`, { structuredQuery: q }, 'POST', k)), get view() { return view; }, looks };
   // Les autres fichiers sont chargés après celui-ci : on démarre quand tout est là
   addEventListener('DOMContentLoaded', () => {
     const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;

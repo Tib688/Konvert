@@ -21,7 +21,31 @@ window.groups = (() => {
       commit([{ update: { name: `${NAME}/${path(g.id)}`, fields: { names: { mapValue: { fields: { [me]: { stringValue: by } } } } } }, updateMask: { fieldPaths: [`names.\`${me}\``] }, currentDocument: { exists: true } }]).catch(() => {});
     }
     list = l.map((g) => ({ ...g, unread: g.unread.includes(me) })).sort((a, b) => Date.parse(b.last) - Date.parse(a.last));
+    for (const g of list) if (g.unread && K.who?.uid !== g.id) whoCalls(g, told); else called.delete(g.id);
+    told = true;
     return list;
+  }
+  // Quelqu'un me mentionne dans un groupe pas encore lu : { last : dernier message regardé, id, by }
+  const called = new Map();
+  let told = false;
+  async function whoCalls(g, tell) {
+    const old = called.get(g.id);
+    if (old?.last === g.last) return;
+    const now = { id: '', by: '', ...old, last: g.last };
+    called.set(g.id, now);
+    const me = K.ses.uid;
+    const rows = await K.asked(path(g.id), { from: [{ collectionId: 'messages' }], where: { fieldFilter: { field: { fieldPath: 'at' }, op: 'GREATER_THAN', value: { timestampValue: old?.last || g.seen?.[me] || '1970-01-01T00:00:00Z' } } }, orderBy: [{ field: { fieldPath: 'at' }, direction: 'DESCENDING' }], limit: 10 }).catch(() => []);
+    if (called.get(g.id) !== now) return;
+    for (const r of rows) {
+      if (!r.document) continue;
+      const m = plain(r.document);
+      if (m.from === me) return; // j'étais là après
+      if (K.blocked?.has(m.from) || !window.KChat.calls({ ...m, more: window.KChat.more(m.more) }, me)) continue;
+      if (m.id === now.id) return;
+      Object.assign(now, { id: m.id, by: m.by });
+      if (tell) toast(t(`@${m.by} t’a mentionné dans « ${g.name} »`));
+      return draw();
+    }
   }
   const one = (id) => list.find((g) => g.id === id);
   const room = (id) => { const g = one(id); return g && { uid: g.id, group: true, pseudo: g.name }; };
@@ -64,7 +88,7 @@ window.groups = (() => {
       return { members, names: only(x, members), unread: x.unread.filter((u) => u !== uid), owner: x.owner === uid ? members[0] : x.owner };
     });
   }
-  const seen = (id) => { const g = one(id); if (g) g.unread = false; return commit([{ ...put(path(id), {}), updateMask: {}, updateTransforms: [{ fieldPath: 'unread', removeAllFromArray: { values: [{ stringValue: K.ses.uid }] } }, ...(localStorage.konvertSeen === '0' ? [] : [{ fieldPath: `seen.\`${K.ses.uid}\``, setToServerValue: 'REQUEST_TIME' }])], currentDocument: { exists: true } }]); };
+  const seen = (id) => { const g = one(id); if (g) g.unread = false; called.delete(id); return commit([{ ...put(path(id), {}), updateMask: {}, updateTransforms: [{ fieldPath: 'unread', removeAllFromArray: { values: [{ stringValue: K.ses.uid }] } }, ...(localStorage.konvertSeen === '0' ? [] : [{ fieldPath: `seen.\`${K.ses.uid}\``, setToServerValue: 'REQUEST_TIME' }])], currentDocument: { exists: true } }]); };
   async function deliver(f, id, o) {
     const me = K.ses.uid;
     const by = K.ses.me.pseudo;
@@ -80,7 +104,8 @@ window.groups = (() => {
           put(`${path(f.uid)}/messages/${id}`, { from: me, by, ...o }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }),
           { ...put(path(f.uid), {}), updateMask: {}, currentDocument: { exists: true }, updateTransforms: [{ fieldPath: 'last', setToServerValue: 'REQUEST_TIME' }, ...(grows ? [{ fieldPath: 'talk', increment: { integerValue: '1' } }] : []), ...(others.length ? [{ fieldPath: 'unread', appendMissingElements: { values: others } }] : [])] },
         ]);
-        window.pings.ring(token, { kind: 'group', to: f.uid });
+        const at = Object.keys(window.KChat.more(o.more)?.at || {});
+        window.pings.ring(token, { kind: 'group', to: f.uid, ...(at.length && { at }) });
         return r.writeResults[0].transformResults[0].timestampValue;
       } catch (e) { if (e.status !== 403) throw e; if (i) throw new Error('Tu n’es plus dans ce groupe'); } // quelqu'un est peut-être parti au même moment
     }
@@ -92,7 +117,7 @@ window.groups = (() => {
     if (!K.pals.length && !list.length) return box.replaceChildren();
     const ul = el('ul', 'list');
     ul.append(...list.map((g) => {
-      const li = row(g.name, g.unread ? t('Nouveau message') : names(g.id), [['Écrire au groupe', 'btn sm ghost', () => K.openChat(room(g.id))]], true);
+      const li = row(g.name, g.unread ? t(called.get(g.id)?.by ? `@${called.get(g.id).by} t’a mentionné` : 'Nouveau message') : names(g.id), [['Écrire au groupe', 'btn sm ghost', () => K.openChat(room(g.id))]], true);
       $('.av', li).innerHTML = ui.ic('users');
       $('.btn', li).innerHTML = ui.ic('send');
       $('.btn', li).setAttribute('aria-label', t('Écrire au groupe'));
@@ -193,6 +218,29 @@ window.groups = (() => {
     });
   }
 
+  // Les photos et les vidéos envoyées dans le groupe
+  async function files(id) {
+    const all = [];
+    for (let i = 0, last = null; i < 10; i++) {
+      const rows = (await K.asked(path(id), {
+        from: [{ collectionId: 'messages' }], where: { fieldFilter: { field: { fieldPath: 'file' }, op: 'GREATER_THAN', value: { stringValue: '' } } },
+        orderBy: ['file', '__name__'].map((f) => ({ field: { fieldPath: f }, direction: 'DESCENDING' })), limit: 200,
+        ...(last && { startAt: { before: false, values: [last.fields.file, { referenceValue: last.name }] } }),
+      })).filter((r) => r.document).map((r) => r.document);
+      all.push(...rows.map(plain));
+      if (rows.length < 200) break;
+      last = rows.at(-1);
+    }
+    return all.map((m) => ({ id: m.id, from: m.from, by: m.by, at: m.at, file: K.attached(m) })).filter((m) => m.file && !K.blocked?.has(m.from)).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+  }
+  function album(id) {
+    let list = null;
+    const p = open('Album du groupe', (body) => {
+      body.append(list ? window.KChat.album(list, { t, icon: ui.ic, locale: window.KV_LOCALE, size: K.size, load: K.mediaOf, open: (m, all) => K.look(m, m.file, all) }) : ui.note('Chargement…'));
+    });
+    files(id).then((l) => { list = l; if (p.open) p.draw(); }, (e) => { toast(e.message); p.close(); });
+  }
+
   let shown = null;
   async function page(id) {
     if (K.who) await K.closeChat();
@@ -216,7 +264,7 @@ window.groups = (() => {
         else if (g.looks?.[u]) window.people.paint($('.av', li), g.looks[u]);
         return li;
       }));
-      body.append(ui.button('btn wide', t('Écrire au groupe'), async () => { await p.close(); K.openChat(room(id)); }), ui.group(ui.line('Ajouter des gens', 'Tes amis, jusqu’à 20 personnes', () => invite(id), { icon: 'user-plus' }), ui.line('La maison du groupe', 'Plus vous parlez, plus vous gagnez de meubles', () => window.play.openHome(id), { icon: 'home' })), ui.head('Dans le groupe'), ul);
+      body.append(ui.button('btn wide', t('Écrire au groupe'), async () => { await p.close(); K.openChat(room(id)); }), ui.group(ui.line('Ajouter des gens', 'Tes amis, jusqu’à 20 personnes', () => invite(id), { icon: 'user-plus' }), ui.line('La maison du groupe', 'Plus vous parlez, plus vous gagnez de meubles', () => window.play.openHome(id), { icon: 'home' }), ui.line('Album du groupe', 'Vos photos et vos vidéos', () => album(id), { icon: 'image' })), ui.head('Dans le groupe'), ul);
       if (mine) body.append(ui.button('btn ghost wide', t('Renommer le groupe'), async () => {
         const name = (await input('Nom du groupe', g.name))?.replace(/\s+/g, ' ').slice(0, 40);
         if (name && name !== g.name) await again(() => change(id, () => ({ name })), t('Groupe renommé'));

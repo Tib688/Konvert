@@ -76,7 +76,7 @@
 .desk .chat-who .fr-av { width: 44px; height: 44px; }
 .desk #chat-sub { display: block; font: 400 12px/16px var(--sans); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk #chat-title { font: 600 16px/20px var(--display); white-space: nowrap; }
-.desk #chat-home, .desk #chat-add { margin-left: 0; }
+.desk #chat-home, .desk #chat-add, .desk #chat-album { margin-left: 0; }
 .desk .chat-card > .modal-head .icon-btn { width: 36px; height: 36px; border-radius: 10px; }
 .desk .chat-card > #chat-pins:not([hidden]), .desk .chat-card > #chat-tune:not(:empty), .desk .chat-card > .chat-banner:not([hidden]) { margin: 12px var(--side) 0; }
 

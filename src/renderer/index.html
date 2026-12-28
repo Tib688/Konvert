@@ -1135,7 +1135,7 @@
   </div>
   <div class="modal" id="chat-modal" hidden>
     <div class="modal-card chat-card" id="chat-card" role="dialog" aria-modal="true" aria-labelledby="chat-title">
-      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><span class="chat-names"><h2 id="chat-title" translate="no"></h2><small id="chat-sub" translate="no"></small></span></button><button class="icon-btn" id="chat-add" type="button" title="Ajouter des amis au groupe" hidden><svg class="ic"><use href="#i-user-plus"/></svg></button><button class="icon-btn" id="chat-home" type="button" title="Maison du groupe" hidden><svg class="ic"><use href="#i-home"/></svg></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><span class="chat-names"><h2 id="chat-title" translate="no"></h2><small id="chat-sub" translate="no"></small></span></button><button class="icon-btn" id="chat-album" type="button" title="Album du groupe" hidden><svg class="ic"><use href="#i-image"/></svg></button><button class="icon-btn" id="chat-add" type="button" title="Ajouter des amis au groupe" hidden><svg class="ic"><use href="#i-user-plus"/></svg></button><button class="icon-btn" id="chat-home" type="button" title="Maison du groupe" hidden><svg class="ic"><use href="#i-home"/></svg></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <div id="chat-together" hidden></div>
       <div id="chat-pins" hidden></div>
       <div id="chat-tune"></div>
@@ -1229,14 +1229,20 @@
         <ul class="fr-list" id="gr-friends"></ul>
         <p class="fr-meet-none" id="gr-alone" hidden></p>
       </div>
-      <div class="gr-end"><button class="btn ghost sm" id="gr-leave" type="button">Quitter le groupe</button><button class="btn ghost sm" id="gr-add" type="button"><svg class="ic sm"><use href="#i-user-plus"/></svg>Ajouter</button><button class="btn ghost sm" id="gr-home" type="button"><svg class="ic sm"><use href="#i-home"/></svg>Maison</button><button class="btn primary sm" id="gr-make" type="button">Créer le groupe</button></div>
+      <div class="gr-end"><button class="btn ghost sm" id="gr-leave" type="button">Quitter le groupe</button><button class="btn ghost sm" id="gr-add" type="button"><svg class="ic sm"><use href="#i-user-plus"/></svg>Ajouter</button><button class="btn ghost sm" id="gr-album" type="button"><svg class="ic sm"><use href="#i-image"/></svg>Album</button><button class="btn ghost sm" id="gr-home" type="button"><svg class="ic sm"><use href="#i-home"/></svg>Maison</button><button class="btn primary sm" id="gr-make" type="button">Créer le groupe</button></div>
+    </div>
+  </div>
+  <div class="modal" id="album-modal" hidden>
+    <div class="modal-card album-card" role="dialog" aria-modal="true" aria-labelledby="album-title">
+      <div class="modal-head"><div><h2 id="album-title">Album du groupe</h2><small id="album-name" translate="no"></small></div><button class="icon-btn" id="album-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="album-list" id="album-list"></div>
     </div>
   </div>
   <div class="modal" id="pic-modal" hidden>
     <div class="modal-card pic-card" role="dialog" aria-modal="true" aria-labelledby="pic-name">
       <div class="modal-head"><h2 id="pic-name" translate="no"></h2><button class="icon-btn" id="pic-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
-      <img id="pic-img" alt="" />
-      <button class="btn primary sm" id="pic-save" type="button">Enregistrer</button>
+      <div class="pic-stage"><img id="pic-img" alt="" /><video id="pic-video" controls playsinline hidden></video></div>
+      <div class="pic-end"><button class="icon-btn pic-turn" id="pic-prev" type="button" title="Précédente" hidden><svg class="ic"><use href="#i-chevron"/></svg></button><button class="icon-btn pic-turn next" id="pic-next" type="button" title="Suivante" hidden><svg class="ic"><use href="#i-chevron"/></svg></button><button class="btn primary sm" id="pic-save" type="button">Enregistrer</button></div>
     </div>
   </div>
   <div class="modal" id="kv-view-modal" hidden>
