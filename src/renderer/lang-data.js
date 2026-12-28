@@ -1,6 +1,9 @@
 // Konvert's interface in English and German. Keys are the French texts of the interface.
 // Patterns: {1}, {2}… stand for the parts that change (numbers, names).
-window.KV_LANG_DATA = {"words":{"Tes amis, jusqu’à 20 personnes":["Your friends, up to 20 people","Deine Freunde, bis zu 20 Personen"],
+window.KV_LANG_DATA = {"words":{"Discussions":["Chats","Chats"],
+"Trouver une discussion":["Find a chat","Chat suchen"],
+"Ajouter, demandes, profils":["Add, requests, profiles","Hinzufügen, Anfragen, Profile"],
+"Tes amis, jusqu’à 20 personnes":["Your friends, up to 20 people","Deine Freunde, bis zu 20 Personen"],
 "Ajouter des amis au groupe":["Add friends to the group","Freunde zur Gruppe hinzufügen"],
 "Tous tes amis sont déjà dans ce groupe. Pour quelqu’un d’autre, demande-le d’abord en ami.":["All your friends are already in this group. For anyone else, send a friend request first.","Alle deine Freunde sind schon in dieser Gruppe. Für andere: Schick zuerst eine Freundschaftsanfrage."],
 "Tu n’as pas encore d’ami à ajouter":["You don’t have any friends to add yet","Du hast noch keine Freunde zum Hinzufügen"],

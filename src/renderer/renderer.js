@@ -57,9 +57,13 @@
     }
   }
 
+  let actPick = ''; // la colonne d'activité : '' se règle seule, sinon ce qu'on a choisi
   function showView(name, { animate = true } = {}) {
     if (name === currentView) return;
+    if (currentView === 'friends') leaveTalk();
     currentView = name;
+    $('.app').dataset.view = name;
+    autoFold();
     $$('.go').forEach((b) => (b.dataset.view === name ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
     $$('.view').forEach((v) => {
       const on = v.dataset.view === name;
@@ -74,7 +78,7 @@
     moveIndicator();
     scheduleTip(name);
     if (name === 'download') $('#url').focus();
-    if (name === 'friends') { refreshFriends({ quiet: false }); refreshPeople(); }
+    if (name === 'friends') { refreshFriends({ quiet: false }); refreshPeople(); backToTalk(); }
     if (name === 'settings') loadDiscordNews();
     if (name === 'profile') {
       renderLibrary();
@@ -725,16 +729,32 @@
     $('#compact-btn').setAttribute('aria-pressed', String(on));
     $('#compact-btn').title = on ? 'Revenir à la grande fenêtre' : 'Mode compact : petite fenêtre toujours devant';
     if (on) showView('download');
+    sizeUp();
     await k.compact(on);
   }
   // Activité réduite : une colonne étroite, une miniature et un pourcentage par tâche
-  function foldActivity(on) {
+  // Vide, ou pendant qu'on discute, elle se range d'elle-même ; un clic sur la flèche décide à sa place
+  function autoFold() {
+    if (!actPick) foldActivity(document.body.classList.contains('desk') && (currentView === 'friends' || !$('#empty').hidden), false);
+  }
+  function foldActivity(on, keep = true) {
     $('.app').classList.toggle('act-mini', on);
     $('#act-fold').setAttribute('aria-pressed', String(on));
     $('#act-fold').title = on ? 'Agrandir l’activité' : 'Réduire l’activité';
+    if (!keep) return;
+    actPick = on ? 'mini' : 'wide';
     try { localStorage.setItem('kv-act-mini', on ? '1' : ''); } catch { /* sans gravité */ }
   }
-  try { foldActivity(localStorage.getItem('kv-act-mini') === '1'); } catch { /* sans gravité */ }
+  // Ordinateur, fenêtre assez large : discussions en grand, à côté de la liste
+  const roomy = matchMedia('(min-width: 841px)');
+  function sizeUp() {
+    document.body.classList.toggle('desk', roomy.matches && !document.body.classList.contains('platform-android') && !document.body.classList.contains('compact'));
+    placeChat();
+    autoFold();
+  }
+  try { if (localStorage.getItem('kv-act-mini') === '1') foldActivity(true); } catch { /* sans gravité */ }
+  roomy.addEventListener('change', sizeUp);
+  setTimeout(sizeUp);
   $('#act-fold').addEventListener('click', () => foldActivity(!$('.app').classList.contains('act-mini')));
   $('#compact-btn').addEventListener('click', () => toggleCompact(!document.body.classList.contains('compact')));
 
@@ -1123,6 +1143,7 @@
       $(`#live-${kind}`).textContent = n;
     }
     $('#empty').hidden = all.length > 0;
+    autoFold();
     $('#jobs').hidden = all.length === 0;
     $('#clear-done').disabled = !all.some((s) => FINISHED.includes(s.status));
     $('#count').hidden = running === 0;
@@ -3849,6 +3870,7 @@
     $('#live-friends').textContent = asks;
     $('#p-fr-count').hidden = !on || !friends.friends.length;
     $('#p-fr-count').textContent = friends.friends.length;
+    renderTalks(on);
     if (!on) return;
 
     // Demandes reçues
@@ -3891,6 +3913,68 @@
       return li;
     }));
   }
+
+  /* --- La liste des discussions, à gauche (ordinateur) --- */
+  let chatLooks = {}; // tenues des membres du groupe ouvert, amis ou pas
+  const faces = new Map(); // dernière image connue de chacun : pas de clignotement quand une liste est refaite
+  const lookOf = (uid) => (uid === account.user?.uid ? kvLook : friends.friends.find((f) => f.uid === uid)?.look || (chatLooks[uid] && window.KHome.look(chatLooks[uid])));
+  function faceOf(uid, px = 96) {
+    const i = new Image();
+    i.alt = '';
+    const old = faces.get(uid);
+    if (old) { i.src = old.src; i.classList.toggle('photo', old.photo); }
+    portrait(i, uid, lookOf(uid), px).then(() => faces.set(uid, { src: i.src, photo: i.classList.contains('photo') }), () => { /* sans image */ });
+    return i;
+  }
+  const others = (g) => g.members.filter((m) => m.uid !== account.user?.uid);
+  const levelOf = (f) => (f.look ? `Niveau ${f.level} · ${f.trophies} succès` : 'Konverto pas encore habillé');
+  function groupFace(box, g) {
+    const two = others(g).slice(0, 2);
+    box.classList.toggle('two', two.length === 2);
+    if (two.length) box.replaceChildren(...two.map((m) => faceOf(m.uid))); else box.innerHTML = icon('users');
+  }
+  function talkRow(x, isGroup) {
+    const uid = isGroup ? x.id : x.uid;
+    const open = chat?.uid === uid;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `ms-row${x.unread && !open ? ' unread' : ''}`;
+    if (open) b.setAttribute('aria-current', 'true');
+    b.innerHTML = '<span class="ms-face"></span><span class="ms-text"><b translate="no"></b><small></small></span><i class="ms-dot"></i>';
+    $('b', b).textContent = isGroup ? x.name : `@${x.pseudo}`;
+    const sub = $('small', b);
+    if (x.unread && !open) sub.textContent = 'Nouveau message';
+    else if (isGroup) { sub.textContent = others(x).map((m) => `@${m.pseudo}`).join(', ') || KV.t('Toi'); sub.setAttribute('translate', 'no'); }
+    else sub.textContent = levelOf(x);
+    if (isGroup) groupFace($('.ms-face', b), x); else $('.ms-face', b).replaceChildren(faceOf(uid));
+    b.addEventListener('click', () => openChat(isGroup ? roomOf(x) : x));
+    return b;
+  }
+  function renderTalks(on) {
+    $('#ms-rail').hidden = !on;
+    if (!on || !document.body.classList.contains('desk')) return;
+    const n = friends.incoming.length + friends.transfers.length;
+    $('#ms-asks').hidden = !n;
+    $('#ms-asks').textContent = n;
+    if (chat) $('#ms-all').removeAttribute('aria-current'); else $('#ms-all').setAttribute('aria-current', 'true');
+    $('.ms-find').hidden = friends.friends.length + friends.groups.length < 7;
+    const q = $('.ms-find').hidden ? '' : $('#ms-q').value.trim().toLowerCase().replace(/^@/, '');
+    const part = (title, list, isGroup) => {
+      const some = list.filter((x) => (isGroup ? x.name : x.pseudo).toLowerCase().includes(q));
+      if (!some.length) return [];
+      const h = document.createElement('h3');
+      h.textContent = title;
+      // Ceux qui attendent une réponse passent devant
+      return [h, ...some.sort((a, b) => !!b.unread - !!a.unread).map((x) => talkRow(x, isGroup))];
+    };
+    const list = $('#ms-list');
+    const had = document.activeElement?.closest('#ms-list') ? [...list.children].indexOf(document.activeElement) : -1;
+    list.replaceChildren(...part('Groupes', friends.groups, true), ...part('Amis', friends.friends, false));
+    if (had >= 0) list.children[had]?.focus({ preventScroll: true });
+  }
+  $('#ms-q').addEventListener('input', () => renderTalks(signedIn()));
+  $('#ms-all').addEventListener('click', () => { if (chat) closeChat(); });
+  $('#ms-group').addEventListener('click', () => $('#gr-new').click());
 
   async function pickAndSend(f) {
     const file = await k.sendPick();
@@ -4022,7 +4106,51 @@
       paintChat();
     } catch (e) { toast(e.message, 'err'); }
   }
+  /* Sur ordinateur, la discussion est dans la page Amis ; sinon, dans sa fenêtre */
+  const isDesk = () => document.body.classList.contains('desk');
+  let lastTalk = null; // changer de page range la discussion, y revenir la rouvre
+  const drafts = new Map();
+  function placeChat() {
+    const card = $('#chat-card');
+    const to = isDesk() ? $('#ms-dock') : $('#chat-modal');
+    $('#view-friends').classList.toggle('talking', isDesk() && !!chat);
+    if (card.parentNode !== to) {
+      to.append(card);
+      card.setAttribute('role', isDesk() ? 'region' : 'dialog');
+      card.toggleAttribute('aria-modal', !isDesk());
+      if (!isDesk()) card.setAttribute('aria-modal', 'true');
+      if (chat) { $('#chat-list').scrollTop = 1e9; if (isDesk()) showView('friends'); }
+    }
+    const m = $('#chat-modal');
+    if (isDesk()) m.hidden = true;
+    else if (chat) { m.hidden = false; m.classList.remove('leaving'); }
+  }
+  function leaveTalk() {
+    if (!isDesk() || !chat) return;
+    const f = chat;
+    closeChat();
+    lastTalk = f;
+  }
+  function backToTalk() {
+    const f = lastTalk;
+    lastTalk = null;
+    if (f && isDesk()) openChat(f);
+  }
+  // Ce qui était en cours dans la discussion d'avant
+  function tidyChat() {
+    if (chat) { const t = editing ? '' : $('#chat-text').value; if (t.trim()) drafts.set(chat.uid, t); else drafts.delete(chat.uid); }
+    leaveWatch();
+    C.stop();
+    setReply(null);
+    recDrop();
+    C.quiet();
+    closeMoods();
+  }
   async function openChat(f) {
+    if (chat?.uid === f.uid) return isDesk() ? showView('friends') : undefined;
+    if (chat) tidyChat();
+    lastTalk = null;
+    if (isDesk()) showView('friends');
     chat = f;
     chatWatch = null;
     chatPins = '';
@@ -4045,15 +4173,17 @@
     $('#chat-who').title = KV.t(f.group ? 'Voir le groupe' : 'Voir son profil');
     $('#chat-group').hidden = !f.group;
     $('#chat-who img').hidden = !!f.group;
+    $('#chat-sub').textContent = g ? others(g).map((m) => `@${m.pseudo}`).join(', ') : KV.t(levelOf(f));
+    $('#chat-group').classList.toggle('ms-face', isDesk());
+    if (g && isDesk()) groupFace($('#chat-group'), g); else { $('#chat-group').classList.remove('two'); $('#chat-group').innerHTML = icon('users', 'ic sm'); }
     $('#chat-none').textContent = f.group ? 'Pas encore de message. Lance la discussion.' : 'Pas encore de message. Dis-lui bonjour.';
     $('#chat-mic').hidden = !C.canRecord();
     $('#chat-list').replaceChildren();
     $('#chat-none').hidden = true;
-    $('#chat-text').value = '';
+    $('#chat-text').value = drafts.get(f.uid) || '';
     growChat();
-    const m = $('#chat-modal');
-    m.hidden = false;
-    m.classList.remove('leaving');
+    placeChat();
+    renderTalks(signedIn());
     if (!document.body.classList.contains('platform-android')) $('#chat-text').focus();
     if (!f.group) {
       const i = new Image();
@@ -4080,6 +4210,7 @@
         if (r.again) for (const m of r.list) { const old = chatMsgs.find((x) => x.id === m.id); if (old) Object.assign(old, { text: m.text, edited: m.edited }); }
         const moved = r.again || r.pins !== chatPins;
         chatFixed = r.fixed || '';
+        if (r.looks) chatLooks = r.looks;
         chatPins = r.pins || '';
         pinBar.set(chatPins);
         if (!first) fresh.forEach((m) => { m.fresh = true; });
@@ -4223,6 +4354,19 @@
       }
       rows.push(li);
     }
+    // Les messages d'une même personne à la suite se tiennent : son visage et l'heure sont au dernier
+    const shownMsgs = rows.filter((li) => li.dataset.id).map((li) => [li, kit.find(li.dataset.id)]);
+    shownMsgs.forEach(([li, m], i) => {
+      const near = (o) => o && (o[1].from || '') === (m.from || '') && !!o[1].mine === !!m.mine && Math.abs((Date.parse(o[1].at) || Date.now()) - (Date.parse(m.at) || Date.now())) < 3e5;
+      li.classList.toggle('first', !near(shownMsgs[i - 1]) || li.previousSibling?.className === 'chat-day');
+      const end = !near(shownMsgs[i + 1]);
+      li.classList.toggle('last', end);
+      if (!chat?.group || m.mine || !isDesk()) return;
+      const s = document.createElement('span');
+      s.className = 'chat-face';
+      if (end) s.append(faceOf(m.from));
+      li.prepend(s);
+    });
     list.replaceChildren(...rows);
     $('#chat-none').hidden = !!chatMsgs.length;
     if (low || chatMsgs.at(-1)?.mine) list.scrollTop = list.scrollHeight;
@@ -4982,13 +5126,10 @@
   });
 
   function closeChat() {
-    leaveWatch();
-    C.stop();
-    setReply(null);
-    recDrop();
-    C.quiet();
-    closeMoods();
+    tidyChat();
     chat = null;
+    lastTalk = null;
+    if (isDesk()) placeChat();
     clearTimeout(chatTimer);
     dockTune();
     closeModal('#chat-modal');

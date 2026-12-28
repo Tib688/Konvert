@@ -7,6 +7,7 @@
   <title>Konvert</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="chat-kit.css" />
+  <link rel="stylesheet" href="desk.css" />
 </head>
 <body>
   <script src="intro.js"></script>
@@ -279,23 +280,23 @@
         <div class="format-groups" id="cv-format">
           <div class="fgroup" data-kind="image">
             <div class="fgroup-head">Image animée</div>
-            <div class="chips"><button data-v="gif" aria-pressed="true"><img src="img/f-gif.webp" alt="" />.gif</button><button data-v="webp" aria-pressed="false"><img src="img/f-webp.webp" alt="" />.webp</button></div>
+            <div class="chips"><button data-v="gif" aria-pressed="true"><img src="img/f-gif.webp" alt="" /><span class="ext">.gif</span></button><button data-v="webp" aria-pressed="false"><img src="img/f-webp.webp" alt="" /><span class="ext">.webp</span></button></div>
           </div>
           <div class="fgroup" data-kind="video">
             <div class="fgroup-head">Vidéo</div>
-            <div class="chips"><button data-v="mp4" aria-pressed="false"><img src="img/f-mp4.webp" alt="" />.mp4</button><button data-v="mov" aria-pressed="false"><img src="img/f-mov.webp" alt="" />.mov</button><button data-v="mkv" aria-pressed="false"><img src="img/f-mkv.webp" alt="" />.mkv</button><button data-v="webm" aria-pressed="false"><img src="img/f-webm.webp" alt="" />.webm</button><button data-v="avi" aria-pressed="false"><img src="img/f-avi.webp" alt="" />.avi</button></div>
+            <div class="chips"><button data-v="mp4" aria-pressed="false"><img src="img/f-mp4.webp" alt="" /><span class="ext">.mp4</span></button><button data-v="mov" aria-pressed="false"><img src="img/f-mov.webp" alt="" /><span class="ext">.mov</span></button><button data-v="mkv" aria-pressed="false"><img src="img/f-mkv.webp" alt="" /><span class="ext">.mkv</span></button><button data-v="webm" aria-pressed="false"><img src="img/f-webm.webp" alt="" /><span class="ext">.webm</span></button><button data-v="avi" aria-pressed="false"><img src="img/f-avi.webp" alt="" /><span class="ext">.avi</span></button></div>
           </div>
           <div class="fgroup" data-kind="audio">
             <div class="fgroup-head">Son compressé</div>
-            <div class="chips"><button data-v="mp3" aria-pressed="false"><img src="img/f-mp3.webp" alt="" />.mp3</button><button data-v="m4a" aria-pressed="false"><img src="img/f-m4a.webp" alt="" />.m4a</button><button data-v="opus" aria-pressed="false"><img src="img/f-opus.webp" alt="" />.opus</button><button data-v="ogg" aria-pressed="false"><img src="img/f-ogg.webp" alt="" />.ogg</button></div>
+            <div class="chips"><button data-v="mp3" aria-pressed="false"><img src="img/f-mp3.webp" alt="" /><span class="ext">.mp3</span></button><button data-v="m4a" aria-pressed="false"><img src="img/f-m4a.webp" alt="" /><span class="ext">.m4a</span></button><button data-v="opus" aria-pressed="false"><img src="img/f-opus.webp" alt="" /><span class="ext">.opus</span></button><button data-v="ogg" aria-pressed="false"><img src="img/f-ogg.webp" alt="" /><span class="ext">.ogg</span></button></div>
           </div>
           <div class="fgroup" data-kind="audio">
             <div class="fgroup-head">Son sans perte</div>
-            <div class="chips"><button data-v="flac" aria-pressed="false"><img src="img/f-flac.webp" alt="" />.flac</button><button data-v="wav" aria-pressed="false"><img src="img/f-wav.webp" alt="" />.wav</button></div>
+            <div class="chips"><button data-v="flac" aria-pressed="false"><img src="img/f-flac.webp" alt="" /><span class="ext">.flac</span></button><button data-v="wav" aria-pressed="false"><img src="img/f-wav.webp" alt="" /><span class="ext">.wav</span></button></div>
           </div>
           <div class="fgroup" data-kind="image">
             <div class="fgroup-head">Image fixe</div>
-            <div class="chips"><button data-v="jpg" aria-pressed="false"><img src="img/f-jpg.webp" alt="" />.jpg</button><button data-v="png" aria-pressed="false"><img src="img/f-png.webp" alt="" />.png</button></div>
+            <div class="chips"><button data-v="jpg" aria-pressed="false"><img src="img/f-jpg.webp" alt="" /><span class="ext">.jpg</span></button><button data-v="png" aria-pressed="false"><img src="img/f-png.webp" alt="" /><span class="ext">.png</span></button></div>
           </div>
         </div>
         </div>
@@ -474,6 +475,14 @@
       <!-- Hall of Fame -->
       <!-- Amis -->
       <section class="view" id="view-friends" data-view="friends" hidden>
+        <aside class="ms-rail" id="ms-rail" aria-label="Discussions">
+          <div class="ms-head"><h2>Discussions</h2><button class="icon-btn" id="ms-group" type="button" title="Nouveau groupe" aria-label="Nouveau groupe"><svg class="ic"><use href="#i-plus"/></svg></button></div>
+          <label class="ms-find"><svg class="ic sm"><use href="#i-search"/></svg><input id="ms-q" type="text" placeholder="Trouver une discussion" aria-label="Trouver une discussion" spellcheck="false" autocomplete="off" /></label>
+          <button class="ms-row ms-all" id="ms-all" type="button"><span class="ms-face"><svg class="ic"><use href="#i-user-plus"/></svg></span><span class="ms-text"><b>Tes amis</b><small>Ajouter, demandes, profils</small></span><span class="ms-n num" id="ms-asks" hidden></span></button>
+          <div class="ms-list" id="ms-list"></div>
+        </aside>
+        <div class="ms-dock" id="ms-dock"></div>
+        <div class="ms-home">
         <header class="view-head page-head">
           <h1>Tes amis</h1><p>Écris-leur, regarde leur profil et envoie-leur des fichiers</p>
         </header>
@@ -506,6 +515,7 @@
           <div class="fr-block" id="fr-sent" hidden><h2 class="section-title">Demandes envoyées</h2><ul class="fr-list" id="fr-sent-list"></ul></div>
           <div class="fr-block" id="fr-blocked" hidden><h2 class="section-title">Personnes bloquées</h2><ul class="fr-list" id="fr-blocked-list"></ul></div>
           <p class="fr-note"><svg class="ic sm"><use href="#i-lock"/></svg><span>« Envoyer un fichier » passe directement de ton appareil à celui de ton ami, avec Konvert ouvert des deux côtés. Les messages, images et petits fichiers de vos discussions sont gardés en ligne, et seuls ceux qui y participent peuvent les voir dans Konvert.</span></p>
+        </div>
         </div>
       </section>
 
@@ -1125,7 +1135,7 @@
   </div>
   <div class="modal" id="chat-modal" hidden>
     <div class="modal-card chat-card" id="chat-card" role="dialog" aria-modal="true" aria-labelledby="chat-title">
-      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-add" type="button" title="Ajouter des amis au groupe" hidden><svg class="ic"><use href="#i-user-plus"/></svg></button><button class="icon-btn" id="chat-home" type="button" title="Maison du groupe" hidden><svg class="ic"><use href="#i-home"/></svg></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><span class="chat-names"><h2 id="chat-title" translate="no"></h2><small id="chat-sub" translate="no"></small></span></button><button class="icon-btn" id="chat-add" type="button" title="Ajouter des amis au groupe" hidden><svg class="ic"><use href="#i-user-plus"/></svg></button><button class="icon-btn" id="chat-home" type="button" title="Maison du groupe" hidden><svg class="ic"><use href="#i-home"/></svg></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <div id="chat-together" hidden></div>
       <div id="chat-pins" hidden></div>
       <div id="chat-tune"></div>

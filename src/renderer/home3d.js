@@ -303,16 +303,34 @@ export function createHome(canvas, { moved = () => {}, picked = () => {}, met = 
   let raf = 0;
   let job = 0;
 
+  // La distance et la hauteur qui montrent toute la pièce, coins compris, quelle que soit la fenêtre
+  const fit = { w: 0, h: 0, room: -1, far: 24, y: 1.35 };
+  function look(a) {
+    camera.position.set(Math.sin(a) * fit.far * 0.86, fit.y - 1.35 + fit.far * 0.52, Math.cos(a) * fit.far * 0.86);
+    camera.lookAt(0, fit.y, 0);
+    camera.updateProjectionMatrix();
+  }
+  function frameRoom(w, h) {
+    Object.assign(fit, { w, h, room: state?.room, far: 24, y: 1.35 });
+    const top = state?.room === 2 ? 4.2 : 5.1;
+    const corners = [[4.7, -0.4, 4.7], [-4.7, -0.4, 4.7], [4.7, -0.4, -4.7], [-4.7, top, 4.7], [4.7, top, -4.7], [-4.7, top, -4.7]].map((c) => new THREE.Vector3(...c));
+    for (let i = 0; i < 14; i++) {
+      look(Math.PI / 4);
+      camera.updateMatrixWorld();
+      const p = corners.map((c) => c.clone().project(camera));
+      const [lo, hi] = [Math.min(...p.map((c) => c.y)), Math.max(...p.map((c) => c.y))];
+      const wide = Math.max(...p.map((c) => Math.abs(c.x)));
+      fit.y += ((lo + hi) / 2) * fit.far * 0.23;
+      fit.far = Math.max(12, Math.min(70, fit.far * Math.max(wide / 0.93, (hi - lo) / 2 / (w > 600 ? 0.8 : 0.9))));
+    }
+  }
   function aim() {
     const w = canvas.clientWidth || 300;
     const h = canvas.clientHeight || 300;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    const far = Math.max(21, 15.5 / Math.min(1, camera.aspect) + 8.5);
-    const a = Math.PI / 4 + angle;
-    camera.position.set(Math.sin(a) * far * 0.86, far * 0.52, Math.cos(a) * far * 0.86);
-    camera.lookAt(0, 1.35, 0);
-    camera.updateProjectionMatrix();
+    if (fit.w !== w || fit.h !== h || fit.room !== state?.room) frameRoom(w, h);
+    look(Math.PI / 4 + angle);
   }
   const ro = new ResizeObserver(aim);
   ro.observe(canvas);
