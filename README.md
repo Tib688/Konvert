@@ -40,11 +40,11 @@
 | --- | --- |
 | 📥 **Download** | A video or a song from YouTube, TikTok, X, Instagram, Twitch, SoundCloud and **1,000+ other sites**. Pick the format (MP4, MP3, FLAC…), the quality, only part of the video, or subtitles |
 | 🔄 **Convert** | Your own files: a video to a GIF, a clip to MP3, a MOV to MP4. Presets for **Discord, WhatsApp, Instagram and TikTok**, a maximum file size, cropping, speed, rotation, or no sound |
-| 👥 **Friends** | Add your friends by their username, **chat with them**, send **pictures and files** in the conversation, see their profile and their Konverto, and **send them files directly**, from one computer to another |
+| 👥 **Friends** | Add your friends by their username, **chat with them** one to one or **in groups**, send **pictures, files and voice messages**, react with **Konverto's faces**, see their profile and their Konverto, and **send them files directly**, from one computer to another |
 | 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off**. On iPhone, **send a link to your computer**, follow it around the **Dynamic Island** and get a **notification** when your file is ready |
 | 🔔 **On Discord** | The Konvert bot can write to you when a **new version** is out. You can turn it off |
 | 🧩 **In your browser** | A **Download with Konvert** button for Chrome, Edge, Brave and Opera, without copying the link |
-| 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with the outfits and skins you win: **achievements, weekly challenges and 🎁 surprise chests** |
+| 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with the outfits and skins you win: **achievements, weekly challenges, 🔥 day streaks and 🎁 surprise chests** |
 | ⌨️ **Keyboard** | **⌘K / Ctrl K** to paste a link, switch page or format in a few letters |
 
 > 🔒 Everything happens **on your device**: your videos are never uploaded anywhere.<br>
@@ -195,7 +195,7 @@ No. Downloads and conversions happen on your device. The account only keeps your
 <details>
 <summary>👥 <b>How does sending a file to a friend work?</b></summary>
 
-**In a chat**, click the paperclip or paste a picture. Up to 10 MB, your friend gets it even if they open Konvert later. Files stay available for 7 days, pictures for 30.
+**In a chat**, click the paperclip or paste a picture. Up to 10 MB, your friend gets it even if they open Konvert later. Files stay available for 7 days, pictures and voice messages for 30.
 
 **For big files**, open **Friends**, then **Send a file** next to your friend. The file goes straight from your computer to theirs, without going through a server, so **both of you need Konvert open**. Your friend chooses to accept or decline it.
 

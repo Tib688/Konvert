@@ -2,7 +2,7 @@
 // Chaque appareil garde ce qu'il a vu la dernière fois ; en se retrouvant, on ajoute seulement ce qui a changé depuis.
 (() => {
   const COUNT = ['downloads', 'conversions', 'bytes', 'photos', 'keeps', 'outfits', 'gifs', 'sounds', 'playlists', 'shares', 'favs', 'night'];
-  const LISTS = ['chestItems', 'seasonal', 'weeklyItems', 'extraSkins'];
+  const LISTS = ['chestItems', 'seasonal', 'weeklyItems', 'streakItems', 'extraSkins'];
   const WEEKLY_XP = 15;
   const num = (v) => Math.max(0, Number(v) || 0);
   const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
@@ -37,7 +37,7 @@
     if (!r) { s = null; r = {}; }
     const m = {};
     m.stats = counts(l.stats, s ? s.stats || {} : undefined, r.stats);
-    m.stats.days = union(l.stats?.days, r.stats?.days).slice(-60);
+    m.stats.days = union(l.stats?.days, r.stats?.days).slice(-370);
 
     m.trophies = {};
     for (const [id, at] of [...Object.entries(l.trophies || {}), ...Object.entries(r.trophies || {})]) m.trophies[id] = Math.min(m.trophies[id] || Infinity, num(at)) || 1;

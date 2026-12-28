@@ -5,6 +5,8 @@ const crypto = require('crypto');
 const STORE = process.env.STORE_URL || 'https://firestore.googleapis.com/v1';
 const AUDIENCE = 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit';
 
+// Une liste de textes reste une liste ; le reste est du texte
+const plain = (fields = {}) => Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.arrayValue ? (v.arrayValue.values || []).map((x) => x.stringValue ?? '') : v.stringValue ?? '']));
 const b64url = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 
 // Jeton personnalisé Firebase, signé avec la clé du compte de service (valable une heure)
@@ -38,7 +40,7 @@ function store(project, token) {
   return {
     get: async (p) => {
       const d = await ask(`${STORE}/${name}/${p.replaceAll(':', '%3A')}`);
-      return d && Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, v.stringValue ?? '']));
+      return d && plain(d.fields);
     },
     set: (p, o) => ask(`${STORE}/${name}:commit`, { method: 'POST', body: JSON.stringify({ writes: [{ update: { name: `${name}/${p}`, fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { stringValue: v }])) } }] }) }),
     // Supprime le document ; faux s'il n'existait déjà plus (un code ne sert qu'une fois)
@@ -48,7 +50,7 @@ function store(project, token) {
     },
     find: async (from, field, value) => {
       const rows = await ask(`${STORE}/${name}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: from }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } }, limit: 10 } }) });
-      return rows.filter((r) => r.document).map((r) => ({ id: r.document.name.split('/').pop(), ...Object.fromEntries(Object.entries(r.document.fields).map(([k, v]) => [k, v.stringValue ?? ''])) }));
+      return rows.filter((r) => r.document).map((r) => ({ id: r.document.name.split('/').pop(), ...plain(r.document.fields) }));
     },
     // Les noms des documents dont la date est passée, puis leur suppression
     expired: async (from, field, limit) => {

@@ -180,12 +180,23 @@ service cloud.firestore {
       allow list: if request.auth != null && resource.data.unreadFor == request.auth.uid;
       // On signale un message à l'autre, ou on marque les siens comme lus
       allow create, update: if isMine(id) && stillFriends()
-        && request.resource.data.keys().hasOnly(['a', 'b', 'unreadFor'])
+        && request.resource.data.keys().hasOnly(['a', 'b', 'unreadFor', 'mark'])
+        && request.resource.data.get('mark', null) in [null, resource == null ? null : resource.data.get('mark', null)]
         && id == request.resource.data.a + '_' + request.resource.data.b
         && request.resource.data.unreadFor in ['', request.resource.data.a, request.resource.data.b]
         && request.resource.data.unreadFor != request.auth.uid
         && (request.resource.data.unreadFor != '' || resource == null || resource.data.unreadFor in ['', request.auth.uid]);
+      // Une réaction vient de changer
+      allow update: if isMine(id) && stillFriends()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mark']) && request.resource.data.mark == request.time;
       allow delete: if false;
+
+      // Réactions : chacun écrit les siennes
+      match /marks/{uid} {
+        allow get, list: if isMine(id) && stillFriends();
+        allow create, update: if signedIn(uid) && isMine(id) && stillFriends() && marksOk(request.resource.data);
+        allow delete: if signedIn(uid);
+      }
 
       match /messages/{mid} {
         allow get, list: if isMine(id) && stillFriends();
@@ -200,10 +211,93 @@ service cloud.firestore {
       }
     }
 
-    // Images et petits fichiers d'une discussion, en morceaux : lus par les deux amis, effacés par le serveur à la date « until »
+    function marksOk(d) {
+      return d.keys().hasOnly(['list']) && shortText(d.list, 4000);
+    }
+
+    // Groupes : groups/{g-…}. On y entre invité par un ami qui en fait partie, une personne à la fois.
+    match /groups/{id} {
+      function me() { return request.auth.uid; }
+      function old() { return resource.data; }
+      function now() { return request.resource.data; }
+      function touched() { return now().diff(old()).affectedKeys(); }
+      function shape() {
+        return now().keys().hasOnly(['name', 'owner', 'members', 'names', 'unread', 'last', 'mark'])
+          && shortText(now().name, 40) && now().name.size() > 0
+          && now().members is list && now().members.size() > 0 && now().members.size() <= 20
+          && now().names is map && now().names.keys().hasOnly(now().members)
+          && now().unread is list && now().unread.hasOnly(now().members);
+      }
+      // Un message ou une réaction : je peux dire aux autres qu'il y a du nouveau, pas effacer ce qu'ils ont à lire
+      function news() {
+        return touched().hasOnly(['unread', 'last', 'mark'])
+          && old().unread.removeAll(now().unread).hasOnly([me()])
+          && (!touched().hasAny(['last']) || now().last == request.time)
+          && (!touched().hasAny(['mark']) || now().mark == request.time);
+      }
+      function renamed() {
+        return touched().hasOnly(['name']) && old().owner == me();
+      }
+      function newPseudo() {
+        return touched().hasOnly(['names']) && now().names.diff(old().names).affectedKeys().hasOnly([me()])
+          && pseudoOk(now().names[me()]) && ownsPseudoNow(now().names[me()], me());
+      }
+      function added() {
+        let who = now().members[old().members.size()];
+        return touched().hasOnly(['members', 'names', 'unread'])
+          && now().members.size() == old().members.size() + 1 && now().members.hasAll(old().members)
+          && who is string && !(who in old().members)
+          && now().names.diff(old().names).affectedKeys().hasOnly([who])
+          && pseudoOk(now().names[who]) && ownsPseudoNow(now().names[who], who)
+          && now().unread.hasAll(old().unread) && now().unread.removeAll(old().unread).hasOnly([who])
+          && areFriends(me(), who);
+      }
+      function removed() {
+        let who = old().members.removeAll(now().members)[0];
+        return touched().hasOnly(['members', 'names', 'unread', 'owner'])
+          && now().members.size() == old().members.size() - 1 && old().members.hasAll(now().members)
+          && (who == me() || old().owner == me())
+          && now().names.diff(old().names).affectedKeys().hasOnly([who])
+          && old().unread.hasAll(now().unread) && old().unread.removeAll(now().unread).hasOnly([who])
+          && now().owner == (who == old().owner ? now().members[0] : old().owner);
+      }
+      function inIt() {
+        return request.auth != null && me() in get(/databases/$(db)/documents/groups/$(id)).data.members;
+      }
+      allow get: if request.auth != null && (resource == null || me() in old().members);
+      allow list: if request.auth != null && me() in old().members;
+      allow create: if request.auth != null && id.matches('^g-[0-9a-f]{32}$') && shape()
+        && now().owner == me() && now().members == [me()] && now().unread == [] && now().last == request.time && !('mark' in now())
+        && pseudoOk(now().names[me()]) && ownsPseudoNow(now().names[me()], me());
+      allow update: if request.auth != null && me() in old().members && shape()
+        && (news() || renamed() || newPseudo() || removed() || added());
+      // Le dernier parti efface le groupe
+      allow delete: if request.auth != null && old().members == [me()];
+
+      match /messages/{mid} {
+        allow get, list: if inIt();
+        allow create: if inIt()
+          && request.resource.data.keys().hasOnly(['from', 'by', 'text', 'at', 'file'])
+          && shortText(request.resource.data.get('file', ''), 600)
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.by == get(/databases/$(db)/documents/groups/$(id)).data.names[request.auth.uid]
+          && shortText(request.resource.data.text, 1000) && request.resource.data.text.size() > 0
+          && request.resource.data.at == request.time;
+        allow delete: if inIt() && (resource.data.from == request.auth.uid || get(/databases/$(db)/documents/groups/$(id)).data.owner == request.auth.uid);
+        allow update: if false;
+      }
+      match /marks/{uid} {
+        allow get, list: if inIt();
+        allow create, update: if signedIn(uid) && inIt() && marksOk(request.resource.data);
+        allow delete: if signedIn(uid);
+      }
+    }
+
+    // Images et petits fichiers d'une discussion, en morceaux : lus par les amis ou le groupe, effacés par le serveur à la date « until »
     match /parts/{id} {
       function inChat(c) {
-        return c is string && request.auth.uid in c.split('_') && exists(/databases/$(db)/documents/friends/$(c));
+        return c is string && ((request.auth.uid in c.split('_') && exists(/databases/$(db)/documents/friends/$(c)))
+          || (c.matches('^g-[0-9a-f]{32}$') && request.auth.uid in get(/databases/$(db)/documents/groups/$(c)).data.members));
       }
       // Un morceau déjà effacé se lit comme « absent » (l'identifiant est tiré au hasard)
       allow get: if request.auth != null && (resource == null || inChat(resource.data.chat));

@@ -117,6 +117,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             shell::start_drag(&s0);
             Value::Null
         }
+        "library:already" => media::already(&a(0), &js_str(args.get(1))),
         "library:list" => media::library_view(),
         "library:add" => media::library_add(&a(0)),
         "library:fav" => media::library_fav(&s0),
@@ -217,7 +218,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         }.await),
         "friends:block" => attempt(acc(account::social::block(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "friends:unblock" => attempt(acc(account::social::unblock(&s0).await).map(|_| json!(true))),
-        "chat:list" => attempt(acc(account::social::chat_list(&s0, &js_str(args.get(1))).await)),
+        "chat:list" => attempt(acc(account::social::chat_list(&s0, &js_str(args.get(1)), &js_str(args.get(2))).await)),
         "chat:send" => attempt(acc(account::social::chat_send(&s0, &js_str(args.get(1))).await)),
         "chat:file" => attempt(acc(account::social::chat_file(&s0, &a(1)).await)),
         "chat:get" => {
@@ -225,6 +226,11 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             attempt(acc(account::social::chat_get(&s0, &js_str(args.get(1)), n(2), n(3), truthy(args.get(4))).await))
         }
         "chat:delete" => attempt(acc(account::social::chat_delete(&s0, &js_str(args.get(1)), crate::util::js_int(args.get(2)).unwrap_or(0).max(0) as u64).await).map(|_| json!(true))),
+        "chat:react" => attempt(acc(account::social::chat_react(&s0, &js_str(args.get(1)), &js_str(args.get(2))).await).map(|_| json!(true))),
+        "group:create" => attempt(acc(account::groups::create(&s0, &a(1)).await)),
+        "group:add" => attempt(acc(account::groups::add(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
+        "group:remove" => attempt(acc(account::groups::remove(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
+        "group:rename" => attempt(acc(account::groups::rename(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "discord:news" => attempt(acc(account::social::discord_news(args.first().and_then(|v| v.as_bool())).await)),
         "discord:link" => {
             let r = attempt(acc(account::social::discord_link(&s0).await));

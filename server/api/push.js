@@ -11,6 +11,7 @@ const KEY = 'AIzaSyAmxn3CwAJI51TSnSxEA2w5ZMeD8gaj4bI'; // clé publique du proje
 const ID = /^[A-Za-z0-9:-]{6,64}$/;
 const SAY = {
   message: { fr: ['@{p} t’a écrit', 'Ouvre Konvert pour lire son message'], en: ['@{p} wrote to you', 'Open Konvert to read the message'], de: ['@{p} hat dir geschrieben', 'Öffne Konvert, um die Nachricht zu lesen'] },
+  group: { fr: ['{g}', '@{p} a écrit dans le groupe'], en: ['{g}', '@{p} wrote in the group'], de: ['{g}', '@{p} hat in der Gruppe geschrieben'] },
   ask: { fr: ['@{p} veut être ton ami', 'Réponds dans Konvert'], en: ['@{p} wants to be your friend', 'Answer in Konvert'], de: ['@{p} möchte dein Freund sein', 'Antworte in Konvert'] },
   file: { fr: ['@{p} t’envoie un fichier', 'Ouvre Konvert dans les 5 minutes pour le recevoir'], en: ['@{p} is sending you a file', 'Open Konvert within 5 minutes to get it'], de: ['@{p} schickt dir eine Datei', 'Öffne Konvert innerhalb von 5 Minuten, um sie zu empfangen'] },
   ready: { fr: ['Ton fichier est prêt', 'Ouvre Konvert pour le recevoir'], en: ['Your file is ready', 'Open Konvert to get it'], de: ['Deine Datei ist bereit', 'Öffne Konvert, um sie zu empfangen'] },
@@ -42,18 +43,21 @@ module.exports = async (req, res) => {
 
     const who = kind === 'ready' ? me : to;
     if (!Object.hasOwn(SAY, kind) || !ID.test(who || '') || (id !== undefined && !ID.test(id))) return res.status(400).json({ error: 'Demande incomplète' });
+    // Un groupe : tous ceux qui ont quelque chose à y lire, si j'en fais partie
+    const group = kind === 'group' && who.startsWith('g-') ? await db.get(`groups/${who}`) : null;
+    if (kind === 'group' && !group?.members?.includes(me)) return res.status(200).json({ sent: 0 });
     // Rien ne part sans la trace correspondante dans la base : elle n'existe qu'entre amis
     const pair = me < who ? `${me}_${who}` : `${who}_${me}`;
-    const real = kind === 'message' ? (await db.get(`chats/${pair}`))?.unreadFor === who && (await db.get(`friends/${pair}`))
+    const real = kind === 'group' || (kind === 'message' ? (await db.get(`chats/${pair}`))?.unreadFor === who && (await db.get(`friends/${pair}`))
       : kind === 'ask' ? await db.get(`requests/${me}_${who}`)
-        : await db.get(`${kind === 'file' ? 'transfers' : 'remote'}/${id}`).then((d) => (kind === 'file' ? d?.from === me && d.to === who : d?.uid === me && d.state === 'done'));
+        : await db.get(`${kind === 'file' ? 'transfers' : 'remote'}/${id}`).then((d) => (kind === 'file' ? d?.from === me && d.to === who : d?.uid === me && d.state === 'done')));
     if (!real) return res.status(200).json({ sent: 0 });
-    const list = await db.find('subs', 'uid', who);
+    const list = group ? (await Promise.all(group.unread.filter((u) => u !== me && group.members.includes(u)).slice(0, 20).map((u) => db.find('subs', 'uid', u)))).flat() : await db.find('subs', 'uid', who);
     if (!list.length) return res.status(200).json({ sent: 0 });
     const pseudo = kind === 'ready' ? '' : (await db.get(`users/${me}`))?.pseudo || '?';
     const done = await Promise.all(list.map(async (s) => {
       const [title, body] = SAY[kind][s.lang] || SAY[kind].en;
-      const ok = await send(JSON.parse(s.sub), { title: title.replace('{p}', pseudo), body, tag: `${kind}-${kind === 'ready' ? id : me}`, open: kind === 'message' ? me : kind === 'ready' ? 'dl' : 'fr' }).catch((e) => { console.error('notification', e.message); return false; });
+      const ok = await send(JSON.parse(s.sub), { title: title.replace('{p}', pseudo).replace('{g}', () => group?.name), body: body.replace('{p}', pseudo), tag: `${kind}-${kind === 'ready' ? id : group ? who : me}`, open: kind === 'message' ? me : group ? who : kind === 'ready' ? 'dl' : 'fr' }).catch((e) => { console.error('notification', e.message); return false; });
       if (ok === 'gone') await db.take(`subs/${s.id}`);
       return ok === true;
     }));

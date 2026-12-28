@@ -72,6 +72,7 @@ pub fn track_job(p: &Value) {
     if status == "done" && prev_status != "done" {
         notify_done(&cur);
         count_stats(&cur);
+        crate::media::remember(&cur);
     }
     if ["done", "error", "cancelled"].contains(&status.as_str()) {
         JOB_INFO.lock().unwrap().remove(&id);
@@ -130,15 +131,16 @@ fn bump(st: &mut Map<String, Value>, key: &str, n: i64) {
     let v = st.get(key).and_then(|v| v.as_i64()).unwrap_or(0) + n;
     st.insert(key.into(), json!(v));
 }
-/// Different days Konvert was used (for the « Fidèle » achievement)
+/// Different days Konvert was used, for the « Fidèle » achievement and the streak: a bit more than a year
+const MAX_DAYS: usize = 370;
 fn mark_day(st: &mut Map<String, Value>) {
-    let d = chrono::Utc::now().format("%Y-%m-%d").to_string();
+    let d = chrono::Local::now().format("%Y-%m-%d").to_string();
     let mut days: Vec<Value> = st.get("days").and_then(|d| d.as_array()).cloned().unwrap_or_default();
     if !days.iter().any(|x| x == d.as_str()) {
         days.push(json!(d));
         let n = days.len();
-        if n > 60 {
-            days.drain(0..n - 60);
+        if n > MAX_DAYS {
+            days.drain(0..n - MAX_DAYS);
         }
     }
     st.insert("days".into(), Value::Array(days));
@@ -194,11 +196,13 @@ fn count_stats(j: &Map<String, Value>) {
 
 /// Small counters sent by the interface (favourites, outfits, sharing…)
 pub fn stats_bump(key: &str) -> Value {
-    if !["keeps", "favs", "outfits", "shares"].contains(&key) {
+    if !["keeps", "favs", "outfits", "shares", "day"].contains(&key) {
         return setting("myStats");
     }
     let mut st = base_stats();
-    bump(&mut st, key, 1);
+    if key != "day" {
+        bump(&mut st, key, 1);
+    }
     mark_day(&mut st);
     save_stats(st)
 }
@@ -219,7 +223,7 @@ pub fn stats_add(more: &Value) -> Value {
     let mut days: Vec<String> = st.get("days").and_then(|d| d.as_array()).into_iter().flatten().chain(more["days"].as_array().into_iter().flatten()).filter_map(|d| d.as_str().map(String::from)).collect();
     days.sort();
     days.dedup();
-    let skip = days.len().saturating_sub(60);
+    let skip = days.len().saturating_sub(MAX_DAYS);
     st.insert("days".into(), json!(days[skip..]));
     save_stats(st)
 }

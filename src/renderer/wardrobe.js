@@ -47,6 +47,10 @@
     medal: { name: 'Médaille d’or', slot: 'neck', rarity: 'epic', weekly: true, file: true, skinned: true },
     bandana: { name: 'Bandana', slot: 'neck', rarity: 'epic', weekly: true },
     snow: { name: 'Flocons', slot: 'fx', rarity: 'epic', weekly: true },
+    // La série de jours d'affilée
+    embers: { name: 'Braises', slot: 'fx', rarity: 'rare', streak: 3 },
+    firecrown: { name: 'Couronne de feu', slot: 'head', rarity: 'epic', streak: 7 },
+    firewings: { name: 'Ailes de feu', slot: 'back', rarity: 'mythic', streak: 30 },
     // Modèles faits dans Blender (konverto/outfits)
     samurai: { name: 'Casque samouraï', slot: 'head', rarity: 'mythic', file: true, noAntenna: true },
     tricorn: { name: 'Tricorne', slot: 'head', rarity: 'epic', file: true, noAntenna: true },
@@ -215,6 +219,17 @@
     return m;
   }
   const isoDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // Jours d'affilée jusqu'à aujourd'hui. Pas encore venu aujourd'hui : celle d'hier tient jusqu'à minuit.
+  const STREAK = Object.entries(ITEMS).filter(([, it]) => it.streak).map(([item, it]) => ({ item, days: it.streak }));
+  function streakOf(days = [], now = new Date()) {
+    const all = new Set(days);
+    const back = (i) => isoDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12));
+    const today = all.has(back(0));
+    let n = 0;
+    while (all.has(back(n + (today ? 0 : 1)))) n++;
+    const week = Array.from({ length: 7 }, (_, i) => ({ day: back(6 - i), on: all.has(back(6 - i)) }));
+    return { n, today, week, next: STREAK.find((r) => r.days > n) || null };
+  }
   // Numéro de semaine depuis un lundi de référence : le même partout
   const weekIndex = (d = new Date()) => Math.round((weekStart(d) - new Date(2024, 0, 1)) / (7 * 864e5));
   const hash = (x) => { x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); return (x ^ (x >>> 16)) >>> 0; };
@@ -293,5 +308,5 @@
   }
   const slotOf = (id) => ITEMS[id]?.slot || (SKINS[id] ? 'skin' : null);
   const trophyFor = (itemId) => TROPHIES.find((t) => t.reward === itemId);
-  window.KWardrobe = { inChest, chestsEarned, filesToChest, openChest, slotOf, RARITY, SLOTS, ITEMS, SKINS, compatible, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
+  window.KWardrobe = { STREAK, streakOf, isoDay, inChest, chestsEarned, filesToChest, openChest, slotOf, RARITY, SLOTS, ITEMS, SKINS, compatible, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
 })();

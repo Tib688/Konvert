@@ -192,8 +192,12 @@ pub async fn unblock(other: &str) -> R<()> {
 fn chat(other: &str) -> String {
     format!("chats/{}", pair(&uid(), other))
 }
+/// Where a conversation lives: a friend, or a group (its id starts with « g- »)
+fn room(other: &str) -> String {
+    if groups::is(other) { format!("groups/{other}") } else { chat(other) }
+}
 fn message(id: &str, d: &Map<String, Value>, me: &str) -> Value {
-    json!({ "id": id, "mine": js_str(d.get("from")) == me, "text": js_str(d.get("text")), "at": js_str(d.get("at")), "file": attached(&js_str(d.get("file"))) })
+    json!({ "id": id, "from": js_str(d.get("from")), "by": js_str(d.get("by")), "mine": js_str(d.get("from")) == me, "text": js_str(d.get("text")), "at": js_str(d.get("at")), "file": attached(&js_str(d.get("file"))) })
 }
 /// What is attached to a message, checked: it was written by someone else
 fn attached(text: &str) -> Value {
@@ -203,40 +207,99 @@ fn attached(text: &str) -> Value {
     if parts == 0 || parts > MAX_PARTS || n("s") > MAX_FILE as u64 {
         return Value::Null;
     }
-    json!({ "name": cut(f["n"].as_str().unwrap_or("Fichier"), 200), "size": n("s"), "image": f["k"] == "image", "parts": parts, "w": n("w").min(10000), "h": n("h").min(10000) })
+    json!({ "name": cut(f["n"].as_str().unwrap_or("Fichier"), 200), "size": n("s"), "image": f["k"] == "image", "voice": f["k"] == "voice", "parts": parts, "w": n("w").min(10000), "h": n("h").min(10000), "d": n("d").min(MAX_VOICE), "l": levels(&f["l"]) })
+}
+/// The shape of a voice message: one digit per bar
+fn levels(v: &Value) -> String {
+    v.as_str().unwrap_or("").chars().filter(char::is_ascii_digit).take(40).collect()
 }
 /// Friends who wrote something not read yet
 pub(super) async fn unread(me: &str, tok: &str) -> Vec<String> {
     let list = query("chats", "unreadFor", me, tok).await.unwrap_or_default();
     list.iter().map(|(_, d)| if js_str(d.get("a")) == me { js_str(d.get("b")) } else { js_str(d.get("a")) }).collect()
 }
-/// The last messages, or only those after `after` (the exact time of the last one known).
+/// The last messages, or only those after `after` (the exact time of the last one known),
+/// and everybody's reactions when they changed since `mark`.
 /// Read through the list address: the query one refuses Discord accounts, whose id has a « : ».
-pub async fn chat_list(other: &str, after: &str) -> R<Value> {
+pub async fn chat_list(other: &str, after: &str, mark: &str) -> R<Value> {
     check_id(other)?;
     let tok = token().await?;
     let me = uid();
     let known = chrono::DateTime::parse_from_rfc3339(after).ok();
-    let waiting = get_doc(&enc(&chat(other)), Some(&tok)).await?.map(|d| js_str(d.get("unreadFor")) == me).unwrap_or(false);
+    let info = get_doc(&enc(&room(other)), Some(&tok)).await?;
+    if groups::is(other) && info.is_none() {
+        return Err(fail("Ce groupe n’existe plus", "GONE"));
+    }
+    let info = info.unwrap_or_default();
+    let waiting = js_str(info.get("unreadFor")) == me || groups::has(info.get("unread"), &me);
+    let now = js_str(info.get("mark"));
+    let marks = if known.is_none() || now != mark { marks(other, &tok).await } else { Value::Null };
+    let answer = |list: Vec<Value>| json!({ "list": list, "mark": now, "marks": marks });
     if waiting {
         // Marked as read before reading: a message that comes in meanwhile is flagged again
         mark_read(other, &tok).await?;
     } else if known.is_some() {
-        return Ok(json!([]));
+        return Ok(answer(vec![]));
     }
-    let url = format!("{}/{}/messages?pageSize={}&orderBy=at%20desc", root(), enc(&chat(other)), if known.is_some() { 20 } else { 60 });
+    let url = format!("{}/{}/messages?pageSize={}&orderBy=at%20desc", root(), enc(&room(other)), if known.is_some() { 20 } else { 60 });
     let r = call(reqwest::Method::GET, &url, Body::None, Some(&tok)).await?;
     let mut list: Vec<Value> = r["documents"].as_array().into_iter().flatten().filter_map(|d| Some(message(d["name"].as_str()?.rsplit('/').next()?, &from_fields(&d["fields"]), &me))).collect();
     if let Some(k) = known {
         list.retain(|m| chrono::DateTime::parse_from_rfc3339(m["at"].as_str().unwrap_or("")).map(|t| t > k).unwrap_or(false));
     }
     list.reverse();
-    Ok(Value::Array(list))
+    Ok(answer(list))
+}
+
+/* Reactions: {chat}/marks/{uid} holds one person's, as a list of [message, reaction] */
+const REACTIONS: [&str; 6] = ["love", "haha", "wow", "cool", "party", "sad"];
+const MAX_MARKS: usize = 60;
+fn marks_of(d: &Map<String, Value>) -> Vec<(String, String)> {
+    let l: Vec<(String, String)> = serde_json::from_str(&js_str(d.get("list"))).unwrap_or_default();
+    l.into_iter().filter(|(m, r)| ID.is_match(m) && REACTIONS.contains(&r.as_str())).take(MAX_MARKS).collect()
+}
+/// { person: { message: reaction } }
+async fn marks(other: &str, tok: &str) -> Value {
+    let url = format!("{}/{}/marks?pageSize=30", root(), enc(&room(other)));
+    let Ok(r) = call(reqwest::Method::GET, &url, Body::None, Some(tok)).await else { return Value::Null };
+    let mut out = Map::new();
+    for d in r["documents"].as_array().into_iter().flatten() {
+        let Some(who) = d["name"].as_str().and_then(|n| n.rsplit('/').next()) else { continue };
+        out.insert(who.into(), Value::Object(marks_of(&from_fields(&d["fields"])).into_iter().map(|(m, r)| (m, json!(r))).collect()));
+    }
+    Value::Object(out)
+}
+/// `what`: one of the reactions, or nothing to take it back
+pub async fn chat_react(other: &str, id: &str, what: &str) -> R<()> {
+    check_id(other)?;
+    check_id(id)?;
+    if !what.is_empty() && !REACTIONS.contains(&what) {
+        return Err(fail("Réaction inconnue", "BAD_MARK"));
+    }
+    let tok = token().await?;
+    let path = format!("{}/marks/{}", room(other), uid());
+    let mut l = get_doc(&enc(&path), Some(&tok)).await?.map(|d| marks_of(&d)).unwrap_or_default();
+    l.retain(|(m, _)| m != id);
+    if !what.is_empty() {
+        l.push((id.into(), what.into()));
+    }
+    let old = l.len().saturating_sub(MAX_MARKS);
+    l.drain(..old);
+    commit(
+        json!([
+            { "update": { "name": doc_path(&path), "fields": { "list": sv(json!(l).to_string()) } } },
+            // The others see that something changed
+            { "update": { "name": doc_path(&room(other)), "fields": {} }, "updateMask": {}, "updateTransforms": [{ "fieldPath": "mark", "setToServerValue": "REQUEST_TIME" }], "currentDocument": { "exists": true } },
+        ]),
+        &tok,
+    )
+    .await?;
+    Ok(())
 }
 fn chat_doc(other: &str, unread_for: &str) -> Value {
     let me = uid();
     let (a, b) = if me.as_str() < other { (me.as_str(), other) } else { (other, me.as_str()) };
-    json!({ "update": { "name": doc_path(&chat(other)), "fields": { "a": sv(a), "b": sv(b), "unreadFor": sv(unread_for) } } })
+    json!({ "update": { "name": doc_path(&chat(other)), "fields": { "a": sv(a), "b": sv(b), "unreadFor": sv(unread_for) } }, "updateMask": { "fieldPaths": ["a", "b", "unreadFor"] } })
 }
 pub async fn chat_send(other: &str, text: &str) -> R<Value> {
     check_id(other)?;
@@ -247,6 +310,9 @@ pub async fn chat_send(other: &str, text: &str) -> R<Value> {
     write_message(other, &uuid::Uuid::new_v4().simple().to_string(), json!({ "from": sv(uid()), "text": sv(&t) })).await
 }
 async fn write_message(other: &str, id: &str, fields: Value) -> R<Value> {
+    if groups::is(other) {
+        return groups::write(other, id, fields).await;
+    }
     let tok = token().await?;
     let r = commit(
         json!([
@@ -289,7 +355,27 @@ async fn drop_parts(id: &str, n: u64, tok: &str) {
     let writes: Vec<Value> = (0..n).map(|i| json!({ "delete": doc_path(&part_path(id, i)) })).collect();
     let _ = commit(json!(writes), tok).await;
 }
-/// `f`: { name, image, w, h } and either `data` (base64, a picture made smaller) or `path` (a file the person picked)
+const MAX_VOICE: u64 = 180;
+/// What the microphone recorded, as a small file every device can play
+async fn voice(raw: &[u8]) -> R<Vec<u8>> {
+    let t = std::env::temp_dir().join(format!("konvert-voice-{}", uuid::Uuid::new_v4().simple()));
+    let out = t.with_extension("m4a");
+    let bad = || fail("Ce message vocal n’a pas pu être préparé", "BAD_VOICE");
+    std::fs::write(&t, raw).map_err(|_| bad())?;
+    let max = MAX_VOICE.to_string();
+    let run = crate::tools::command(&crate::tools::ffmpeg())
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(&t)
+        .args(["-vn", "-map_metadata", "-1", "-t", &max, "-ac", "1", "-ar", "44100", "-c:a", "aac", "-b:a", "56k", "-movflags", "+faststart"])
+        .arg(&out)
+        .output();
+    let ok = matches!(tokio::time::timeout(std::time::Duration::from_secs(60), run).await, Ok(Ok(o)) if o.status.success());
+    let bytes = std::fs::read(&out);
+    let _ = std::fs::remove_file(&t);
+    let _ = std::fs::remove_file(&out);
+    bytes.ok().filter(|b| ok && !b.is_empty()).ok_or_else(bad)
+}
+/// `f`: { name, image, w, h } or { name, voice, d, l }, and either `data` (base64, a picture made smaller) or `path` (a file the person picked)
 pub async fn chat_file(other: &str, f: &Value) -> R<Value> {
     check_id(other)?;
     let bytes = match f["data"].as_str() {
@@ -306,22 +392,28 @@ pub async fn chat_file(other: &str, f: &Value) -> R<Value> {
         return Err(fail("Le fichier est vide ou trop gros", "SIZE"));
     }
     let image = f["image"] == true;
+    let spoken = f["voice"] == true;
+    let bytes = if spoken { voice(&bytes).await? } else { bytes };
     let name = cut(f["name"].as_str().unwrap_or("Fichier"), 120);
     let id = uuid::Uuid::new_v4().simple().to_string();
-    let until = (chrono::Utc::now() + chrono::Duration::days(if image { 30 } else { 7 })).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let until = (chrono::Utc::now() + chrono::Duration::days(if image || spoken { 30 } else { 7 })).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
     let n = bytes.len().div_ceil(PART) as u64;
     let me = uid();
     for (i, part) in bytes.chunks(PART).enumerate() {
         let tok = token().await?;
-        let w = json!({ "writes": [{ "update": { "name": doc_path(&part_path(&id, i as u64)), "fields": { "chat": sv(pair(&me, other)), "from": sv(&me), "data": { "bytesValue": B64.encode(part) }, "until": { "timestampValue": until } } }, "currentDocument": { "exists": false } }] });
+        let w = json!({ "writes": [{ "update": { "name": doc_path(&part_path(&id, i as u64)), "fields": { "chat": sv(if groups::is(other) { other.to_string() } else { pair(&me, other) }), "from": sv(&me), "data": { "bytesValue": B64.encode(part) }, "until": { "timestampValue": until } } }, "currentDocument": { "exists": false } }] });
         if let Err(e) = call_for(90, reqwest::Method::POST, &format!("{}:commit", root()), Body::Json(&w), Some(&tok)).await {
             drop_parts(&id, i as u64, &tok).await;
             return Err(if e.code == "PERMISSION_DENIED" { fail("Vous n’êtes plus amis : ton message n’est pas parti", "NOT_FRIENDS") } else { e });
         }
     }
-    let what = json!({ "n": name, "s": bytes.len(), "k": if image { "image" } else { "file" }, "p": n, "w": f["w"].as_u64().unwrap_or(0), "h": f["h"].as_u64().unwrap_or(0) });
+    let mut what = json!({ "n": name, "s": bytes.len(), "k": if image { "image" } else if spoken { "voice" } else { "file" }, "p": n, "w": f["w"].as_u64().unwrap_or(0), "h": f["h"].as_u64().unwrap_or(0) });
+    if spoken {
+        what["d"] = json!(f["d"].as_f64().unwrap_or(1.0).round().clamp(1.0, MAX_VOICE as f64) as u64);
+        what["l"] = json!(levels(&f["l"]));
+    }
     // The text is for older versions of Konvert, which only know messages
-    match write_message(other, &id, json!({ "from": sv(&me), "text": sv(format!("📎 {name}")), "file": sv(what.to_string()) })).await {
+    match write_message(other, &id, json!({ "from": sv(&me), "text": sv(if spoken { "🎤 Message vocal".to_string() } else { format!("📎 {name}") }), "file": sv(what.to_string()) })).await {
         Ok(mut r) => {
             r["file"] = attached(&what.to_string());
             Ok(r)
@@ -362,6 +454,9 @@ pub async fn chat_get(id: &str, name: &str, size: u64, parts: u64, save: bool) -
     Ok(crate::transfer::end(id, ok))
 }
 async fn mark_read(other: &str, tok: &str) -> R<()> {
+    if groups::is(other) {
+        return groups::mark_read(other, tok).await;
+    }
     commit(json!([chat_doc(other, "")]), tok).await?;
     Ok(())
 }
@@ -373,7 +468,7 @@ pub async fn chat_delete(other: &str, id: &str, parts: u64) -> R<()> {
     if parts > 0 {
         drop_parts(id, parts.min(MAX_PARTS), &tok).await;
     }
-    commit(json!([{ "delete": doc_path(&format!("{}/messages/{id}", chat(other))) }]), &tok).await?;
+    commit(json!([{ "delete": doc_path(&format!("{}/messages/{id}", room(other))) }]), &tok).await?;
     Ok(())
 }
 
@@ -542,6 +637,10 @@ mod tests {
         friend_accept(a.0).await.unwrap();
     }
 
+    async fn said(other: &str, after: &str) -> Value {
+        chat_list(other, after, "").await.unwrap()["list"].clone()
+    }
+
     /// Whole path against the real rules: KONVERT_STORE_URL=http://127.0.0.1:8085/v1 cargo test --lib -- --ignored social
     #[tokio::test]
     #[ignore]
@@ -633,14 +732,14 @@ mod tests {
         assert!(chat_send(c.0, "on se connaît ?").await.is_err(), "not friends");
         be(b.0, b.1);
         assert_eq!(friends_state().await.unwrap()["friends"].as_array().unwrap().iter().filter(|f| f["unread"] == true).count(), 1);
-        let l = chat_list(a.0, "").await.unwrap();
+        let l = said(a.0, "").await;
         assert_eq!((l.as_array().unwrap().len(), l[0]["text"].clone(), l[0]["mine"].clone()), (2, json!("Coucou !"), json!(false)));
         be(a.0, a.1);
         chat_send(b.0, "Tu es là ?").await.unwrap();
         be(b.0, b.1);
-        let news = chat_list(a.0, l[1]["at"].as_str().unwrap()).await.unwrap();
+        let news = said(a.0, l[1]["at"].as_str().unwrap()).await;
         assert_eq!((news.as_array().unwrap().len(), news[0]["text"].clone()), (1, json!("Tu es là ?")));
-        assert_eq!(chat_list(a.0, news[0]["at"].as_str().unwrap()).await.unwrap(), json!([]));
+        assert_eq!(said(a.0, news[0]["at"].as_str().unwrap()).await, json!([]));
         assert!(chat_delete(a.0, l[0]["id"].as_str().unwrap(), 0).await.is_err(), "not mine");
         assert!(unread(b.0, &token().await.unwrap()).await.is_empty());
         chat_send(a.0, "Oui !").await.unwrap();
@@ -653,9 +752,9 @@ mod tests {
         let forged = commit(json!([{ "update": { "name": doc_path(&format!("chats/{}/messages/{}", pair(b.0, c.0), "f".repeat(32))), "fields": { "from": sv(b.0), "text": sv("faux") } }, "updateTransforms": [{ "fieldPath": "at", "setToServerValue": "REQUEST_TIME" }] }]), &t).await;
         assert!(forged.is_err(), "in someone else's name");
         be(a.0, a.1);
-        let mine = chat_list(b.0, "").await.unwrap();
+        let mine = said(b.0, "").await;
         chat_delete(b.0, mine[0]["id"].as_str().unwrap(), 0).await.unwrap();
-        assert_eq!(chat_list(b.0, "").await.unwrap().as_array().unwrap().len(), 3);
+        assert_eq!(said(b.0, "").await.as_array().unwrap().len(), 3);
 
         // A picture and a file in the chat: both friends read them, nobody else
         let bytes: Vec<u8> = (0..1_500_000u32).map(|i| (i * 31 + (i >> 9)) as u8).collect();
@@ -665,7 +764,7 @@ mod tests {
         assert!(chat_file(c.0, &json!({ "name": "x", "data": "AAAA" })).await.is_err(), "not friends");
         assert!(chat_file(b.0, &json!({ "name": "x", "path": "/etc/passwd" })).await.is_err(), "not picked");
         be(b.0, b.1);
-        let last = chat_list(a.0, "").await.unwrap().as_array().unwrap().last().unwrap().clone();
+        let last = said(a.0, "").await.as_array().unwrap().last().unwrap().clone();
         assert_eq!((last["file"]["name"].clone(), last["file"]["image"].clone(), last["text"].clone()), (json!("vidéo.mp4"), json!(false), json!("📎 vidéo.mp4")));
         assert_eq!(B64.decode(chat_get(&fid, "v", 1_500_000, 3, false).await.unwrap()["data"].as_str().unwrap()).unwrap(), bytes);
         let t = token().await.unwrap();
@@ -675,6 +774,76 @@ mod tests {
         be(a.0, a.1);
         chat_delete(b.0, &fid, 3).await.unwrap();
         assert_eq!(chat_get(&fid, "v", 1_500_000, 3, false).await.unwrap_err().code, "GONE");
+
+        // Reactions: one per person and message, seen by the other, taken back
+        let m = said(b.0, "").await[0]["id"].as_str().unwrap().to_string();
+        chat_react(b.0, &m, "love").await.unwrap();
+        chat_react(b.0, &m, "haha").await.unwrap();
+        assert!(chat_react(b.0, &m, "nope").await.is_err());
+        be(b.0, b.1);
+        let r = chat_list(a.0, "", "").await.unwrap();
+        assert_eq!(r["marks"][a.0][&m], "haha");
+        let (at, mark) = (r["list"][0]["at"].as_str().unwrap().to_string(), r["mark"].as_str().unwrap().to_string());
+        assert_eq!(chat_list(a.0, &at, &mark).await.unwrap()["marks"], Value::Null, "nothing new");
+        chat_react(a.0, &m, "sad").await.unwrap();
+        chat_send(a.0, "encore").await.unwrap(); // keeps the mark
+        be(a.0, a.1);
+        let r = chat_list(b.0, &at, &mark).await.unwrap();
+        assert_eq!((r["marks"][b.0][&m].clone(), r["marks"][a.0][&m].clone()), (json!("sad"), json!("haha")));
+        chat_react(b.0, &m, "").await.unwrap();
+        assert_eq!(chat_list(b.0, "", "").await.unwrap()["marks"][a.0].get(&m), None);
+        let t = token().await.unwrap();
+        let forged = |who: &str| json!([{ "update": { "name": doc_path(&format!("chats/{}/marks/{who}", pair(a.0, b.0))), "fields": { "list": sv("[]") } } }]);
+        assert!(commit(forged(b.0), &t).await.is_err(), "someone else's reactions");
+        be(c.0, c.1);
+        assert!(commit(forged(c.0), &token().await.unwrap()).await.is_err(), "stranger");
+        be(a.0, a.1);
+
+        // Groups: only friends get in, everybody reads, only members do
+        let g = groups::create("  Vacances  ", &json!([b.0])).await.unwrap()["id"].as_str().unwrap().to_string();
+        assert!(groups::add(&g, c.0).await.is_err(), "not my friend");
+        chat_send(&g, "Salut le groupe").await.unwrap();
+        be(c.0, c.1);
+        assert!(chat_list(&g, "", "").await.is_err(), "not in it");
+        assert!(chat_send(&g, "je m'invite").await.is_err());
+        be(b.0, b.1);
+        let st = friends_state().await.unwrap();
+        assert_eq!((st["groups"][0]["name"].clone(), st["groups"][0]["unread"].clone(), st["groups"][0]["members"].as_array().unwrap().len()), (json!("Vacances"), json!(true), 2));
+        groups::add(&g, c.0).await.unwrap();
+        assert!(groups::rename(&g, "Pirates").await.is_err(), "owner only");
+        assert!(groups::remove(&g, a.0).await.is_err(), "owner only");
+        be(c.0, c.1);
+        let l = said(&g, "").await;
+        assert_eq!((l[0]["by"].clone(), l[0]["text"].clone()), (json!("ana"), json!("Salut le groupe")));
+        let gm = l[0]["id"].as_str().unwrap().to_string();
+        assert_eq!(friends_state().await.unwrap()["groups"][0]["unread"], false);
+        chat_react(&g, &gm, "party").await.unwrap();
+        assert!(chat_delete(&g, &gm, 0).await.is_err(), "not mine");
+        let pic = chat_file(&g, &json!({ "name": "x.bin", "data": B64.encode([7u8; 900]) })).await.unwrap()["id"].as_str().unwrap().to_string();
+        // Nobody writes for someone else, nor makes the others' unread mark disappear
+        let t = token().await.unwrap();
+        let forged = |by: &str| json!([{ "update": { "name": doc_path(&format!("groups/{g}/messages/{}", "e".repeat(32))), "fields": { "from": sv(c.0), "by": sv(by), "text": sv("faux") } }, "updateTransforms": [{ "fieldPath": "at", "setToServerValue": "REQUEST_TIME" }] }]);
+        assert!(commit(forged("ana"), &t).await.is_err(), "another name");
+        assert!(commit(json!([{ "update": { "name": doc_path(&format!("groups/{g}")), "fields": { "unread": { "arrayValue": {} } } }, "updateMask": { "fieldPaths": ["unread"] } }]), &t).await.is_err(), "clearing the others");
+        assert!(commit(json!([{ "update": { "name": doc_path(&format!("groups/{g}")), "fields": { "owner": sv(c.0) } }, "updateMask": { "fieldPaths": ["owner"] } }]), &t).await.is_err(), "taking over");
+        be(a.0, a.1);
+        let r = chat_list(&g, "", "").await.unwrap();
+        assert_eq!((r["marks"][c.0][&gm].clone(), r["list"].as_array().unwrap().len()), (json!("party"), 2));
+        assert_eq!(B64.decode(chat_get(&pic, "x", 900, 1, false).await.unwrap()["data"].as_str().unwrap()).unwrap(), [7u8; 900]);
+        groups::rename(&g, "Plage").await.unwrap();
+        chat_delete(&g, &pic, 0).await.unwrap(); // the owner cleans up
+        groups::remove(&g, c.0).await.unwrap();
+        be(c.0, c.1);
+        assert!(chat_get(&pic, "x", 900, 1, false).await.is_err(), "no longer in it");
+        be(a.0, a.1);
+        groups::remove(&g, a.0).await.unwrap(); // the owner leaves
+        be(b.0, b.1);
+        assert_eq!(friends_state().await.unwrap()["groups"][0]["owner"], b.0);
+        groups::rename(&g, "Seul").await.unwrap();
+        groups::remove(&g, b.0).await.unwrap();
+        assert_eq!(friends_state().await.unwrap()["groups"], json!([]));
+        assert_eq!(chat_list(&g, "", "").await.unwrap_err().code, "GONE");
+        be(a.0, a.1);
 
         // Blocking ends the friendship, the messages and new requests
         block(b.0, b.1).await.unwrap();
@@ -702,6 +871,27 @@ mod tests {
         for bad in ["", "x", "{}", "{\"p\":99,\"s\":1}", "{\"p\":1,\"s\":99000000}"] {
             assert_eq!(attached(bad), Value::Null);
         }
+    }
+    #[test]
+    fn voice_messages_are_checked() {
+        let v = attached("{\"n\":\"a.m4a\",\"s\":12,\"k\":\"voice\",\"p\":1,\"d\":99999,\"l\":\"12<b>3\"}");
+        assert_eq!((v["voice"].clone(), v["d"].clone(), v["l"].clone()), (json!(true), json!(180), json!("123")));
+    }
+    /// KONVERT_FFMPEG=binaries/ffmpeg-… cargo test --lib -- --ignored voice
+    #[tokio::test]
+    #[ignore]
+    async fn a_voice_becomes_a_small_m4a() {
+        let sound: Vec<u8> = (0..48_000u32).flat_map(|i| (((i as f64 * 0.06).sin() * 9000.0) as i16).to_le_bytes()).collect();
+        let mut wav = b"RIFF\xff\xff\xff\x7fWAVEfmt \x10\0\0\0\x01\0\x01\0".to_vec();
+        wav.extend(48_000u32.to_le_bytes());
+        wav.extend(96_000u32.to_le_bytes());
+        wav.extend(b"\x02\0\x10\0data");
+        wav.extend((sound.len() as u32).to_le_bytes());
+        wav.extend(sound);
+        let out = voice(&wav).await.unwrap();
+        assert_eq!(&out[4..8], b"ftyp");
+        assert!(out.len() > 1000 && out.len() < 20_000, "{}", out.len());
+        assert_eq!(voice(b"not a sound").await.unwrap_err().code, "BAD_VOICE");
     }
     #[test]
     fn a_circle_is_checked() {

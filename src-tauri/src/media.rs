@@ -144,6 +144,7 @@ pub fn rename(p: &str, new_name: &str) -> Value {
         }
     }
     save_library();
+    seen_moved(&old, &new);
     json!({ "path": new })
 }
 
@@ -207,6 +208,95 @@ pub fn library_remove(id: &str) -> Value {
     CORE.library.lock().unwrap().retain(|it| it["id"] != id);
     save_library();
     library_view()
+}
+
+/* ---------- Already downloaded? ---------- */
+// The last downloads and where they went, on this device only. A deleted file is forgotten.
+
+const SEEN_MAX: usize = 1000;
+static SEEN: Lazy<Mutex<Vec<Value>>> = Lazy::new(|| {
+    Mutex::new(std::fs::read(data("seen.json")).ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()).unwrap_or_default())
+});
+
+/// The same video behind its different addresses (youtu.be, m., trackers…)
+fn link_key(link: &str) -> String {
+    let Ok(u) = reqwest::Url::parse(link.trim()) else { return link.trim().to_string() };
+    let host = u.host_str().unwrap_or("").trim_start_matches("www.").trim_start_matches("m.").trim_start_matches("music.").to_string();
+    let path = u.path().trim_end_matches('/').to_string();
+    if host == "youtu.be" {
+        return format!("youtube.com/{}", path.trim_start_matches('/'));
+    }
+    if host == "youtube.com" {
+        if let Some(id) = ["/shorts/", "/live/", "/embed/"].iter().find_map(|p| path.strip_prefix(p)) {
+            return format!("youtube.com/{id}");
+        }
+        if let Some((_, id)) = u.query_pairs().find(|(k, _)| k == "v").filter(|_| path == "/watch") {
+            return format!("youtube.com/{id}");
+        }
+    }
+    let noise = ["si", "feature", "igsh", "igshid", "fbclid", "gclid", "t", "s", "ref", "ref_src", "is_from_webapp", "sender_device", "web_id", "_r", "_t"];
+    let mut q: Vec<String> = u.query_pairs().filter(|(k, _)| !noise.contains(&k.as_ref()) && !k.starts_with("utm_")).map(|(k, v)| format!("{k}={v}")).collect();
+    q.sort();
+    format!("{host}{path}{}{}", if q.is_empty() { "" } else { "?" }, q.join("&"))
+}
+/// A finished download. A part of a video or a playlist is not « this video ».
+pub fn remember(j: &serde_json::Map<String, Value>) {
+    let o = j.get("source").cloned().unwrap_or_default();
+    let part = !js_str(o.get("clipStart")).is_empty() || !js_str(o.get("clipEnd")).is_empty();
+    let list = crate::util::truthy(o.get("playlist"));
+    let (link, file) = (js_str(o.get("url")), js_str(j.get("file")));
+    if j.get("kind").and_then(|k| k.as_str()) != Some("download") || part || list || link.is_empty() || file.is_empty() {
+        return;
+    }
+    let mut l = SEEN.lock().unwrap();
+    l.retain(|x| x["file"] != file.as_str());
+    let thumb = j.get("thumbnail").and_then(|t| t.as_str()).filter(|t| t.starts_with("https:"));
+    l.insert(0, json!({ "link": link_key(&link), "file": file, "title": js_str(j.get("title")).chars().take(300).collect::<String>(), "thumbnail": thumb }));
+    l.truncate(SEEN_MAX);
+    let _ = crate::util::write_safe(&data("seen.json"), &serde_json::to_vec(&*l).unwrap_or_default());
+}
+/// For each link, the file already here in this format (or null)
+pub fn already(links: &Value, format: &str) -> Value {
+    let lib: Vec<Value> = CORE.library.lock().unwrap().clone();
+    let seen = SEEN.lock().unwrap().clone();
+    let find = |link: &str| {
+        let key = link_key(link);
+        let kept = lib.iter().filter(|it| it["sourceUrl"].as_str().map(link_key).as_deref() == Some(key.as_str()));
+        seen.iter()
+            .filter(|x| x["link"] == key.as_str())
+            .chain(kept)
+            .find(|x| {
+                let f = PathBuf::from(js_str(x.get("file")));
+                ext_of(&f) == format && f.exists()
+            })
+            .map(|x| {
+                allow_file(Path::new(&js_str(x.get("file"))));
+                json!({ "file": x["file"], "title": x["title"], "thumbnail": x["thumbnail"], "format": format })
+            })
+            .unwrap_or(Value::Null)
+    };
+    Value::Array(links.as_array().into_iter().flatten().take(200).map(|l| find(l.as_str().unwrap_or(""))).collect())
+}
+fn seen_moved(old: &str, new: &str) {
+    let mut l = SEEN.lock().unwrap();
+    for x in l.iter_mut().filter(|x| x["file"] == old) {
+        x["file"] = json!(new);
+    }
+    let _ = crate::util::write_safe(&data("seen.json"), &serde_json::to_vec(&*l).unwrap_or_default());
+}
+
+#[cfg(test)]
+mod seen_tests {
+    use super::link_key;
+
+    #[test]
+    fn one_video_one_key() {
+        for l in ["https://www.youtube.com/watch?v=abc123&t=4s", "https://youtu.be/abc123?si=xyz", "https://m.youtube.com/shorts/abc123", "https://music.youtube.com/watch?v=abc123&list=RD"] {
+            assert_eq!(link_key(l), "youtube.com/abc123");
+        }
+        assert_eq!(link_key("https://www.tiktok.com/@a/video/1?is_from_webapp=1&utm_source=x"), link_key("https://tiktok.com/@a/video/1/"));
+        assert_ne!(link_key("https://example.com/v?id=1"), link_key("https://example.com/v?id=2"));
+    }
 }
 
 /* ---------- Files opened with Konvert (dropped on the icon) ---------- */

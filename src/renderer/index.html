@@ -24,6 +24,10 @@
     <symbol id="i-pip" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><rect x="12" y="12" width="6" height="4.5" rx="1"/></symbol>
     <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 4.5h8v5a4 4 0 0 1-8 0z"/><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4M12 13.5v3.5M8.5 19.5h7M9.5 17h5v2.5h-5z"/></symbol>
     <symbol id="i-ghost" viewBox="0 0 24 24"><path d="M5.5 19.5V11a6.5 6.5 0 0 1 13 0v8.5l-2.2-1.6-2.1 1.6-2.2-1.6-2.2 1.6-2.1-1.6z"/><path d="M12 4.5V2.8"/><circle cx="9.6" cy="11" r=".6"/><circle cx="14.4" cy="11" r=".6"/><path d="M10.4 14a2.2 2.2 0 0 0 3.2 0"/></symbol>
+    <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12.5 3c.7 3.3 5.5 5 5.5 10.3a6 6 0 0 1-12 0c0-2 .8-3.5 2-4.9.4 1.4 1.1 2.1 2 2.3-.3-2.9.5-5.6 2.5-7.7z"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></symbol>
+    <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 10v.01M15 10v.01M8.5 14a4.2 4.2 0 0 0 7 0"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
@@ -455,6 +459,11 @@
           <h2 class="section-title">Amis <span class="num fr-count" id="fr-count"></span></h2>
           <ul class="fr-grid" id="fr-list"></ul>
           <div class="fr-empty" id="fr-empty" hidden><img src="img/peek.webp" alt="" /><b>Pas encore d’amis</b><span>Ajoute quelqu’un avec son pseudo pour voir son Konverto et lui envoyer des fichiers</span></div>
+          <div class="fr-block" id="fr-groups" hidden>
+            <div class="fr-head"><h2 class="section-title">Groupes</h2><button class="btn ghost sm" id="gr-new" type="button"><svg class="ic sm"><use href="#i-users"/></svg>Nouveau groupe</button></div>
+            <ul class="fr-list" id="fr-group-list"></ul>
+            <p class="fr-meet-none" id="gr-none">Crée un groupe pour écrire à plusieurs amis en même temps</p>
+          </div>
           <div class="fr-block" id="fr-meet">
             <h2 class="section-title">Tu les connais peut-être</h2>
             <label class="panel-card fr-meet-row"><div class="row-text"><b>Suggestions d’amis</b><span>Tu vois les amis de tes amis, et ils peuvent te voir aussi. Seuls ton pseudo et ton Konverto sont montrés.</span></div><input type="checkbox" class="switch" id="fr-meet-on" /></label>
@@ -463,7 +472,7 @@
           </div>
           <div class="fr-block" id="fr-sent" hidden><h2 class="section-title">Demandes envoyées</h2><ul class="fr-list" id="fr-sent-list"></ul></div>
           <div class="fr-block" id="fr-blocked" hidden><h2 class="section-title">Personnes bloquées</h2><ul class="fr-list" id="fr-blocked-list"></ul></div>
-          <p class="fr-note"><svg class="ic sm"><use href="#i-lock"/></svg><span>« Envoyer un fichier » passe directement de ton appareil à celui de ton ami, avec Konvert ouvert des deux côtés. Les messages, images et petits fichiers de vos discussions sont gardés en ligne, et seuls vous deux pouvez les voir dans Konvert.</span></p>
+          <p class="fr-note"><svg class="ic sm"><use href="#i-lock"/></svg><span>« Envoyer un fichier » passe directement de ton appareil à celui de ton ami, avec Konvert ouvert des deux côtés. Les messages, images et petits fichiers de vos discussions sont gardés en ligne, et seuls ceux qui y participent peuvent les voir dans Konvert.</span></p>
         </div>
       </section>
 
@@ -489,6 +498,11 @@
           <span class="chest-mini" id="chest-mini"></span>
           <div class="chest-text"><h2 id="chest-title"></h2><span id="chest-sub"></span></div>
           <button class="btn primary" id="chest-open" type="button">Ouvrir un coffre</button>
+        </section>
+        <section class="streak panel-card" id="streak">
+          <span class="streak-flame"><svg class="ic"><use href="#i-flame"/></svg><b class="num" id="streak-n">0</b></span>
+          <div class="chest-text"><h2 id="streak-title"></h2><span id="streak-sub"></span></div>
+          <ol class="streak-week" id="streak-week"></ol>
         </section>
         <section class="weekly panel-card" id="fame-weekly">
           <div class="weekly-head">
@@ -1073,10 +1087,24 @@
   </div>
   <div class="modal" id="chat-modal" hidden>
     <div class="modal-card chat-card" role="dialog" aria-modal="true" aria-labelledby="chat-title">
-      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <ol class="chat-list" id="chat-list" aria-live="polite" tabindex="0"></ol>
       <p class="chat-none" id="chat-none" hidden>Pas encore de message. Dis-lui bonjour.</p>
-      <form class="chat-form" id="chat-form"><button class="btn ghost sm chat-clip" id="chat-clip" type="button" aria-label="Envoyer une image ou un fichier" title="Envoyer une image ou un fichier"><svg class="ic sm"><use href="#i-attach"/></svg></button><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Écris un message" aria-label="Ton message"></textarea><button class="btn primary sm" type="submit" aria-label="Envoyer" title="Envoyer"><svg class="ic sm"><use href="#i-send"/></svg></button></form>
+      <form class="chat-form" id="chat-form"><button class="btn ghost sm chat-clip" id="chat-clip" type="button" aria-label="Envoyer une image ou un fichier" title="Envoyer une image ou un fichier"><svg class="ic sm"><use href="#i-attach"/></svg></button><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Écris un message" aria-label="Ton message"></textarea><button class="btn ghost sm chat-clip" id="chat-mic" type="button" aria-label="Enregistrer un message vocal" title="Enregistrer un message vocal"><svg class="ic sm"><use href="#i-mic"/></svg></button><button class="btn primary sm" type="submit" aria-label="Envoyer" title="Envoyer"><svg class="ic sm"><use href="#i-send"/></svg></button></form>
+      <div class="chat-rec" id="chat-rec" hidden><button class="btn ghost sm chat-clip" id="rec-drop" type="button" aria-label="Jeter l’enregistrement" title="Jeter l’enregistrement"><svg class="ic sm"><use href="#i-trash"/></svg></button><span class="rec-dot"></span><time id="rec-time" translate="no">0:00</time><span class="rec-line" id="rec-line" aria-hidden="true"></span><button class="btn primary sm" id="rec-send" type="button" aria-label="Envoyer le message vocal" title="Envoyer le message vocal"><svg class="ic sm"><use href="#i-send"/></svg></button></div>
+    </div>
+  </div>
+  <div class="modal" id="group-modal" hidden>
+    <div class="modal-card group-card" role="dialog" aria-modal="true" aria-labelledby="gr-title">
+      <div class="modal-head"><h2 id="gr-title"></h2><button class="icon-btn" id="gr-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <form class="gr-name" id="gr-form"><input id="gr-name" type="text" maxlength="40" placeholder="Nom du groupe" aria-label="Nom du groupe" autocomplete="off" /><button class="btn ghost sm" id="gr-rename" type="submit">Renommer</button></form>
+      <div class="gr-scroll">
+        <div id="gr-in"><h3 class="gr-sub">Dans le groupe</h3><ul class="fr-list" id="gr-members"></ul></div>
+        <h3 class="gr-sub" id="gr-more">Ajouter des amis</h3>
+        <ul class="fr-list" id="gr-friends"></ul>
+        <p class="fr-meet-none" id="gr-alone" hidden></p>
+      </div>
+      <div class="gr-end"><button class="btn ghost sm" id="gr-leave" type="button">Quitter le groupe</button><button class="btn primary sm" id="gr-make" type="button">Créer le groupe</button></div>
     </div>
   </div>
   <div class="modal" id="pic-modal" hidden>
@@ -1113,6 +1141,17 @@
       <div class="modal-foot">
         <button class="btn ghost" id="pl-cancel" type="button">Annuler</button>
         <button class="btn primary" id="pl-ok" type="button">Télécharger</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="dup-modal" hidden>
+    <div class="modal-card dup-card" role="dialog" aria-modal="true" aria-labelledby="dup-title">
+      <div class="modal-head"><h2 id="dup-title"></h2><button class="icon-btn" id="dup-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <ul class="dup-list" id="dup-list"></ul>
+      <div class="modal-foot">
+        <button class="btn ghost" id="dup-again" type="button">Télécharger quand même</button>
+        <button class="btn primary" id="dup-skip" type="button"></button>
       </div>
     </div>
   </div>
@@ -1174,6 +1213,7 @@
   <script src="wardrobe.js"></script>
   <script src="extra.js"></script>
   <script src="progress.js"></script>
+  <script src="chat-kit.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

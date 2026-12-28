@@ -54,6 +54,8 @@ type R<T> = Result<T, Fail>;
 
 #[path = "social.rs"]
 pub mod social;
+#[path = "groups.rs"]
+pub mod groups;
 
 #[derive(Default)]
 struct State {
@@ -243,7 +245,16 @@ fn from_fields(f: &Value) -> Map<String, Value> {
     f.as_object()
         .into_iter()
         .flatten()
-        .map(|(k, v)| (k.clone(), v.get("stringValue").or(v.get("timestampValue")).cloned().unwrap_or(json!(""))))
+        .map(|(k, v)| {
+            let v = if let Some(l) = v.get("arrayValue") {
+                Value::Array(l["values"].as_array().into_iter().flatten().filter_map(|x| x.get("stringValue").cloned()).collect())
+            } else if let Some(m) = v.get("mapValue") {
+                Value::Object(from_fields(&m["fields"]))
+            } else {
+                v.get("stringValue").or(v.get("timestampValue")).cloned().unwrap_or(json!(""))
+            };
+            (k.clone(), v)
+        })
         .collect()
 }
 async fn get_doc(p: &str, tok: Option<&str>) -> R<Option<Map<String, Value>>> {
@@ -738,9 +749,12 @@ fn check_id(id: &str) -> R<()> {
 }
 /// Documents of a collection where one field equals a value
 async fn query(collection: &str, field: &str, value: &str, tok: &str) -> R<Vec<(String, Map<String, Value>)>> {
+    query_op(collection, field, "EQUAL", value, tok).await
+}
+async fn query_op(collection: &str, field: &str, op: &str, value: &str, tok: &str) -> R<Vec<(String, Map<String, Value>)>> {
     let body = json!({ "structuredQuery": {
         "from": [{ "collectionId": collection }],
-        "where": { "fieldFilter": { "field": { "fieldPath": field }, "op": "EQUAL", "value": sv(value) } },
+        "where": { "fieldFilter": { "field": { "fieldPath": field }, "op": op, "value": sv(value) } },
         "limit": 200
     }});
     let r = post(&format!("{}:runQuery", root()), &body, Some(tok)).await?;
@@ -776,13 +790,14 @@ pub async fn friends_state() -> R<Value> {
     let tok = token().await?;
     let me = uid();
     let _ = social::publish_card(&tok).await; // friends see my profile
-    let (fa, fb, inc, out, tr, unread) = tokio::join!(
+    let (fa, fb, inc, out, tr, unread, groups) = tokio::join!(
         query("friends", "a", &me, &tok),
         query("friends", "b", &me, &tok),
         query("requests", "to", &me, &tok),
         query("requests", "from", &me, &tok),
         query("transfers", "to", &me, &tok),
         social::unread(&me, &tok),
+        groups::mine(&me, &tok),
     );
     let mut friends = vec![];
     for (_, d) in fa?.into_iter().chain(fb?) {
@@ -819,7 +834,7 @@ pub async fn friends_state() -> R<Value> {
         }
         transfers.push(json!({ "id": id, "from": js_str(d.get("from")), "fromPseudo": js_str(d.get("fromPseudo")), "name": js_str(d.get("name")), "size": js_str(d.get("size")).parse::<i64>().unwrap_or(0), "at": at }));
     }
-    Ok(json!({ "friends": friends, "incoming": incoming, "outgoing": outgoing, "transfers": transfers }))
+    Ok(json!({ "friends": friends, "incoming": incoming, "outgoing": outgoing, "transfers": transfers, "groups": groups }))
 }
 async fn get_doc_owned(p: String, tok: String) -> R<Option<Map<String, Value>>> {
     get_doc(&p, Some(&tok)).await

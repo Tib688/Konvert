@@ -104,6 +104,7 @@ window.people = (() => {
     at = Date.now();
     try {
       const blocked = await find('blocks', 'from', K.ses.uid);
+      K.blocked = new Set(blocked.map((b) => b.to));
       on = await agreed(K.ses.uid);
       let list = [];
       if (on) {

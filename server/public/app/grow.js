@@ -21,7 +21,7 @@ window.grow = (() => {
   let page = null; // page ouverte qui montre la progression
   const store = () => { try { localStorage[own(K.ses.uid)] = JSON.stringify({ d, seen, fresh, ready, role, extras }); } catch { /* plein : le compte garde tout */ } };
 
-  const items = () => W.owned(fame.done, [...(d.seasonal || []), ...(d.weeklyItems || []), ...(d.chestItems || []).filter((id) => W.ITEMS[id])]);
+  const items = () => W.owned(fame.done, [...(d.seasonal || []), ...(d.weeklyItems || []), ...(d.streakItems || []), ...(d.chestItems || []).filter((id) => W.ITEMS[id])]);
   // Les skins d'admin et d'owner suivent le rôle du compte
   const skins = () => new Set([...(d.chestItems || []).filter((id) => W.SKINS[id] && !W.SKINS[id].role), ...(d.extraSkins || []),
     ...(role ? [...Object.keys(W.SKINS).filter((id) => !W.SKINS[id].role), ...extras, 'admin'] : []), ...(role === 'owner' ? ['owner'] : [])]);
@@ -76,6 +76,9 @@ window.grow = (() => {
       d.weeklyItems = [...new Set([...(d.weeklyItems || []), wk.item])];
       fresh.push(wk.item);
     }
+    const run = W.streakOf(d.stats.days);
+    const fire = run.today ? W.STREAK.filter((r) => run.n >= r.days && !(d.streakItems || []).includes(r.item)).map((r) => r.item) : [];
+    if (fire.length) { d.streakItems = [...(d.streakItems || []), ...fire]; fresh.push(...fire); }
     levelled();
     const had = left();
     if (!d.chests) d.chests = { base: Math.max(0, earned() - 5), opened: 0 };
@@ -85,6 +88,7 @@ window.grow = (() => {
       const says = won.length > 2 ? [t(`${won.length} succès débloqués grâce à ce que tu as déjà fait !`)] : won.map((x) => `${t('Succès débloqué')} : ${t(x.name)}`);
       if (all) says.push(t('Semaine réussie !'));
       else says.push(...did.map((c) => t(`Défi de la semaine réussi : ${c.desc} · +${W.WEEKLY_XP} XP`)));
+      if (fire.length) says.push(t(`${run.n} jours d’affilée : Konverto a un nouvel habit de feu`));
       if (left() > had) says.push(t(left() === 1 ? 'Un coffre surprise t’attend dans le Hall of Fame' : `${left()} coffres surprises t’attendent dans le Hall of Fame`));
       says.forEach((s, i) => setTimeout(() => toast(s), i * 2600));
     }
@@ -242,6 +246,25 @@ window.grow = (() => {
       chest.append(cw);
       if (n) chest.append(button('btn sm', t('Ouvrir'), openChest));
 
+      const run = W.streakOf(d.stats.days);
+      const fire = el('div', `card streak${run.today ? ' on' : ''}`);
+      const flame = el('span', 'flame');
+      flame.innerHTML = ic('flame');
+      flame.append(el('b', '', String(run.n)));
+      const fw = el('div');
+      const wait = run.next && run.next.days - run.n;
+      fw.append(el('b', '', t(run.n > 1 ? `${run.n} jours d’affilée` : run.n ? 'Premier jour de ta série' : 'Série de jours')),
+        el('span', 'small', t(!run.next ? 'Tu as gagné tous les habits de feu. Konverto garde ta flamme !' : wait === 1 ? 'Reviens demain : un nouvel habit t’attend' : `Ouvre Konvert chaque jour : un nouvel habit dans ${wait} jours`)));
+      const dots = el('ol');
+      dots.append(...run.week.map((x) => {
+        const li = el('li', x.on ? 'on' : '');
+        const [y, m, day] = x.day.split('-').map(Number);
+        li.innerHTML = `<i>${x.on ? ic('check') : ''}</i>`;
+        li.append(el('span', '', new Date(y, m - 1, day).toLocaleDateString(window.KV_LOCALE, { weekday: 'narrow' })));
+        return li;
+      }));
+      fire.append(flame, fw, dots);
+
       const { wk, ws } = week();
       const hours = Math.max(0, Math.floor((wk.ends - Date.now()) / 36e5));
       const time = hours >= 24 ? `${Math.floor(hours / 24)} j ${hours % 24} h` : hours ? `${hours} h` : 'moins d’une heure';
@@ -280,7 +303,7 @@ window.grow = (() => {
         li.append(w);
         return li;
       }));
-      body.append(top, chest, ui.head('Défis de la semaine'), ui.note(`Nouveaux défis dans ${time}`), list, prize, ui.head(`${t('Succès')} · ${fame.done.length} / ${W.TROPHIES.length}`), chips, grid);
+      body.append(top, chest, fire, ui.head('Défis de la semaine'), ui.note(`Nouveaux défis dans ${time}`), list, prize, ui.head(`${t('Succès')} · ${fame.done.length} / ${W.TROPHIES.length}`), chips, grid);
     }, () => { page = null; });
     syncNow();
   }

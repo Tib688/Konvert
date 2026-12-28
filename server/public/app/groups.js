@@ -1,0 +1,184 @@
+// Groupes : écrire à plusieurs amis à la fois. On y ajoute ses amis, une personne à la fois (la base vérifie chaque amitié).
+window.groups = (() => {
+  const K = window.Konvert;
+  const { t, $, get, put, del, commit, find, toast, ask, token, BASE, NAME, plain, row, fresh } = K;
+  const { open, ui, menu, input } = window.pages;
+  const { el } = ui;
+  const MAX = 20;
+  const path = (id) => `groups/${id}`;
+  const gone = () => new Error('Ce groupe n’existe plus');
+  let list = [];
+
+  async function load() {
+    const me = K.ses.uid;
+    // Vide tant que la base ne connaît pas les groupes
+    const l = await find('groups', 'members', me, 'ARRAY_CONTAINS').catch((e) => { if (e.status === 403) return []; throw e; });
+    list = l.map((g) => ({ ...g, unread: g.unread.includes(me) })).sort((a, b) => Date.parse(b.last) - Date.parse(a.last));
+    return list;
+  }
+  const one = (id) => list.find((g) => g.id === id);
+  const room = (id) => { const g = one(id); return g && { uid: g.id, group: true, pseudo: g.name }; };
+  const names = (id) => { const g = one(id); return g ? g.members.map((u) => (u === K.ses.uid ? t('Toi') : `@${g.names[u]}`)).join(', ') : ''; };
+
+  // Change le groupe à partir de ce qu'il est maintenant ; recommence si quelqu'un vient de le changer
+  async function change(id, edit) {
+    for (let i = 0; i < 4; i++) {
+      const d = await ask(`${BASE}/${path(id)}`, null, 'GET', await token()).catch((e) => { throw e.status === 404 || e.status === 403 ? gone() : e; });
+      const o = edit(plain(d));
+      try { return await commit([{ ...put(path(id), o), updateMask: { fieldPaths: Object.keys(o) }, currentDocument: { updateTime: d.updateTime } }]); } catch (e) { if (e.status !== 400 && e.status !== 409) throw e; }
+    }
+    throw new Error('Le groupe vient de changer, réessaie');
+  }
+  const only = (g, l) => Object.fromEntries(l.map((u) => [u, g.names[u]]));
+  async function add(id, f) {
+    const pseudo = K.looks.get(f.uid)?.pseudo || f.pseudo; // celui d'aujourd'hui
+    await change(id, (g) => {
+      if (g.members.includes(f.uid)) throw new Error('Cette personne est déjà dans le groupe');
+      if (g.members.length >= MAX) throw new Error('Ce groupe est complet : 20 personnes au maximum');
+      const members = [...g.members, f.uid];
+      return { members, names: { ...only(g, g.members), [f.uid]: pseudo }, unread: [...g.unread, f.uid] };
+    }).catch((e) => { throw e.status === 403 ? new Error('Tu peux seulement ajouter tes amis') : e; });
+  }
+  // Retirer quelqu'un, ou partir. Le dernier efface le groupe et ses messages.
+  async function remove(id, uid) {
+    const g = await get(path(id));
+    if (!g) throw gone();
+    if (g.members.length === 1 && g.members[0] === uid) {
+      for (let i = 0; i < 40; i++) {
+        const r = await ask(`${BASE}/${path(id)}/messages?pageSize=100&mask.fieldPaths=from`, null, 'GET', await token());
+        const l = (r.documents || []).map((d) => ({ delete: d.name }));
+        if (!l.length) break;
+        for (let k = 0; k < l.length; k += 8) await commit(l.slice(k, k + 8));
+      }
+      return commit([del(path(id))]);
+    }
+    return change(id, (x) => {
+      const members = x.members.filter((u) => u !== uid);
+      return { members, names: only(x, members), unread: x.unread.filter((u) => u !== uid), owner: x.owner === uid ? members[0] : x.owner };
+    });
+  }
+  const seen = (id) => { const g = one(id); if (g) g.unread = false; return commit([{ ...put(path(id), {}), updateMask: {}, updateTransforms: [{ fieldPath: 'unread', removeAllFromArray: { values: [{ stringValue: K.ses.uid }] } }], currentDocument: { exists: true } }]); };
+  async function deliver(f, id, o) {
+    const me = K.ses.uid;
+    const by = K.ses.me.pseudo;
+    for (let i = 0; ; i++) {
+      const g = await get(path(f.uid)).catch((e) => { throw e.status === 403 ? new Error('Tu n’es plus dans ce groupe') : e; });
+      if (!g) throw gone();
+      if (g.names[me] !== by) await change(f.uid, (x) => ({ names: { ...only(x, x.members), [me]: by } }));
+      const others = g.members.filter((u) => u !== me).map((u) => ({ stringValue: u }));
+      try {
+        const r = await commit([
+          put(`${path(f.uid)}/messages/${id}`, { from: me, by, ...o }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }),
+          { ...put(path(f.uid), {}), updateMask: {}, currentDocument: { exists: true }, updateTransforms: [{ fieldPath: 'last', setToServerValue: 'REQUEST_TIME' }, ...(others.length ? [{ fieldPath: 'unread', appendMissingElements: { values: others } }] : [])] },
+        ]);
+        window.pings.ring(token, { kind: 'group', to: f.uid });
+        return r.writeResults[0].transformResults[0].timestampValue;
+      } catch (e) { if (e.status !== 403) throw e; if (i) throw new Error('Tu n’es plus dans ce groupe'); } // quelqu'un est peut-être parti au même moment
+    }
+  }
+
+  /* ---------- À l'écran ---------- */
+  function draw() {
+    const box = $('#groups');
+    if (!K.pals.length && !list.length) return box.replaceChildren();
+    const ul = el('ul', 'list');
+    ul.append(...list.map((g) => {
+      const li = row(g.name, g.unread ? t('Nouveau message') : names(g.id), [['Écrire au groupe', 'btn sm ghost', () => K.openChat(room(g.id))]], true);
+      $('.av', li).innerHTML = ui.ic('users');
+      $('.btn', li).innerHTML = ui.ic('send');
+      $('.btn', li).setAttribute('aria-label', t('Écrire au groupe'));
+      const b = el('button', 'open');
+      b.type = 'button';
+      b.setAttribute('aria-label', g.name);
+      b.addEventListener('click', () => page(g.id));
+      li.prepend(b);
+      return fresh(g.id, li);
+    }));
+    box.replaceChildren(ui.head('Groupes'), ul, ui.group(ui.line('Nouveau groupe', 'Écris à plusieurs amis en même temps', make, { icon: 'plus' })));
+    if (shown && !one(shown.id)) shown.page.close(); else shown?.page.draw();
+  }
+  const pal = (f) => { const li = row(`@${f.pseudo}`, `${t('Niveau')} ${K.looks.get(f.uid)?.level || 1}`, [], true); window.people.paint($('.av', li), K.looks.get(f.uid)?.look); return li; };
+
+  function make() {
+    const who = new Set();
+    const p = open('Nouveau groupe', (body) => {
+      const f = el('form', 'fields');
+      const i = Object.assign(el('input'), { maxLength: 40, placeholder: t('Nom du groupe') });
+      i.setAttribute('aria-label', t('Nom du groupe'));
+      const ul = el('ul', 'list pickers');
+      ul.append(...K.pals.map((x) => {
+        const li = pal(x);
+        const b = el('button', 'open');
+        b.type = 'button';
+        b.setAttribute('role', 'checkbox');
+        b.setAttribute('aria-checked', 'false');
+        b.setAttribute('aria-label', `@${x.pseudo}`);
+        b.addEventListener('click', () => { const on = !who.has(x.uid); who[on ? 'add' : 'delete'](x.uid); b.setAttribute('aria-checked', on); });
+        li.prepend(b);
+        li.insertAdjacentHTML('beforeend', `<i class="tick">${ui.ic('check')}</i>`);
+        return li;
+      }));
+      const go = el('button', 'btn wide', t('Créer le groupe'));
+      f.append(i, ui.head('Choisis tes amis'), ul, go);
+      if (!K.pals.length) f.append(ui.note('Ajoute d’abord des amis pour créer un groupe'));
+      f.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = i.value.trim().replace(/\s+/g, ' ');
+        if (!name) { i.focus(); return toast('Donne un nom au groupe'); }
+        if (!who.size) return toast('Choisis au moins un ami');
+        if (who.size >= MAX) return toast('Un groupe peut réunir 20 personnes au maximum');
+        go.disabled = true;
+        try {
+          const me = K.ses.uid;
+          const id = `g-${crypto.randomUUID().replaceAll('-', '')}`;
+          await commit([put(path(id), { name, owner: me, members: [me], names: { [me]: K.ses.me.pseudo }, unread: [] }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'last', setToServerValue: 'REQUEST_TIME' }] })]);
+          let lost = 0;
+          for (const x of K.pals.filter((y) => who.has(y.uid))) await add(id, x).catch(() => { lost++; });
+          if (lost) toast(lost > 1 ? `${lost} amis n’ont pas pu être ajoutés` : 'Un ami n’a pas pu être ajouté');
+          await K.loadFriends();
+          await p.close();
+          if (one(id)) K.openChat(room(id));
+        } catch (x) { toast(x.status === 403 ? 'Les groupes ne sont pas encore ouverts. Réessaie un peu plus tard.' : x.message); }
+        go.disabled = false;
+      });
+      body.append(f);
+    });
+  }
+
+  let shown = null;
+  async function page(id) {
+    if (K.who) await K.closeChat();
+    if (!one(id)) return;
+    const again = async (fn, ok) => { await fn(); if (ok) toast(ok); await K.loadFriends(); };
+    const p = open(one(id).name, (body) => {
+      const g = one(id);
+      if (!g) return;
+      const me = K.ses.uid;
+      const mine = g.owner === me;
+      const title = body.parentNode.querySelector('.title');
+      title.textContent = g.name;
+      const ul = el('ul', 'list');
+      ul.append(...g.members.map((u) => {
+        const f = K.pals.find((x) => x.uid === u);
+        const acts = [];
+        if (u !== me && !f) acts.push(['Ajouter', 'btn sm ghost', () => K.addFriend(g.names[u])]);
+        if (mine && u !== me) acts.push(['Retirer', 'x', () => menu(`@${g.names[u]}`, [['Retirer du groupe', () => again(() => remove(id, u), t(`@${g.names[u]} n’est plus dans le groupe`)), true]])]);
+        const li = row(`@${g.names[u]}`, t(u === g.owner ? 'A créé le groupe' : u === me ? 'Toi' : f ? 'Ton ami' : 'Pas encore ton ami'), acts, true);
+        if (f) window.people.paint($('.av', li), K.looks.get(u)?.look);
+        return li;
+      }));
+      const others = K.pals.filter((f) => !g.members.includes(f.uid));
+      const more = el('ul', 'list');
+      more.append(...others.map((f) => { const li = pal(f); li.append(ui.button('btn sm ghost', t('Ajouter'), () => again(() => add(id, f), t(`@${f.pseudo} est dans le groupe`)))); return li; }));
+      body.append(ui.button('btn wide', t('Écrire au groupe'), async () => { await p.close(); K.openChat(room(id)); }), ui.head('Dans le groupe'), ul);
+      if (others.length) body.append(ui.head('Ajouter des amis'), more);
+      if (mine) body.append(ui.button('btn ghost wide', t('Renommer le groupe'), async () => {
+        const name = (await input('Nom du groupe', g.name))?.replace(/\s+/g, ' ').slice(0, 40);
+        if (name && name !== g.name) await again(() => change(id, () => ({ name })), t('Groupe renommé'));
+      }));
+      body.append(ui.button('btn ghost wide bad', t('Quitter le groupe'), () => menu(g.name, [['Quitter le groupe', async () => { shown = null; await remove(id, me); await p.close(); toast(t(`Tu as quitté « ${g.name} »`)); K.loadFriends(); }, true]])));
+    }, () => { if (shown?.page === p) shown = null; });
+    shown = { id, page: p };
+  }
+  return { load, draw, page, room, names, get: one, seen, deliver };
+})();

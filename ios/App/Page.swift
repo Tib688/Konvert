@@ -109,6 +109,10 @@ extension Page: WKNavigationDelegate, WKUIDelegate {
         if (error as NSError).code != NSURLErrorCancelled { offline = true }
     }
 
+    // The page asks for the microphone for voice messages; iOS then asks the person once
+    func webView(_ web: WKWebView, decideMediaCapturePermissionsFor origin: WKSecurityOrigin, initiatedBy frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        type == .microphone && frame.isMainFrame ? .grant : .deny
+    }
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) { web.reload() }
 }
 

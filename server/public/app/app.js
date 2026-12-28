@@ -66,8 +66,11 @@
     return ses.id;
   }
   const enc = (p) => p.replaceAll(':', '%3A');
-  const str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { stringValue: String(v) }]));
-  const plain = (d) => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, v.stringValue ?? v.timestampValue ?? ''])) });
+  // Du texte partout, sauf les listes (membres d'un groupe) et les tableaux de noms
+  const val = (v) => (Array.isArray(v) ? { arrayValue: { values: v.map(val) } } : v && typeof v === 'object' ? { mapValue: { fields: str(v) } } : { stringValue: String(v) });
+  const str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)]));
+  const read = (v) => (v.arrayValue ? (v.arrayValue.values || []).map(read) : v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, read(x)])) : v.stringValue ?? v.timestampValue ?? '');
+  const plain = (d) => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, read(v)])) });
   const get = async (p) => ask(`${BASE}/${enc(p)}`, null, 'GET', await token()).then(plain, (e) => { if (e.status === 404) return null; throw e; });
   const commit = async (writes) => ask(`${BASE}:commit`, { writes }, 'POST', await token());
   const put = (p, o, more) => ({ update: { name: `${NAME}/${p}`, fields: str(o) }, ...more });
@@ -75,8 +78,8 @@
   const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result.split(',')[1] || ''); r.onerror = () => rej(new Error('Le fichier n’a pas pu être lu')); r.readAsDataURL(blob); });
   const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   const del = (p) => ({ delete: `${NAME}/${p}` });
-  const find = async (from, field, value) => {
-    const rows = await ask(`${BASE}:runQuery`, { structuredQuery: { from: [{ collectionId: from }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } }, limit: 200 } }, 'POST', await token());
+  const find = async (from, field, value, op = 'EQUAL') => {
+    const rows = await ask(`${BASE}:runQuery`, { structuredQuery: { from: [{ collectionId: from }], where: { fieldFilter: { field: { fieldPath: field }, op, value: { stringValue: value } } }, limit: 200 } }, 'POST', await token());
     return rows.filter((r) => r.document).map((r) => plain(r.document));
   };
   const pair = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
@@ -211,7 +214,7 @@
       try {
         if (view === 'dl' || working()) await loadLinks();
         if (view === 'fr' && !who) await loadFriends();
-        else if (!who) $('#dot').hidden = !(await find('chats', 'unreadFor', ses.uid)).length;
+        else if (!who) $('#dot').hidden = !(await find('chats', 'unreadFor', ses.uid)).length && !(await window.groups.load()).some((g) => g.unread);
       } catch { /* on réessaie au prochain tour */ }
     }
     if (mine !== turn) return;
@@ -526,7 +529,7 @@
   let pals = [];
   async function loadFriends() {
     const me = ses.uid;
-    const [a, b, asks, unread, sends, sent] = await Promise.all([find('friends', 'a', me), find('friends', 'b', me), find('requests', 'to', me), find('chats', 'unreadFor', me), find('transfers', 'to', me), find('requests', 'from', me)]);
+    const [a, b, asks, unread, sends, sent, rooms] = await Promise.all([find('friends', 'a', me), find('friends', 'b', me), find('requests', 'to', me), find('chats', 'unreadFor', me), find('transfers', 'to', me), find('requests', 'from', me), window.groups.load()]);
     if (!ses) return;
     offers = sends.filter((x) => x.status === 'offer' && Date.now() - x.at < 6 * 60e3);
     paintMoves();
@@ -534,7 +537,7 @@
     const list = pals = [...a.map((d) => ({ uid: d.b, pseudo: d.pb })), ...b.map((d) => ({ uid: d.a, pseudo: d.pa }))].sort((x, y) => x.pseudo.localeCompare(y.pseudo));
     await Promise.all(list.filter((f) => !looks.has(f.uid)).map(async (f) => looks.set(f.uid, (await get(`looks/${f.uid}`).catch(() => null)) || {})));
     const wrote = new Set(unread.map((c) => (c.a === me ? c.b : c.a)));
-    $('#dot').hidden = !wrote.size && !asks.length && !offers.length;
+    $('#dot').hidden = !wrote.size && !asks.length && !offers.length && !rooms.some((g) => g.unread);
     $('#fr-none').hidden = list.length + asks.length > 0;
     $('#asks').replaceChildren(...asks.map((r) => fresh(`ask-${r.from}`, row(`@${r.fromPseudo}`, t('Veut être ton ami'), [
       ['Accepter', 'btn sm', async () => {
@@ -558,6 +561,7 @@
       li.prepend(who);
       window.people.paint($('.av', li), f.look);
     });
+    window.groups.draw();
     fire('friends', { friends: list, known: [...asks.map((r) => r.from), ...sent.map((r) => r.to)] });
   }
   busy($('#f-add'), async () => {
@@ -676,7 +680,7 @@
   function attached(m) {
     try {
       const f = JSON.parse(m.file);
-      if (f.p >= 1 && f.p <= 17 && f.s <= MAX) return { name: String(f.n).slice(0, 200), size: +f.s, image: f.k === 'image', parts: Math.floor(f.p), w: +f.w || 0, h: +f.h || 0 };
+      if (f.p >= 1 && f.p <= 17 && f.s <= MAX) return { name: String(f.n).slice(0, 200), size: +f.s, image: f.k === 'image', voice: f.k === 'voice', d: Math.min(180, +f.d || 1), l: String(f.l || '').replace(/\D/g, '').slice(0, 40), parts: Math.floor(f.p), w: +f.w || 0, h: +f.h || 0 };
     } catch { /* message sans fichier */ }
     return null;
   }
@@ -703,25 +707,38 @@
     } catch { /* image illisible : elle part comme un fichier */ } finally { URL.revokeObjectURL(url); }
     return null;
   }
-  async function attach(f, file) {
+  // Écrire un message dans la discussion et prévenir : rend l'heure du serveur
+  const room = (f) => (f.group ? `groups/${f.uid}` : `chats/${pair(ses.uid, f.uid)}`);
+  async function deliver(f, id, o) {
+    if (f.group) return window.groups.deliver(f, id, o);
+    const c = pair(ses.uid, f.uid);
+    const [a, b] = c.split('_');
+    const r = await commit([
+      put(`chats/${c}/messages/${id}`, { from: ses.uid, ...o }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }),
+      { ...put(`chats/${c}`, { a, b, unreadFor: f.uid }), updateMask: { fieldPaths: ['a', 'b', 'unreadFor'] } },
+    ]).catch((e) => { throw e.status === 403 ? new Error('Vous n’êtes plus amis') : e; });
+    window.pings.ring(token, { kind: 'message', to: f.uid });
+    return r.writeResults[0].transformResults[0].timestampValue;
+  }
+  async function attach(f, file, spoken) {
     if (!file.size) return toast('Ce fichier est vide');
-    const pic = await lighten(file);
+    const pic = spoken ? null : await lighten(file);
+    if (!pic && file.size > MAX && f.group) return toast('Dans un groupe, un fichier peut faire 10 Mo au maximum');
     if (!pic && file.size > MAX) {
       toast('Gros fichier : il part en direct. Gardez Konvert ouvert tous les deux.');
       return direct(f, file);
     }
     const blob = pic?.blob || file;
     const id = crypto.randomUUID().replaceAll('-', '');
-    const c = pair(ses.uid, f.uid);
-    const [a, b] = c.split('_');
-    const what = { n: (pic?.name || file.name).slice(0, 120), s: blob.size, k: pic ? 'image' : 'file', p: Math.ceil(blob.size / PART), w: pic?.w || 0, h: pic?.h || 0 };
+    const c = f.group ? f.uid : pair(ses.uid, f.uid);
+    const what = { n: (pic?.name || file.name).slice(0, 120), s: blob.size, k: pic ? 'image' : spoken ? 'voice' : 'file', p: Math.ceil(blob.size / PART), w: pic?.w || 0, h: pic?.h || 0, ...spoken };
     blobs.set(id, new File([blob], what.n, { type: blob.type || typeOf(what.n) }));
     const m = { id, from: ses.uid, text: '', file: JSON.stringify(what), at: new Date().toISOString(), up: 0 };
     msgs.push(m);
     if (who === f) paintChat();
     const sent = [];
     try {
-      const until = new Date(Date.now() + (pic ? 30 : 7) * 864e5).toISOString();
+      const until = new Date(Date.now() + (pic || spoken ? 30 : 7) * 864e5).toISOString();
       for (let i = 0; i < what.p; i++) {
         const p = `parts/${id}-${i}`;
         await commit([{ update: { name: `${NAME}/${p}`, fields: { chat: { stringValue: c }, from: { stringValue: ses.uid }, data: { bytesValue: await b64(blob.slice(i * PART, (i + 1) * PART)) }, until: { timestampValue: until } } }, currentDocument: { exists: false } }]);
@@ -730,17 +747,12 @@
         $(`#msgs [data-id="${id}"]`)?.style.setProperty('--p', m.up);
       }
       // Le texte est pour les anciennes versions de Konvert, qui ne connaissent que les messages
-      const r = await commit([
-        put(`chats/${c}/messages/${id}`, { from: ses.uid, text: `📎 ${what.n}`, file: m.file }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }),
-        put(`chats/${c}`, { a, b, unreadFor: f.uid }),
-      ]);
-      m.at = r.writeResults[0].transformResults[0].timestampValue;
+      m.at = await deliver(f, id, { text: spoken ? '🎤 Message vocal' : `📎 ${what.n}`, file: m.file });
       delete m.up;
-      window.pings.ring(token, { kind: 'message', to: f.uid });
     } catch (e) {
       msgs = msgs.filter((x) => x !== m);
       if (sent.length) commit(sent.map(del)).catch(() => {});
-      toast(e.status === 403 ? 'Vous n’êtes plus amis' : e.message);
+      toast(e.status !== 403 ? e.message : f.group ? 'Tu n’es plus dans ce groupe' : 'Vous n’êtes plus amis');
     }
     if (who === f) paintChat();
   }
@@ -764,6 +776,10 @@
   let shown = null;
   let shownMsg = null;
   function bubble(m, a) {
+    if (a.voice) return C.voice({ id: m.id, file: a }, {
+      icon: ui.ic, words: ['Écouter', 'Mettre en pause', 'Avancer dans le message'].map(t), fail: (e) => toast(e.message || 'Ce message vocal n’a pas pu être lu'),
+      load: async () => { const f = await fileOf(m, a); if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(f.type.startsWith('audio/') ? f : new Blob([f], { type: 'audio/mp4' }))); return pictures.get(m.id); },
+    });
     const b = document.createElement('button');
     b.type = 'button';
     if (a.image) {
@@ -778,7 +794,7 @@
       const put = (f) => { if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(f)); img.src = pictures.get(m.id); b.classList.add('ok'); };
       if (blobs.has(m.id)) put(blobs.get(m.id));
       else fileOf(m, a).then(put, () => { b.textContent = t('Image plus disponible'); b.disabled = true; });
-      b.addEventListener('click', () => { if (!pictures.has(m.id)) return; shown = blobs.get(m.id); shownMsg = m; $('#look-del').hidden = m.from !== ses.uid; $('#look img').src = pictures.get(m.id); $('#look').hidden = false; $('#msg').blur(); slide($('#look'), [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], 260); });
+      b.addEventListener('click', () => { if (!pictures.has(m.id)) return; shown = blobs.get(m.id); shownMsg = m; $('#look-del').hidden = !canWipe(m); $('#look img').src = pictures.get(m.id); $('#look').hidden = false; $('#msg').blur(); slide($('#look'), [{ opacity: 0, transform: 'scale(0.94)' }, { opacity: 1, transform: 'none' }], 260); });
       return b;
     }
     b.className = 'doc';
@@ -808,19 +824,27 @@
   });
 
   let who = null;
+  const C = window.KChat;
+  let marks = {}; // réactions : { personne : { message : réaction } }
+  let mark = '';
   let msgs = [];
   let chatTimer = 0;
   async function openChat(f) {
     who = f;
     msgs = [];
-    $('#c-who').textContent = `@${f.pseudo}`;
-    $('#c-bio').textContent = '';
+    marks = {};
+    mark = '';
+    $('#c-who').textContent = f.group ? f.pseudo : `@${f.pseudo}`;
+    $('#c-bio').textContent = f.group ? window.groups.names(f.uid) : '';
+    $('#mic').hidden = !C.canRecord();
+    swap();
     face($('#c-av'), f.pseudo);
     $('#msgs').replaceChildren();
     $('#chat').hidden = false;
     document.body.classList.add('chatting');
     slide($('#chat'), [{ transform: 'translateX(100%)' }, { transform: 'none' }], 420);
-    get(`cards/${f.uid}`).then((c) => { if (who === f && c) { $('#c-bio').textContent = c.bio || c.name; face($('#c-av'), f.pseudo, photoOf(c.avatar)); } }, () => {});
+    if (f.group) $('#c-av').innerHTML = ui.ic('users');
+    else get(`cards/${f.uid}`).then((c) => { if (who === f && c) { $('#c-bio').textContent = c.bio || c.name; face($('#c-av'), f.pseudo, photoOf(c.avatar)); } }, () => {});
     loadChat(true);
   }
   async function loadChat(first) {
@@ -829,18 +853,26 @@
     if (!f) return;
     try {
       if (first || !document.hidden) {
-        const c = pair(ses.uid, f.uid);
-        const flag = await get(`chats/${c}`);
-        const waiting = flag?.unreadFor === ses.uid;
+        const flag = await get(room(f)).catch((e) => { if (f.group && e.status === 403) return null; throw e; });
+        if (who !== f) return;
+        if (f.group && !flag) { toast('Tu n’es plus dans ce groupe'); return closeChat(); }
+        const waiting = f.group ? flag.unread.includes(ses.uid) : flag?.unreadFor === ses.uid;
         // Marqué lu avant de lire : un message arrivé entre-temps sera signalé à nouveau
-        if (waiting) await commit([put(`chats/${c}`, { a: flag.a, b: flag.b, unreadFor: '' })]);
+        if (waiting) await (f.group ? window.groups.seen(f.uid) : commit([{ ...put(room(f), { a: flag.a, b: flag.b, unreadFor: '' }), updateMask: { fieldPaths: ['a', 'b', 'unreadFor'] } }]));
+        const moved = !!flag && (first || (flag.mark || '') !== mark);
+        if (moved) {
+          const r = await ask(`${BASE}/${enc(room(f))}/marks?pageSize=30`, null, 'GET', await token()).catch(() => null);
+          if (who !== f) return;
+          mark = flag.mark || '';
+          if (r) marks = Object.fromEntries((r.documents || []).map((d) => { let l = []; try { l = JSON.parse(plain(d).list); } catch { /* illisible */ } return [plain(d).id, Object.fromEntries((Array.isArray(l) ? l : []).filter(Array.isArray))]; }));
+        }
         if ((waiting || first) && flag) {
-          const r = await ask(`${BASE}/${enc(`chats/${c}`)}/messages?pageSize=${first ? 60 : 20}&orderBy=at%20desc`, null, 'GET', await token());
+          const r = await ask(`${BASE}/${enc(room(f))}/messages?pageSize=${first ? 60 : 20}&orderBy=at%20desc`, null, 'GET', await token());
           if (who !== f) return;
           const known = new Set(msgs.map((m) => m.id));
           msgs = [...msgs, ...(r.documents || []).map(plain).filter((m) => !known.has(m.id))].sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
           paintChat();
-        }
+        } else if (moved) paintChat();
       }
     } catch (e) { if (first) toast(e.message); }
     if (who === f) chatTimer = setTimeout(loadChat, 4000);
@@ -849,60 +881,150 @@
     let day = '';
     const first = !$('#msgs').children.length; // à l'ouverture, seul le panneau glisse
     const out = [];
+    let by = '';
+    const low = first || $('#msgs').scrollHeight - $('#msgs').scrollTop - $('#msgs').clientHeight < 120;
     const li = (cls, text) => { const e = Object.assign(document.createElement('li'), { className: cls, textContent: text }); out.push(e); return e; };
     for (const m of msgs) {
+      if (who?.group && window.Konvert.blocked?.has(m.from)) continue;
       const d = new Date(m.at);
-      const l = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-      if (l !== day) li('day', (day = l));
+      const l = d.toLocaleDateString(window.KV_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+      if (l !== day) { li('day', (day = l)); by = ''; }
+      if (who?.group && m.from !== ses.uid && by !== m.from) li('by', `@${m.by}`);
+      by = m.from;
       const a = attached(m);
       const e = li(`${m.from === ses.uid ? 'mine' : ''}${a ? ' att' : ''}${m.up !== undefined ? ' up' : ''}`, a ? '' : m.text);
       if (a) { e.dataset.id = m.id; e.style.setProperty('--p', m.up || 0); e.append(bubble(m, a)); }
       if (first) seen.add(m.id); else fresh(m.id, e);
-      if (!a && m.from === ses.uid) e.addEventListener('click', () => ownMenu(m));
-      e.title = d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      if (!a) e.addEventListener('click', () => ownMenu(m));
+      else if (m.up === undefined) {
+        const b = ui.button('mood', '', () => ownMenu(m));
+        b.innerHTML = ui.ic('smile');
+        b.setAttribute('aria-label', t('Réagir'));
+        e.append(b);
+      }
+      const got = C.tally(marks, m.id, ses.uid);
+      if (got.length) {
+        e.classList.add('marked');
+        const row = ui.el('span', 'marks');
+        row.append(...got.map((x) => {
+          const b = ui.button(x.mine ? 'mine' : '', '', () => react(m, x.mine ? '' : x.id));
+          b.innerHTML = `<img src="${C.face(x.id)}" alt="${t(C.REACTIONS.find((r) => r[0] === x.id)[1])}">${x.who.length}`;
+          b.addEventListener('click', (ev) => ev.stopPropagation());
+          return b;
+        }));
+        e.append(row);
+      }
+      e.title = d.toLocaleTimeString(window.KV_LOCALE, { hour: '2-digit', minute: '2-digit' });
     }
+    const was = $('#msgs').scrollTop;
     $('#msgs').replaceChildren(...out);
-    $('#msgs').scrollTop = 1e9;
+    if (low || msgs.at(-1)?.from === ses.uid) $('#msgs').scrollTop = 1e9; else $('#msgs').scrollTop = was;
   }
   // Toucher un de ses messages : le copier ou l'effacer pour les deux
   const wipe = (m) => async () => {
     const f = who;
     const parts = attached(m)?.parts || 0;
     if (parts) await commit(Array.from({ length: parts }, (_, i) => del(`parts/${m.id}-${i}`))).catch(() => {});
-    await commit([del(`chats/${pair(ses.uid, f.uid)}/messages/${m.id}`)]);
+    await commit([del(`${room(f)}/messages/${m.id}`)]);
     msgs = msgs.filter((x) => x !== m);
     if (who === f) paintChat();
   };
   function ownMenu(m) {
-    menu(t('Ton message'), [
-      ...(attached(m) ? [] : [['Copier', async () => { await navigator.clipboard.writeText(m.text); toast('Message copié'); }]]),
-      ['Supprimer pour nous deux', wipe(m), true],
-    ]);
+    if (m.up !== undefined) return;
+    const a = attached(m);
+    const mine = marks[ses.uid]?.[m.id];
+    window.pages.sheet((box, close) => {
+      const row = ui.el('div', 'moods');
+      row.append(...C.REACTIONS.map(([id, label]) => {
+        const b = ui.button('', '', () => { close(); return react(m, mine === id ? '' : id); });
+        b.innerHTML = `<img src="${C.face(id)}" alt="">`;
+        b.setAttribute('aria-label', t(label));
+        b.setAttribute('aria-pressed', mine === id);
+        return b;
+      }));
+      box.append(row);
+      const act = (label, fn, bad) => box.append(ui.button(`btn ghost${bad ? ' bad' : ''}`, t(label), async () => { close(); await fn(); }));
+      if (!a) act('Copier', async () => { await navigator.clipboard.writeText(m.text); toast('Message copié'); });
+      if (canWipe(m)) act(who?.group ? 'Supprimer pour tout le monde' : 'Supprimer pour nous deux', wipe(m), true);
+      box.append(ui.button('x', t('Fermer'), close));
+    });
   }
-  $('#f-msg .btn').addEventListener('mousedown', (e) => e.preventDefault()); // le clavier reste ouvert quand on envoie
+  const canWipe = (m) => m.from === ses.uid || (!!who?.group && window.groups.get(who.uid)?.owner === ses.uid);
+  // Chacun garde ses 60 dernières réactions dans sa propre fiche
+  async function react(m, id) {
+    const f = who;
+    const old = marks[ses.uid]?.[m.id];
+    const show1 = (x) => { marks = { ...marks, [ses.uid]: { ...marks[ses.uid], [m.id]: x } }; if (who === f) paintChat(); };
+    show1(id);
+    try {
+      let l = [];
+      try { l = JSON.parse((await get(`${room(f)}/marks/${ses.uid}`))?.list || '[]'); } catch (e) { if (e.status) throw e; }
+      l = l.filter((x) => Array.isArray(x) && x[0] !== m.id);
+      if (id) l.push([m.id, id]);
+      await commit([put(`${room(f)}/marks/${ses.uid}`, { list: JSON.stringify(l.slice(-60)) }), { ...put(room(f), {}), updateMask: {}, updateTransforms: [{ fieldPath: 'mark', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: true } }]);
+    } catch (e) { if (who === f) show1(old); toast(e.message); }
+  }
+
+  /* ---------- Message vocal ---------- */
+  let rec = null;
+  // Rien d'écrit : le micro. Du texte : l'envoi.
+  const swap = () => { const on = !!$('#msg').value.trim() || $('#mic').hidden; $('#send').hidden = !on; $('#mic').classList.toggle('off', on); };
+  $('#msg').addEventListener('input', swap);
+  const recShow = (on) => { $('#rec').hidden = !on; $('#f-msg').classList.toggle('rec', on); $('#rec-line').replaceChildren(); $('#rec-time').textContent = '0:00'; };
+  function recDrop() { rec?.cancel?.(); if (rec) recShow(false); rec = null; }
+  $('#mic').addEventListener('click', async () => {
+    if (rec || !who) return;
+    C.quiet();
+    $('#msg').blur();
+    const mine = rec = {};
+    try {
+      const r = await C.record((s, level) => {
+        $('#rec-time').textContent = C.clock(s);
+        const b = document.createElement('i');
+        b.style.height = `${Math.round(12 + level * 88)}%`;
+        $('#rec-line').append(b);
+        while ($('#rec-line').children.length > 50) $('#rec-line').firstChild.remove();
+        if (s >= C.MAX) toast('3 minutes, c’est le maximum. Tu peux l’envoyer.');
+      });
+      if (rec !== mine) return r.cancel();
+      rec = r;
+      recShow(true);
+    } catch (e) {
+      if (rec === mine) rec = null;
+      toast(e.name === 'NotFoundError' ? 'Aucun micro trouvé' : 'Konvert n’a pas accès au micro. Autorise-le dans les réglages de ton appareil.');
+    }
+  });
+  $('#rec-drop').addEventListener('click', recDrop);
+  $('#rec-send').addEventListener('click', async () => {
+    const f = who;
+    const r = rec;
+    if (!r?.stop || !f) return;
+    rec = null;
+    recShow(false);
+    const v = await r.stop();
+    if (v.short || !v.blob.size) return toast('Trop court : parle un peu plus longtemps');
+    attach(f, new File([v.blob], `${t('Message vocal')}.m4a`, { type: v.blob.type }), { d: v.d, l: v.l });
+  });
+  $('#chat .who').addEventListener('click', () => { if (who?.group) window.groups.page(who.uid); });
+  $('#send').addEventListener('mousedown', (e) => e.preventDefault()); // le clavier reste ouvert quand on envoie
   busy($('#f-msg'), async () => {
     const f = who;
     const text = $('#msg').value.trim();
     if (!text) return;
-    const c = pair(ses.uid, f.uid);
-    const [a, b] = c.split('_');
     const id = crypto.randomUUID().replaceAll('-', '');
-    try {
-      const r = await commit([
-        put(`chats/${c}/messages/${id}`, { from: ses.uid, text }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }),
-        put(`chats/${c}`, { a, b, unreadFor: f.uid }),
-      ]);
-      $('#msg').value = '';
-      window.pings.ring(token, { kind: 'message', to: f.uid });
-      if (who !== f) return;
-      msgs.push({ id, from: ses.uid, text, at: r.writeResults[0].transformResults[0].timestampValue });
-      paintChat();
-      $('#msg').focus();
-    } catch (e) { throw e.status === 403 ? new Error('Vous n’êtes plus amis') : e; }
+    const at = await deliver(f, id, { text });
+    $('#msg').value = '';
+    if (who !== f) return;
+    msgs.push({ id, from: ses.uid, text, at });
+    paintChat();
+    $('#msg').focus();
+    swap();
   });
   async function closeChat(from = 0) {
     if (!who) return;
     who = null;
+    recDrop();
+    C.quiet();
     document.body.classList.remove('chatting');
     clearTimeout(chatTimer);
     $('#msg').blur();
@@ -970,7 +1092,7 @@
     if (o === 'dl' || o === 'fr') { await closeChat(); return show(o); }
     if (who?.uid === o) return loadChat(true);
     if (!pals.length) await loadFriends().catch(() => {});
-    const f = pals.find((x) => x.uid === o);
+    const f = o.startsWith('g-') ? window.groups.room(o) : pals.find((x) => x.uid === o);
     show('fr');
     if (f) openChat(f);
   }
@@ -984,7 +1106,7 @@
   }
   $('#tell-yes').addEventListener('click', () => { $('#tell').hidden = true; ringMe(true); });
   $('#tell-no').addEventListener('click', () => { $('#tell').hidden = true; localStorage.konvertLater = '1'; });
-  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, openChat, ringMe, signOut, pseudoOf, pseudoFree, quick, get ses() { return ses; }, get pals() { return pals; }, get view() { return view; }, looks };
+  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, get ses() { return ses; }, get pals() { return pals; }, get view() { return view; }, looks };
   // Les autres fichiers sont chargés après celui-ci : on démarre quand tout est là
   addEventListener('DOMContentLoaded', () => {
     const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;

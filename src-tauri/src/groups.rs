@@ -1,0 +1,195 @@
+// Group chats: groups/{g-…} with its name, owner, members, their pseudos and who has something to read.
+// The messages and reactions are under it, as in a chat between two friends.
+// People are added one at a time: the rules check that each one is a friend of whoever adds them.
+use super::*;
+use social::ring;
+
+const MAX_PEOPLE: usize = 20;
+const MAX_NAME: usize = 40;
+
+pub fn is(id: &str) -> bool {
+    id.starts_with("g-")
+}
+pub fn has(list: Option<&Value>, who: &str) -> bool {
+    list.and_then(|l| l.as_array()).is_some_and(|l| l.iter().any(|x| x == who))
+}
+fn path(id: &str) -> String {
+    doc_path(&format!("groups/{id}"))
+}
+fn check(id: &str) -> R<()> {
+    check_id(id)?;
+    if is(id) { Ok(()) } else { Err(gone()) }
+}
+fn gone() -> Fail {
+    fail("Ce groupe n’existe plus", "GONE")
+}
+fn people(d: &Map<String, Value>) -> Vec<String> {
+    d.get("members").and_then(|m| m.as_array()).into_iter().flatten().map(|x| js_str(Some(x))).collect()
+}
+fn list(l: &[String]) -> Value {
+    json!({ "arrayValue": { "values": l.iter().map(sv).collect::<Vec<_>>() } })
+}
+fn names(d: &Map<String, Value>, keep: &[String]) -> Map<String, Value> {
+    keep.iter().map(|u| (u.clone(), sv(js_str(d.get("names").and_then(|n| n.get(u)))))).collect()
+}
+fn named(m: Map<String, Value>) -> Value {
+    json!({ "mapValue": { "fields": m } })
+}
+
+/// The groups I am in, the most recent first. None until the database knows about groups.
+pub(super) async fn mine(me: &str, tok: &str) -> Vec<Value> {
+    let mut l: Vec<Value> = query_op("groups", "members", "ARRAY_CONTAINS", me, tok)
+        .await
+        .unwrap_or_default()
+        .iter()
+        .map(|(id, d)| {
+            let who: Vec<Value> = people(d).iter().map(|u| json!({ "uid": u, "pseudo": js_str(d.get("names").and_then(|n| n.get(u))) })).collect();
+            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")) })
+        })
+        .collect();
+    let when = |g: &Value| chrono::DateTime::parse_from_rfc3339(g["last"].as_str().unwrap_or("")).map(|t| t.timestamp_millis()).unwrap_or(0);
+    l.sort_by_key(|g| std::cmp::Reverse(when(g)));
+    l
+}
+fn clean_name(name: &str) -> R<String> {
+    let n = cut(name.split_whitespace().collect::<Vec<_>>().join(" ").as_str(), MAX_NAME);
+    if n.is_empty() { Err(fail("Donne un nom au groupe", "EMPTY")) } else { Ok(n) }
+}
+/// `who`: the friends to add. Someone who could not be added is reported in « missing ».
+pub async fn create(name: &str, who: &Value) -> R<Value> {
+    let name = clean_name(name)?;
+    let pseudo = need_pseudo()?;
+    let tok = token().await?;
+    let me = uid();
+    let id = format!("g-{}", uuid::Uuid::new_v4().simple());
+    let fields = json!({ "name": sv(&name), "owner": sv(&me), "members": list(std::slice::from_ref(&me)), "names": named([(me.clone(), sv(pseudo))].into_iter().collect()), "unread": list(&[]) });
+    commit(json!([{ "update": { "name": path(&id), "fields": fields }, "updateTransforms": [{ "fieldPath": "last", "setToServerValue": "REQUEST_TIME" }], "currentDocument": { "exists": false } }]), &tok).await?;
+    let mut missing = 0;
+    for u in who.as_array().into_iter().flatten().filter_map(|u| u.as_str()) {
+        if add(&id, u).await.is_err() {
+            missing += 1;
+        }
+    }
+    Ok(json!({ "id": id, "missing": missing }))
+}
+
+/// Changes the group from what it is right now; starts again when someone changed it meanwhile
+async fn change(id: &str, edit: impl Fn(&Map<String, Value>) -> R<Value>) -> R<()> {
+    let tok = token().await?;
+    let url = format!("{}/groups/{id}", root());
+    for _ in 0..4 {
+        let d = call(reqwest::Method::GET, &url, Body::None, Some(&tok)).await.map_err(|e| if e.code == "404" || e.code == "NOT_FOUND" || e.code == "PERMISSION_DENIED" { gone() } else { e })?;
+        let fields = edit(&from_fields(&d["fields"]))?;
+        let mask: Vec<&String> = fields.as_object().into_iter().flatten().map(|(k, _)| k).collect();
+        let w = json!([{ "update": { "name": path(id), "fields": fields, }, "updateMask": { "fieldPaths": mask }, "currentDocument": { "updateTime": d["updateTime"] } }]);
+        match commit(w, &tok).await {
+            Err(e) if ["FAILED_PRECONDITION", "ABORTED"].contains(&e.code.as_str()) => continue,
+            r => return r.map(|_| ()),
+        }
+    }
+    Err(fail("Le groupe vient de changer, réessaie", "BUSY"))
+}
+pub async fn add(id: &str, who: &str) -> R<()> {
+    check(id)?;
+    check_id(who)?;
+    let tok = token().await?;
+    // Their pseudo of today: the one kept with the friendship may be old
+    let pseudo = match social::look_cached(who, &tok).await.map(|d| js_str(d.get("pseudo"))).filter(|p| !p.is_empty()) {
+        Some(p) => p,
+        None => js_str(get_doc(&format!("cards/{who}"), Some(&tok)).await.ok().flatten().unwrap_or_default().get("pseudo")),
+    };
+    change(id, |d| {
+        let mut l = people(d);
+        if l.iter().any(|u| u == who) {
+            return Err(fail("Cette personne est déjà dans le groupe", "ALREADY"));
+        }
+        if l.len() >= MAX_PEOPLE {
+            return Err(fail("Ce groupe est complet : 20 personnes au maximum", "FULL"));
+        }
+        let mut n = names(d, &l);
+        n.insert(who.into(), sv(&pseudo));
+        l.push(who.into());
+        let mut unread: Vec<String> = l.iter().filter(|u| has(d.get("unread"), u)).cloned().collect();
+        unread.push(who.into());
+        Ok(json!({ "members": list(&l), "names": named(n), "unread": list(&unread) }))
+    })
+    .await
+    .map_err(|e| if e.code == "PERMISSION_DENIED" { fail("Tu peux seulement ajouter tes amis", "NOT_FRIENDS") } else { e })
+}
+/// Takes someone out (owner only), or leaves. The owner who leaves hands the group over; the last one deletes it.
+pub async fn remove(id: &str, who: &str) -> R<()> {
+    check(id)?;
+    let tok = token().await?;
+    let d = get_doc(&format!("groups/{id}"), Some(&tok)).await?.ok_or_else(gone)?;
+    if people(&d) == [who] {
+        for _ in 0..40 {
+            let r = call(reqwest::Method::GET, &format!("{}/groups/{id}/messages?pageSize=100&mask.fieldPaths=from", root()), Body::None, Some(&tok)).await?;
+            let w: Vec<Value> = r["documents"].as_array().into_iter().flatten().map(|m| json!({ "delete": m["name"] })).collect();
+            if w.is_empty() {
+                break;
+            }
+            for some in w.chunks(8) {
+                commit(json!(some), &tok).await?;
+            }
+        }
+        commit(json!([{ "delete": path(id) }]), &tok).await?;
+        return Ok(());
+    }
+    change(id, |d| {
+        let l: Vec<String> = people(d).into_iter().filter(|u| u != who).collect();
+        let first = l.first().ok_or_else(gone)?;
+        let owner = js_str(d.get("owner"));
+        let unread: Vec<String> = l.iter().filter(|u| has(d.get("unread"), u)).cloned().collect();
+        Ok(json!({ "members": list(&l), "names": named(names(d, &l)), "unread": list(&unread), "owner": sv(if owner == who { first.clone() } else { owner }) }))
+    })
+    .await
+}
+pub async fn rename(id: &str, name: &str) -> R<()> {
+    check(id)?;
+    let name = clean_name(name)?;
+    change(id, |_| Ok(json!({ "name": sv(&name) }))).await
+}
+
+pub(super) async fn mark_read(id: &str, tok: &str) -> R<()> {
+    commit(json!([{ "update": { "name": path(id), "fields": {} }, "updateMask": {}, "updateTransforms": [{ "fieldPath": "unread", "removeAllFromArray": { "values": [sv(uid())] } }], "currentDocument": { "exists": true } }]), tok).await?;
+    Ok(())
+}
+pub(super) async fn write(id: &str, mid: &str, mut fields: Value) -> R<Value> {
+    check(id)?;
+    let tok = token().await?;
+    let me = uid();
+    let out = || fail("Tu n’es plus dans ce groupe : ton message n’est pas parti", "NOT_FRIENDS");
+    for turn in 0..2 {
+        let d = get_doc(&format!("groups/{id}"), Some(&tok)).await.map_err(|e| if e.code == "PERMISSION_DENIED" { out() } else { e })?.ok_or_else(gone)?;
+        // My pseudo changed since I joined
+        let pseudo = need_pseudo()?;
+        if js_str(d.get("names").and_then(|n| n.get(&me))) != pseudo {
+            change(id, |d| {
+                let mut n = names(d, &people(d));
+                n.insert(me.clone(), sv(&pseudo));
+                Ok(json!({ "names": named(n) }))
+            })
+            .await?;
+        }
+        fields["by"] = sv(&pseudo);
+        let others: Vec<Value> = people(&d).iter().filter(|u| **u != me).map(sv).collect();
+        let mut up = vec![json!({ "fieldPath": "last", "setToServerValue": "REQUEST_TIME" })];
+        if !others.is_empty() {
+            up.push(json!({ "fieldPath": "unread", "appendMissingElements": { "values": others } }));
+        }
+        let w = json!([
+            { "update": { "name": doc_path(&format!("groups/{id}/messages/{mid}")), "fields": fields }, "currentDocument": { "exists": false }, "updateTransforms": [{ "fieldPath": "at", "setToServerValue": "REQUEST_TIME" }] },
+            { "update": { "name": path(id), "fields": {} }, "updateMask": {}, "updateTransforms": up, "currentDocument": { "exists": true } },
+        ]);
+        match commit(w, &tok).await {
+            Ok(r) => {
+                ring(json!({ "kind": "group", "to": id }));
+                return Ok(json!({ "id": mid, "at": js_str(r["writeResults"][0]["transformResults"][0].get("timestampValue")) }));
+            }
+            // Someone may have left at the same time
+            Err(e) if e.code == "PERMISSION_DENIED" && turn == 0 => continue,
+            Err(e) => return Err(if e.code == "PERMISSION_DENIED" { out() } else { e }),
+        }
+    }
+    Err(out())
+}

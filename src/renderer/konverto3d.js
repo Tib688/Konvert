@@ -116,6 +116,16 @@ function wingShape() {
   s.bezierCurveTo(0.4, -0.22, 0.2, -0.15, 0, 0);
   return s;
 }
+// Une flamme : ronde en bas, pointue et un peu penchée en haut
+function flameShape(h) {
+  const pts = [];
+  for (let i = 0; i <= 20; i++) { const y = i / 20; pts.push(new THREE.Vector2(0.13 * Math.sin(Math.PI * Math.pow(y, 0.55)) * (1 - y * 0.25) + 0.0005, y * h)); }
+  const geo = new THREE.LatheGeometry(pts, 14);
+  const p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i) / h; p.setX(i, p.getX(i) + 0.07 * Math.sin(y * 4.4) * y); p.setZ(i, p.getZ(i) * 0.7 + 0.05 * y); }
+  geo.computeVertexNormals();
+  return geo;
+}
 function heartShape() {
   const s = new THREE.Shape();
   s.moveTo(0, -0.1);
@@ -381,6 +391,44 @@ const BUILDERS = {
     return g;
   },
   snow() { return particles(['#ffffff', '#dff3ff', '#bfe3ff'], 40, 1.0, 0.07); },
+  embers() { return particles(['#ff6a00', '#ffa31a', '#ff3b1f', '#ffd24a'], 46, 1.0, 0.13); },
+  firecrown() {
+    const g = new THREE.Group();
+    for (const [n, r, h, color, glow, turn] of [[11, 0.5, 0.46, 0xff5a1f, 0xff3d00, 0], [11, 0.44, 0.3, 0xffb52e, 0xff9500, 0.5]]) {
+      const geo = flameShape(h);
+      const m = new THREE.MeshStandardMaterial({ color, emissive: glow, emissiveIntensity: 0.55, roughness: 0.45 });
+      for (let i = 0; i < n; i++) {
+        const a = ((i + turn) / n) * TAU;
+        const k = i % 2 ? 0.72 : 1;
+        g.add(mesh(geo, m, [Math.sin(a) * r, 0, Math.cos(a) * r], [0, a, 0], [k, k, k]));
+      }
+    }
+    g.add(mesh(new THREE.TorusGeometry(0.5, 0.05, 14, 56), metal(0x2a2d36, { roughness: 0.4 }), [0, 0, 0], [Math.PI / 2, 0, 0]));
+    g.position.y = 1.8;
+    return g;
+  },
+  firewings() {
+    const g = new THREE.Group();
+    const geo = new THREE.ExtrudeGeometry(wingShape(), { depth: 0.04, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 3, curveSegments: 24 });
+    const p = geo.attributes.position;
+    const tint = [];
+    const [red, amber, pale] = [new THREE.Color(0xe8290b), new THREE.Color(0xff8a14), new THREE.Color(0xffe06b)];
+    for (let i = 0; i < p.count; i++) {
+      const x = Math.min(1, Math.max(0, p.getX(i) / 1.05));
+      const c = x < 0.5 ? red.clone().lerp(amber, x * 2) : amber.clone().lerp(pale, x * 2 - 1);
+      tint.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+    const m = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xff4a00, emissiveIntensity: 0.28, roughness: 0.5 });
+    for (const s of [-1, 1]) for (const [size, tilt, z] of [[1.3, 0.12, 0], [0.85, -0.42, 0.05]]) {
+      const pivot = new THREE.Group();
+      pivot.position.set(s * 0.25, 1.0, -0.62 - z);
+      pivot.add(mesh(geo, m, [0, 0, 0], [0, 0, s * tilt], [s * size, size, size]));
+      pivot.userData.flap = s;
+      g.add(pivot);
+    }
+    return g;
+  },
   sparkles() { return particles(['#ffffff', '#fff3b0', '#ffd6f0'], 26, 0.9, 0.06); },
   aura() { return particles(['#ff5f6d', '#ffc371', '#fff07a', '#5ce1a6', '#5cc8ff', '#a17cff'], 60, 1.05, 0.08); },
 };

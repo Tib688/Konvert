@@ -20,7 +20,11 @@ This information is stored with Google Firebase. It is only used to make your ac
 
 If you add friends, Konvert keeps the list of your friends and your pending requests, so they show up on all your devices. Your Konverto (its outfit, level and achievements) is visible to your friends only.
 
-Your messages are stored with Google Firebase, without end-to-end encryption. In Konvert, only you and your friend can read them, and you can delete yours.
+Your messages are stored with Google Firebase, without end-to-end encryption. In Konvert, only you and your friend can read them, and you can delete yours. Your reactions are kept with them.
+
+In a group, everyone in the group can read its messages, including the older ones for people who join later, and see who is in it. The person who created the group can also delete messages. When the last person leaves, the group and its messages are deleted.
+
+Konvert uses your microphone only while you record a voice message. Voice messages are stored like pictures and deleted after 30 days.
 
 Pictures and files of up to 10 MB sent in a chat are stored there too, so your friend can get them later. Files are deleted after 7 days and pictures after 30 days, or as soon as you delete the message. Pictures shown in the chat are made lighter first, which removes the location saved in them. A picture Konvert can't open is sent as it is, like any other file.
 
