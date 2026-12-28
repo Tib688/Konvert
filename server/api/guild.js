@@ -3,9 +3,11 @@
 // est aussi celui du bot. Relancer ne change rien à ce qui existe déjà.
 const { openStore } = require('../lib/firebase');
 const { find, install } = require('../lib/guild');
+const { owner } = require('../lib/owner');
 const { latest, changelog } = require('../lib/release');
 
 const BUSY = 5 * 60000;
+const DONE = '2'; // 1 : installé avant le rôle Owner
 const safe = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const page = (title, text, more = '') => `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0d11;color:#f4f2ec;font:16px/1.5 system-ui,sans-serif}main{max-width:440px;padding:32px}h1{margin:0 0 8px;font-size:24px;font-weight:600}p,li{color:#a9acb5}a{color:#c6f45c}button{height:44px;padding:0 20px;border:0;border-radius:10px;background:#c6f45c;color:#111;font:500 16px system-ui,sans-serif;cursor:pointer}</style><main><h1>${title}</h1><p>${text}</p>${more}</main></html>`;
 const go = (label) => `<form method="post"><button>${label}</button></form>`;
@@ -24,16 +26,24 @@ module.exports = async (req, res) => {
     if (Date.now() - Number(was.busy || 0) < BUSY) return say(409, 'C’est en cours', 'L’installation tourne déjà. Attends une minute, puis regarde ton serveur.');
     const { guild, others, boss } = await find();
     if (!guild) return say(404, 'Serveur introuvable', others ? 'Le bot est bien sur ton serveur, mais son nom ne contient pas « Konvert ». Renomme-le, puis réessaie.' : 'Le bot n’est pas encore sur un serveur qui t’appartient. Invite-le d’abord, puis réessaie.', go('Réessayer'));
-    if (!guild.admin) return say(403, 'Il manque un droit au bot', 'Il lui faut « Administrateur » pendant l’installation. Donne-le à son rôle dans les réglages de ton serveur, puis réessaie.', go('Réessayer'));
-    // Une fois fini, plus personne ne peut relancer : un salon que tu supprimes ne revient pas
     const known = was.guild === guild.id;
-    if (known && (was.done === '1' || Date.now() - Number(was.first || 0) > 864e5)) return say(200, 'Ton serveur est déjà prêt', was.invite ? `Le lien à partager : <a href="${was.invite}">${was.invite}</a>` : 'Ouvre Discord pour le voir.');
+    const ready = (title) => say(200, title, was.invite ? `Le lien à partager : <a href="${was.invite}">${was.invite}</a>` : 'Ouvre Discord pour le voir.');
+    if (known && was.done === DONE) return ready('Ton serveur est déjà prêt');
+    if (!guild.admin) return say(403, 'Il manque un droit au bot', 'Il lui faut « Administrateur » pendant l’installation. Donne-le à son rôle dans les réglages de ton serveur, puis réessaie.', go('Réessayer'));
+    // Déjà installé : seulement ce qui a été ajouté depuis, un salon que tu as supprimé ne revient pas
+    if (known && was.done === '1') {
+      await owner(guild, boss);
+      await db.set('bot/server', { ...was, done: DONE });
+      return ready('Ton rôle Owner est prêt');
+    }
+    if (known && Date.now() - Number(was.first || 0) > 864e5) return ready('Ton serveur est déjà prêt');
     const first = (known && was.first) || String(Date.now());
     await db.set('bot/server', { ...was, guild: guild.id, first, busy: String(Date.now()) });
     mine = true;
     const rel = await latest().catch(() => null);
     const { notes, ...done } = await install(guild, boss, rel, rel && changelog(rel.body));
-    await db.set('bot/server', { ...done, first, done: notes.length ? '0' : '1', said: rel ? String(rel.tag_name).replace(/^v/, '') : was.said || '', busy: '0' });
+    await owner(guild, boss).catch((e) => notes.push(`le rôle Owner (${e.message})`));
+    await db.set('bot/server', { ...done, first, done: notes.length ? '0' : DONE, said: rel ? String(rel.tag_name).replace(/^v/, '') : was.said || '', busy: '0' });
     notes.forEach((n) => console.error('serveur', n));
     return say(200, 'Ton serveur est prêt', done.invite ? `Le lien à partager : <a href="${done.invite}">${done.invite}</a>` : 'Ouvre Discord pour le voir.', notes.length ? `<p>À revoir :</p><ul>${notes.map((n) => `<li>${safe(n)}</li>`).join('')}</ul>${go('Réessayer')}` : '');
   } catch (e) {
