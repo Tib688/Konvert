@@ -204,6 +204,22 @@ pub fn library_fav(id: &str) -> Value {
     library_view()
 }
 
+/// Puts files in a folder: `ids` are now the files of `name`. The others of `old` go out of it.
+/// An empty name takes the files out, or removes the folder, never its files.
+pub fn library_folder(name: &str, ids: &Value, old: &str) -> Value {
+    let name: String = name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(40).collect();
+    let ids: Vec<&str> = ids.as_array().map(|l| l.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+    for it in CORE.library.lock().unwrap().iter_mut() {
+        if !name.is_empty() && ids.contains(&it["id"].as_str().unwrap_or_default()) {
+            it["folder"] = json!(name);
+        } else if (!old.is_empty() && it["folder"] == old) || (name.is_empty() && ids.contains(&it["id"].as_str().unwrap_or_default())) {
+            it["folder"] = Value::Null;
+        }
+    }
+    save_library();
+    library_view()
+}
+
 pub fn library_remove(id: &str) -> Value {
     CORE.library.lock().unwrap().retain(|it| it["id"] != id);
     save_library();
@@ -276,6 +292,21 @@ pub fn already(links: &Value, format: &str) -> Value {
             .unwrap_or(Value::Null)
     };
     Value::Array(links.as_array().into_iter().flatten().take(200).map(|l| find(l.as_str().unwrap_or(""))).collect())
+}
+/// The same file here, to watch it with a friend: same size, in the library or the last downloads
+pub fn same_file(name: &str, size: u64) -> Value {
+    let lib = CORE.library.lock().unwrap().clone();
+    let seen = SEEN.lock().unwrap().clone();
+    let mut l: Vec<PathBuf> = lib.iter().chain(seen.iter()).map(|x| PathBuf::from(js_str(x.get("file")))).filter(|f| size > 0 && std::fs::metadata(f).map(|m| m.len() == size).unwrap_or(false)).collect();
+    // The one with the same name first
+    l.sort_by_key(|f| f.file_name().map(|n| n.to_string_lossy() != name).unwrap_or(true));
+    match l.first() {
+        Some(f) => {
+            allow_file(f);
+            json!(f.to_string_lossy())
+        }
+        None => Value::Null,
+    }
 }
 fn seen_moved(old: &str, new: &str) {
     let mut l = SEEN.lock().unwrap();

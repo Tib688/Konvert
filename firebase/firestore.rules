@@ -171,6 +171,20 @@ service cloud.firestore {
         && shortText(request.resource.data.pseudo, 24);
     }
 
+    // Vu, écrit…, regarde : { personne : heure }. Chacun ne note que la sienne, à l'heure du serveur.
+    function mineOnly(k) {
+      let n = request.resource.data.get(k, {});
+      let o = resource.data.get(k, {});
+      return n == o || (n is map && n.diff(o).affectedKeys().hasOnly([request.auth.uid]) && n.get(request.auth.uid, null) == request.time);
+    }
+    // Ce qui vit dans une discussion sans être un message, avec la vidéo regardée ensemble
+    function alive() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seen', 'typing', 'here', 'watch', 'watchAt'])
+        && mineOnly('seen') && mineOnly('typing') && mineOnly('here')
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['watch', 'watchAt'])
+          || (shortText(request.resource.data.watch, 600) && request.resource.data.watchAt == request.time));
+    }
+
     // Messages : chats/{a}_{b} avec a < b, entre amis seulement
     match /chats/{id} {
       function stillFriends() {
@@ -180,12 +194,20 @@ service cloud.firestore {
       allow list: if request.auth != null && resource.data.unreadFor == request.auth.uid;
       // On signale un message à l'autre, ou on marque les siens comme lus
       allow create, update: if isMine(id) && stillFriends()
-        && request.resource.data.keys().hasOnly(['a', 'b', 'unreadFor', 'mark'])
+        && request.resource.data.keys().hasOnly(['a', 'b', 'unreadFor', 'mark', 'seen', 'typing', 'here', 'watch', 'watchAt'])
+        // Le reste ne change pas ici, sauf « vu » pour moi. Une ancienne version de Konvert peut l'effacer.
+        && (resource == null
+          ? !request.resource.data.keys().hasAny(['typing', 'here', 'watch', 'watchAt'])
+            && (!('seen' in request.resource.data) || request.resource.data.seen == {request.auth.uid: request.time})
+          : request.resource.data.diff(resource.data).addedKeys().hasOnly(['a', 'b', 'unreadFor', 'seen'])
+            && request.resource.data.diff(resource.data).changedKeys().hasOnly(['a', 'b', 'unreadFor', 'seen'])
+            && (!('seen' in request.resource.data) || mineOnly('seen')))
         && request.resource.data.get('mark', null) in [null, resource == null ? null : resource.data.get('mark', null)]
         && id == request.resource.data.a + '_' + request.resource.data.b
         && request.resource.data.unreadFor in ['', request.resource.data.a, request.resource.data.b]
         && request.resource.data.unreadFor != request.auth.uid
         && (request.resource.data.unreadFor != '' || resource == null || resource.data.unreadFor in ['', request.auth.uid]);
+      allow update: if isMine(id) && stillFriends() && alive();
       // Une réaction vient de changer
       allow update: if isMine(id) && stillFriends()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['mark']) && request.resource.data.mark == request.time;
@@ -201,7 +223,7 @@ service cloud.firestore {
       match /messages/{mid} {
         allow get, list: if isMine(id) && stillFriends();
         allow create: if isMine(id) && stillFriends()
-          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'file'])
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at', 'file', 'more']) && shortText(request.resource.data.get('more', ''), 1200)
           && shortText(request.resource.data.get('file', ''), 600)
           && request.resource.data.from == request.auth.uid
           && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
@@ -222,7 +244,7 @@ service cloud.firestore {
       function now() { return request.resource.data; }
       function touched() { return now().diff(old()).affectedKeys(); }
       function shape() {
-        return now().keys().hasOnly(['name', 'owner', 'members', 'names', 'unread', 'last', 'mark'])
+        return now().keys().hasOnly(['name', 'owner', 'members', 'names', 'unread', 'last', 'mark', 'seen', 'typing', 'here', 'watch', 'watchAt'])
           && shortText(now().name, 40) && now().name.size() > 0
           && now().members is list && now().members.size() > 0 && now().members.size() <= 20
           && now().names is map && now().names.keys().hasOnly(now().members)
@@ -230,7 +252,7 @@ service cloud.firestore {
       }
       // Un message ou une réaction : je peux dire aux autres qu'il y a du nouveau, pas effacer ce qu'ils ont à lire
       function news() {
-        return touched().hasOnly(['unread', 'last', 'mark'])
+        return touched().hasOnly(['unread', 'last', 'mark', 'seen']) && mineOnly('seen')
           && old().unread.removeAll(now().unread).hasOnly([me()])
           && (!touched().hasAny(['last']) || now().last == request.time)
           && (!touched().hasAny(['mark']) || now().mark == request.time);
@@ -267,17 +289,17 @@ service cloud.firestore {
       allow get: if request.auth != null && (resource == null || me() in old().members);
       allow list: if request.auth != null && me() in old().members;
       allow create: if request.auth != null && id.matches('^g-[0-9a-f]{32}$') && shape()
-        && now().owner == me() && now().members == [me()] && now().unread == [] && now().last == request.time && !('mark' in now())
+        && now().owner == me() && now().members == [me()] && now().unread == [] && now().last == request.time && !now().keys().hasAny(['mark', 'seen', 'typing', 'here', 'watch', 'watchAt'])
         && pseudoOk(now().names[me()]) && ownsPseudoNow(now().names[me()], me());
       allow update: if request.auth != null && me() in old().members && shape()
-        && (news() || renamed() || newPseudo() || removed() || added());
+        && (news() || alive() || renamed() || newPseudo() || removed() || added());
       // Le dernier parti efface le groupe
       allow delete: if request.auth != null && old().members == [me()];
 
       match /messages/{mid} {
         allow get, list: if inIt();
         allow create: if inIt()
-          && request.resource.data.keys().hasOnly(['from', 'by', 'text', 'at', 'file'])
+          && request.resource.data.keys().hasOnly(['from', 'by', 'text', 'at', 'file', 'more']) && shortText(request.resource.data.get('more', ''), 1200)
           && shortText(request.resource.data.get('file', ''), 600)
           && request.resource.data.from == request.auth.uid
           && request.resource.data.by == get(/databases/$(db)/documents/groups/$(id)).data.names[request.auth.uid]

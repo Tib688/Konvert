@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: ipc: http://ipc.localhost; img-src 'self' https: data: blob: kfile: http://kfile.localhost; media-src 'self' kfile: http://kfile.localhost; style-src 'self'; script-src 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' blob: ipc: http://ipc.localhost; img-src 'self' https: data: blob: kfile: http://kfile.localhost; media-src 'self' blob: data: kfile: http://kfile.localhost; style-src 'self'; script-src 'self'" />
   <title>Konvert</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="chat-kit.css" />
 </head>
 <body>
   <script src="intro.js"></script>
@@ -37,6 +38,8 @@
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11m0-11-11 11"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3M4.5 4.5v4h4"/></symbol>
+    <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.5 6 4 11.5 9.5 17M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5v1"/></symbol>
+    <symbol id="i-poll" viewBox="0 0 24 24"><path d="M4 6h11M4 12h16M4 18h7"/></symbol>
     <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 5v14M16.5 5v14M3.5 9.5h4m9 0h4m-17 5h4m9 0h4"/></symbol>
     <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></symbol>
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5 15 10l-9 9.5"/></symbol>
@@ -225,6 +228,20 @@
             <div class="row-text"><b>Sous-titres à part</b><span>Un fichier .srt (français ou anglais) à côté de la vidéo</span></div>
             <input type="checkbox" class="switch" id="dl-subs-file" />
           </label>
+          <div class="row" id="dl-burn-row">
+            <div class="row-text"><b>Sous-titres dans l’image</b><span>Toujours visibles, prêts pour TikTok ou Instagram</span></div>
+            <div class="select"><select id="dl-burn">
+              <option value="">Aucun</option><option value="fr">Français</option><option value="en">Anglais</option><option value="de">Allemand</option><option value="es">Espagnol</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
+          <label class="row">
+            <div class="row-text"><b>Couper les sponsors</b><span>Sur YouTube : enlève les pubs glissées dans la vidéo, signalées par les spectateurs</span></div>
+            <input type="checkbox" class="switch" id="dl-sponsors" />
+          </label>
+          <label class="row" id="dl-chapters-row">
+            <div class="row-text"><b>Un fichier par chapitre</b><span>Un album ou un cours arrive découpé, dans son dossier</span></div>
+            <input type="checkbox" class="switch" id="dl-chapters" />
+          </label>
         </div>
         </div>
         </div>
@@ -330,6 +347,16 @@
             <div class="row-text"><b>Couper le son</b><span>La vidéo sort sans aucun son</span></div>
             <input type="checkbox" class="switch" id="cv-mute" />
           </div>
+          <div class="row" id="cv-steady-row">
+            <div class="row-text"><b>Stabiliser</b><span>Pour une vidéo qui tremble. Les bords sont un peu rognés</span></div>
+            <input type="checkbox" class="switch" id="cv-steady" />
+          </div>
+          <div class="row" id="cv-burn-row">
+            <div class="row-text"><b>Sous-titres dans l’image</b><span id="cv-burn-hint">Toujours visibles, prêts pour TikTok ou Instagram</span></div>
+            <div class="select"><select id="cv-burn">
+              <option value="">Aucun</option><option value="own">Ceux de la vidéo</option><option value="file">Un fichier .srt…</option>
+            </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
+          </div>
           <div class="row" id="cv-crop-row">
             <div class="row-text"><b>Cadrage</b><span>Garde le centre de l’image au format choisi</span></div>
             <div class="select"><select id="cv-crop">
@@ -387,6 +414,7 @@
           <button class="tab" role="tab" data-f="fav" aria-selected="false"><svg class="ic sm"><use href="#i-star"/></svg>Favoris</button>
         </div>
         <div class="lib-search"><svg class="ic sm"><use href="#i-search"/></svg><input id="lib-q" type="search" placeholder="Rechercher dans la bibliothèque" aria-label="Rechercher dans la bibliothèque" /></div>
+        <div class="lib-folders" id="lib-folders" role="group" aria-label="Dossiers"></div>
         <ul class="library" id="library"></ul>
         <div class="lib-empty" id="lib-empty">
           <b id="lib-empty-title">Rien d’enregistré pour l’instant</b>
@@ -752,6 +780,10 @@
             <input type="checkbox" class="switch" id="set-tray" />
           </label>
           <label class="row">
+            <div class="row-text"><b>« Vu » et « écrit… » dans les discussions</b><span>Tes amis voient quand tu as lu et quand tu écris. Si tu coupes, tu ne le vois plus pour eux non plus</span></div>
+            <input type="checkbox" class="switch" id="set-seen" />
+          </label>
+          <label class="row">
             <div class="row-text"><b>Astuces de Konverto</b><span>Konverto sort de temps en temps du bas de l’écran pour donner un conseil</span></div>
             <input type="checkbox" class="switch" id="set-tips" />
           </label>
@@ -1086,12 +1118,39 @@
     </div>
   </div>
   <div class="modal" id="chat-modal" hidden>
-    <div class="modal-card chat-card" role="dialog" aria-modal="true" aria-labelledby="chat-title">
+    <div class="modal-card chat-card" id="chat-card" role="dialog" aria-modal="true" aria-labelledby="chat-title">
       <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div id="chat-together" hidden></div>
+      <button class="chat-banner" id="chat-banner" type="button" hidden><svg class="ic sm"><use href="#i-film"/></svg><span translate="no"></span><b>Rejoindre</b></button>
       <ol class="chat-list" id="chat-list" aria-live="polite" tabindex="0"></ol>
       <p class="chat-none" id="chat-none" hidden>Pas encore de message. Dis-lui bonjour.</p>
-      <form class="chat-form" id="chat-form"><button class="btn ghost sm chat-clip" id="chat-clip" type="button" aria-label="Envoyer une image ou un fichier" title="Envoyer une image ou un fichier"><svg class="ic sm"><use href="#i-attach"/></svg></button><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Écris un message" aria-label="Ton message"></textarea><button class="btn ghost sm chat-clip" id="chat-mic" type="button" aria-label="Enregistrer un message vocal" title="Enregistrer un message vocal"><svg class="ic sm"><use href="#i-mic"/></svg></button><button class="btn primary sm" type="submit" aria-label="Envoyer" title="Envoyer"><svg class="ic sm"><use href="#i-send"/></svg></button></form>
+      <p class="chat-live" id="chat-live" aria-live="polite" translate="no"></p>
+      <div class="ck-reply" id="chat-reply" hidden><div></div><button class="icon-btn" id="chat-reply-x" type="button" title="Ne plus répondre"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <form class="chat-form" id="chat-form"><button class="btn ghost sm chat-clip" id="chat-clip" type="button" aria-haspopup="menu" aria-label="Fichier, émote, sondage…" title="Fichier, émote, sondage…"><svg class="ic sm"><use href="#i-plus"/></svg></button><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Écris un message" aria-label="Ton message"></textarea><button class="btn ghost sm chat-clip" id="chat-mic" type="button" aria-label="Enregistrer un message vocal" title="Enregistrer un message vocal"><svg class="ic sm"><use href="#i-mic"/></svg></button><button class="btn primary sm" type="submit" aria-label="Envoyer" title="Envoyer"><svg class="ic sm"><use href="#i-send"/></svg></button></form>
       <div class="chat-rec" id="chat-rec" hidden><button class="btn ghost sm chat-clip" id="rec-drop" type="button" aria-label="Jeter l’enregistrement" title="Jeter l’enregistrement"><svg class="ic sm"><use href="#i-trash"/></svg></button><span class="rec-dot"></span><time id="rec-time" translate="no">0:00</time><span class="rec-line" id="rec-line" aria-hidden="true"></span><button class="btn primary sm" id="rec-send" type="button" aria-label="Envoyer le message vocal" title="Envoyer le message vocal"><svg class="ic sm"><use href="#i-send"/></svg></button></div>
+    </div>
+  </div>
+  <div class="modal" id="emote-modal" hidden>
+    <div class="modal-card emote-card" id="emote-card" role="dialog" aria-modal="true" aria-labelledby="emote-title">
+      <div class="modal-head"><h2 id="emote-title">Émotes de Konverto</h2><button class="icon-btn" id="emote-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="ck-emotes" id="emote-list"></div>
+      <p class="fr-meet-none">Monte de niveau dans le Hall of Fame pour en débloquer d’autres.</p>
+    </div>
+  </div>
+  <div class="modal" id="poll-modal" hidden>
+    <form class="modal-card poll-card" id="poll-card" role="dialog" aria-modal="true" aria-labelledby="poll-title">
+      <div class="modal-head"><h2 id="poll-title">Nouveau sondage</h2><button class="icon-btn" id="poll-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <label class="field"><span>Question</span><input id="poll-q" type="text" maxlength="140" autocomplete="off" placeholder="On regarde quoi ce soir ?" /></label>
+      <div class="field"><span>Choix</span><div class="poll-list" id="poll-list"></div></div>
+      <div class="modal-foot"><button class="btn primary" type="submit">Envoyer le sondage</button></div>
+    </form>
+  </div>
+  <div class="modal" id="watch-modal" hidden>
+    <div class="modal-card watch-card" id="watch-card" role="dialog" aria-modal="true" aria-labelledby="watch-title">
+      <div class="modal-head"><h2 id="watch-title">Regarder ensemble</h2><button class="icon-btn" id="watch-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <p class="fr-meet-none">Choisis une vidéo. Chacun la lit depuis son appareil : tout le monde doit avoir le même fichier.</p>
+      <ul class="fr-list watch-list" id="watch-list"></ul>
+      <div class="modal-foot"><button class="btn ghost" id="watch-pick" type="button"><svg class="ic sm"><use href="#i-folder"/></svg>Choisir un autre fichier</button></div>
     </div>
   </div>
   <div class="modal" id="group-modal" hidden>
@@ -1156,6 +1215,19 @@
     </div>
   </div>
 
+  <!-- Bibliothèque : un dossier et ce qu'il contient -->
+  <div class="modal" id="folder-modal" hidden>
+    <form class="modal-card folder-card" id="folder-form" role="dialog" aria-modal="true" aria-labelledby="folder-title">
+      <div class="modal-head"><h2 id="folder-title">Nouveau dossier</h2><button class="icon-btn" id="folder-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <label class="field"><span>Nom</span><input id="folder-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Musique, Montage…" /></label>
+      <ul class="folder-list" id="folder-list"></ul>
+      <div class="modal-foot">
+        <button class="btn ghost" id="folder-drop" type="button">Supprimer le dossier</button>
+        <button class="btn primary" type="submit">Enregistrer</button>
+      </div>
+    </form>
+  </div>
+
   <div class="modal" id="edit-modal" hidden>
     <form class="modal-card" id="edit-form" role="dialog" aria-modal="true" aria-labelledby="edit-title">
       <div class="modal-head">
@@ -1214,6 +1286,7 @@
   <script src="extra.js"></script>
   <script src="progress.js"></script>
   <script src="chat-kit.js"></script>
+  <script src="together.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

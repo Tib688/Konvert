@@ -84,6 +84,8 @@ pub fn clean_data(raw: &Value) -> Result<BackupData, String> {
                 "format": crate::util::ext_of(&fp),
                 "thumbnail": it["thumbnail"].as_str().filter(|t| t.starts_with("https:")),
                 "sourceUrl": it["sourceUrl"].as_str().filter(|t| t.starts_with("http:") || t.starts_with("https:")),
+                "fav": it["fav"].as_bool().unwrap_or(false),
+                "folder": it["folder"].as_str().map(|f| f.trim().chars().take(40).collect::<String>()).filter(|f| !f.is_empty()),
                 "savedAt": it["savedAt"].as_f64().unwrap_or(0.0) as i64,
             }))
         })

@@ -57,7 +57,7 @@ window.groups = (() => {
       return { members, names: only(x, members), unread: x.unread.filter((u) => u !== uid), owner: x.owner === uid ? members[0] : x.owner };
     });
   }
-  const seen = (id) => { const g = one(id); if (g) g.unread = false; return commit([{ ...put(path(id), {}), updateMask: {}, updateTransforms: [{ fieldPath: 'unread', removeAllFromArray: { values: [{ stringValue: K.ses.uid }] } }], currentDocument: { exists: true } }]); };
+  const seen = (id) => { const g = one(id); if (g) g.unread = false; return commit([{ ...put(path(id), {}), updateMask: {}, updateTransforms: [{ fieldPath: 'unread', removeAllFromArray: { values: [{ stringValue: K.ses.uid }] } }, ...(localStorage.konvertSeen === '0' ? [] : [{ fieldPath: `seen.\`${K.ses.uid}\``, setToServerValue: 'REQUEST_TIME' }])], currentDocument: { exists: true } }]); };
   async function deliver(f, id, o) {
     const me = K.ses.uid;
     const by = K.ses.me.pseudo;

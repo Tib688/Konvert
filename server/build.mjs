@@ -82,7 +82,7 @@ for (const f of ['onest.woff2', 'bricolage.woff2', 'LICENSES.txt']) writeFileSyn
 writeFileSync(`${TO}ghost.webp`, take('src/renderer/img/peek.webp'));
 writeFileSync(`${TO}icon.png`, fill(take('src-tauri/icons/icon.png')));
 mkdirSync(`${TO}k`, { recursive: true });
-for (const f of ['formats.js', 'wardrobe.js', 'extra.js', 'progress.js', 'chat-kit.js', 'img/react', 'lang-data.js', 'i18n.js', 'konverto3d.js', 'konverto.glb', 'vendor', 'konverto']) cpSync(join(SRC, 'src/renderer', f), `${TO}k/${f}`, { recursive: true });
+for (const f of ['formats.js', 'wardrobe.js', 'extra.js', 'progress.js', 'chat-kit.js', 'chat-kit.css', 'together.js', 'img/react', 'lang-data.js', 'i18n.js', 'konverto3d.js', 'konverto.glb', 'vendor', 'konverto']) cpSync(join(SRC, 'src/renderer', f), `${TO}k/${f}`, { recursive: true });
 
 // Version, nouveautés et questions fréquentes : reprises de l'app d'ordinateur
 const code = take('src/renderer/renderer.js').toString();

@@ -151,7 +151,11 @@ pub async fn rename(id: &str, name: &str) -> R<()> {
 }
 
 pub(super) async fn mark_read(id: &str, tok: &str) -> R<()> {
-    commit(json!([{ "update": { "name": path(id), "fields": {} }, "updateMask": {}, "updateTransforms": [{ "fieldPath": "unread", "removeAllFromArray": { "values": [sv(uid())] } }], "currentDocument": { "exists": true } }]), tok).await?;
+    let mut up = vec![json!({ "fieldPath": "unread", "removeAllFromArray": { "values": [sv(uid())] } })];
+    if !social::shy() {
+        up.push(social::stamp("seen"));
+    }
+    commit(json!([{ "update": { "name": path(id), "fields": {} }, "updateMask": {}, "updateTransforms": up, "currentDocument": { "exists": true } }]), tok).await?;
     Ok(())
 }
 pub(super) async fn write(id: &str, mid: &str, mut fields: Value) -> R<Value> {

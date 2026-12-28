@@ -235,6 +235,9 @@
     $('#dl-meta-hint').textContent = ['mp4', 'mp3', 'm4a', 'flac'].includes(dlFormat)
       ? 'Ajoutés dans le fichier' : `Le titre est ajouté. Un .${dlFormat} ne prend pas la miniature`;
     $('#dl-name-ext').textContent = `.${dlFormat}`;
+    // Un fichier par chapitre : pas pour une playlist, et sans sous-titres incrustés
+    $('#dl-chapters-row').hidden = $('#dl-playlist').checked;
+    $('#dl-burn-row').hidden = !isVideo || ($('#dl-chapters').checked && !$('#dl-playlist').checked);
 
     const urls = parseUrls(urlInput.value);
     const platform = urls.length ? PLATFORMS.find((p) => p.re.test(urls[0])) : null;
@@ -371,6 +374,11 @@
   }
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#dup-modal').hidden) $('#dup-close').click(); });
 
+  for (const id of ['#dl-playlist', '#dl-chapters']) $(id).addEventListener('change', updateDownloadOptions);
+  // « Couper les sponsors » reste comme on l'a mis
+  try { $('#dl-sponsors').checked = localStorage.getItem('kv-sponsors') === '1'; } catch { /* sans gravité */ }
+  $('#dl-sponsors').addEventListener('change', (e) => { try { localStorage.setItem('kv-sponsors', e.target.checked ? '1' : ''); } catch { /* sans gravité */ } });
+
   async function startDownloads(fmt = dlFormat) {
     let urls = parseUrls(urlInput.value);
     if (!urls.length) {
@@ -409,6 +417,9 @@
         playlist: $('#dl-playlist').checked,
         playlistItems,
         subsFile: $('#dl-subs-file').checked,
+        sponsors: $('#dl-sponsors').checked,
+        chapters: $('#dl-chapters').checked && !$('#dl-playlist').checked,
+        burnLang: FORMATS[fmt].kind === 'video' && !$('#dl-burn-row').hidden ? $('#dl-burn').value : '',
       });
     });
     urlInput.value = '';
@@ -463,6 +474,7 @@
     $('#cv-tempo-row').hidden = still;
     $('#cv-rotate-row').hidden = kind === 'audio';
     $('#cv-mute-row').hidden = kind !== 'video';
+    $('#cv-steady-row').hidden = $('#cv-burn-row').hidden = kind !== 'video';
     $('#cv-name-ext').textContent = `.${cvFormat}`;
     $('#cv-name').placeholder = files.length > 1 ? 'Nom 1, nom 2…' : 'Nom d’origine';
 
@@ -724,6 +736,20 @@
   $('#act-fold').addEventListener('click', () => foldActivity(!$('.app').classList.contains('act-mini')));
   $('#compact-btn').addEventListener('click', () => toggleCompact(!document.body.classList.contains('compact')));
 
+  // Les sous-titres à incruster : ceux que la vidéo contient, ou un fichier choisi ici
+  let burnFile = '';
+  let burnWas = '';
+  const setBurn = (v, file = '') => {
+    burnFile = file;
+    burnWas = $('#cv-burn').value = v;
+    $('#cv-burn-hint').textContent = file ? file.split(/[\\/]/).pop() : 'Toujours visibles, prêts pour TikTok ou Instagram';
+  };
+  $('#cv-burn').addEventListener('change', async (e) => {
+    if (e.target.value !== 'file') return setBurn(e.target.value);
+    const file = await k.chooseSubs();
+    if (file) setBurn('file', file); else setBurn(burnWas === 'file' ? '' : burnWas);
+  });
+
   $('#convert-btn').addEventListener('click', () => {
     if (!files.length) return;
     const baseName = $('#cv-name').value.trim();
@@ -740,9 +766,13 @@
         tempo: FORMATS[cvFormat].group === 'still' ? 1 : parseFloat($('#cv-tempo').value) || 1,
         rotate: FORMATS[cvFormat].kind === 'audio' ? '' : $('#cv-rotate').value,
         mute: FORMATS[cvFormat].kind === 'video' && $('#cv-mute').checked,
+        steady: FORMATS[cvFormat].kind === 'video' && $('#cv-steady').checked,
+        burn: FORMATS[cvFormat].kind === 'video' && !!$('#cv-burn').value,
+        burnFile: $('#cv-burn').value === 'file' ? burnFile : '',
       });
     });
     $('#cv-name').value = '';
+    setBurn('');
     toast(`${files.length > 1 ? `${files.length} conversions lancées` : 'Conversion lancée'} en .${cvFormat}`);
     files = [];
     renderFiles();
@@ -977,7 +1007,8 @@
         const diff = Math.round((1 - s.size / s.inputSize) * 100);
         return { line: 'Prêt', num: `${nice.size(s.inputSize)} → ${nice.size(s.size)}${diff ? ` (${diff > 0 ? '−' : '+'}${Math.abs(diff)} %)` : ''}`, meta: '' };
       }
-      return { line: s.count > 1 ? `Prêt · ${s.count} fichiers` : 'Prêt', num: nice.size(s.size), meta: '' };
+      const said = s.count > 1 ? `Prêt · ${s.count} fichiers` : 'Prêt';
+      return { line: s.note ? `${KV.t(said)} · ${KV.t(s.note)}` : said, num: nice.size(s.size), meta: '' };
     }
     if (s.status === 'queued') return { line: 'Dans la file, en attente de son tour…', meta: 'En attente' };
     if (s.status === 'paused') return { line: 'En pause. Reprends quand tu veux, rien n’est perdu.', meta: 'En pause' };
@@ -1233,6 +1264,117 @@
   }
   k.stats().then(renderStats);
   k.onStats(renderStats);
+  /* Les dossiers : un nom posé sur chaque fichier de la bibliothèque. Les fichiers ne bougent pas du disque. */
+  let libFolder = null;
+  const folders = () => [...new Set(library.map((it) => it.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b, window.KV_LOCALE));
+  function drawFolders() {
+    const names = folders();
+    if (libFolder !== null && !names.includes(libFolder)) libFolder = null;
+    const box = $('#lib-folders');
+    box.hidden = !library.length;
+    const chip = (name, n, on) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'folder-chip';
+      b.setAttribute('aria-pressed', String(on));
+      b.innerHTML = `${name === null ? '' : icon('folder', 'ic sm')}<span></span><span class="num">${n}</span>`;
+      const s = $('span', b);
+      if (name === null) s.textContent = 'Tous les dossiers'; else { s.textContent = name; s.translate = false; }
+      b.onclick = () => { libFolder = name; renderLibrary(); };
+      return b;
+    };
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'folder-chip add';
+    add.innerHTML = `${icon('plus', 'ic sm')}<span>Nouveau dossier</span>`;
+    add.onclick = () => editFolder();
+    const all = [...(names.length ? [chip(null, library.length, libFolder === null)] : []), ...names.map((n) => chip(n, library.filter((it) => it.folder === n).length, n === libFolder)), add];
+    if (libFolder !== null) {
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'folder-chip add';
+      edit.innerHTML = `${icon('pencil', 'ic sm')}<span>Modifier ce dossier</span>`;
+      edit.onclick = () => editFolder(libFolder);
+      all.push(edit);
+    }
+    box.replaceChildren(...all);
+  }
+  let folderWas = '';
+  function editFolder(name = '', first = null) {
+    folderWas = name;
+    $('#folder-title').textContent = name ? 'Modifier le dossier' : 'Nouveau dossier';
+    $('#folder-name').value = name;
+    $('#folder-drop').hidden = !name;
+    $('#folder-list').replaceChildren(...library.map((it) => {
+      const li = document.createElement('li');
+      li.innerHTML = `<label><input type="checkbox" /><span class="f-name" translate="no"></span><span class="f-in"></span></label>`;
+      const box = $('input', li);
+      box.value = it.id;
+      box.checked = name ? it.folder === name : it.id === first;
+      $('.f-name', li).textContent = `${baseName(it.file)}.${it.format}`;
+      if (it.folder && it.folder !== name) { $('.f-in', li).textContent = it.folder; $('.f-in', li).translate = false; }
+      return li;
+    }));
+    $('#folder-modal').hidden = false;
+    $('#folder-modal').classList.remove('leaving');
+    $('#folder-name').focus();
+  }
+  $('#folder-close').addEventListener('click', () => closeModal('#folder-modal'));
+  $('#folder-drop').addEventListener('click', async () => {
+    library = await k.libraryFolder('', [], folderWas);
+    closeModal('#folder-modal');
+    toast('Dossier supprimé, tes fichiers sont toujours là');
+    afterLibraryChange();
+  });
+  $('#folder-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = $('#folder-name').value.trim().replace(/\s+/g, ' ');
+    const ids = $$('#folder-list input:checked').map((i) => i.value);
+    if (!name) { $('#folder-name').focus(); return toast('Donne un nom au dossier', 'err'); }
+    if (!ids.length) return toast('Choisis au moins un fichier', 'err');
+    library = await k.libraryFolder(name, ids, folderWas);
+    libFolder = name;
+    closeModal('#folder-modal');
+    afterLibraryChange();
+  });
+  // Ranger un seul fichier : un petit menu sous le bouton
+  function putAway(it, at) {
+    const names = folders();
+    if (!names.length) return editFolder('', it.id);
+    const put = (name) => async () => { library = await k.libraryFolder(name, [it.id], ''); afterLibraryChange(); };
+    openMenu(at, [
+      ...names.map((n) => [n, n === it.folder ? 'check' : 'folder', put(n), true]),
+      ...(it.folder ? [['Sortir du dossier', 'x', put('')]] : []),
+      ['Nouveau dossier', 'plus', () => editFolder('', it.id)],
+    ]);
+  }
+  // Petit menu près d'un bouton. items : [texte, icône, action, texte de l'utilisateur]
+  function openMenu(at, items) {
+    $('.folder-menu')?.remove();
+    const m = document.createElement('div');
+    m.className = 'folder-menu';
+    m.setAttribute('role', 'menu');
+    const item = (label, ic, go, own) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.innerHTML = `${icon(ic, 'ic sm')}<span></span>`;
+      $('span', b).textContent = label;
+      if (own) $('span', b).translate = false;
+      b.onclick = async () => { close(); await go(); };
+      m.append(b);
+    };
+    for (const x of items) item(...x);
+    const out = (e) => { if (e.type === 'keydown' ? e.key === 'Escape' : !m.contains(e.target)) close(); };
+    const close = () => { m.remove(); for (const t of ['pointerdown', 'keydown', 'wheel']) document.removeEventListener(t, out, true); };
+    document.body.append(m);
+    const r = at.getBoundingClientRect();
+    m.style.left = `${Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8))}px`;
+    m.style.top = `${r.bottom + 6 + m.offsetHeight > innerHeight ? r.top - m.offsetHeight - 6 : r.bottom + 6}px`;
+    for (const t of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(t, out, true);
+    $('button', m).focus();
+  }
+
   function renderLibrary() {
     const list = $('#library');
     const counts = { video: 0, audio: 0, image: 0 };
@@ -1241,9 +1383,11 @@
     $('#st-video').textContent = counts.video;
     $('#st-audio').textContent = counts.audio;
     $('#st-image').textContent = counts.image;
+    drawFolders();
     const q = ($('#lib-q').value || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const shown = library
       .filter((it) => libFilter === 'all' || (libFilter === 'fav' ? it.fav : (kindOf(it.format) || it.kind) === libFilter))
+      .filter((it) => libFolder === null || it.folder === libFolder)
       .filter((it) => !q || `${baseName(it.file)} ${it.title || ''} ${it.format}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(q))
       .sort((a, b) => (b.fav ? 1 : 0) - (a.fav ? 1 : 0));
     $('#lib-empty').hidden = shown.length > 0;
@@ -1252,7 +1396,7 @@
     const existing = new Map($$('.lib-item', list).map((li) => [li.dataset.id, li]));
     shown.forEach((it, idx) => {
       let li = existing.get(it.id);
-      if (li && li.dataset.file === it.file && li.dataset.fav === String(!!it.fav)) {
+      if (li && li.dataset.file === it.file && li.dataset.fav === String(!!it.fav) && li.dataset.folder === (it.folder || '')) {
         existing.delete(it.id);
         if (list.children[idx] !== li) list.insertBefore(li, list.children[idx] || null);
         return;
@@ -1265,11 +1409,13 @@
       li.dataset.file = it.file;
       li.dataset.kind = kindOf(it.format) || it.kind || '';
       li.dataset.fav = String(!!it.fav);
+      li.dataset.folder = it.folder || '';
       li.innerHTML = `<button class="lib-thumb" type="button">${formatArt(it.format, 'ic lg')}</button>
         <span class="lib-ext mono"></span>
         <div class="lib-tools">
           <button class="lib-fav${it.fav ? ' on' : ''}" type="button" title="${it.fav ? 'Retirer des favoris' : 'Ajouter aux favoris'}">${icon('star', 'ic sm')}</button>
           ${it.sourceUrl ? `<button class="lib-again" type="button" title="Re-télécharger ce lien">${icon('retry', 'ic sm')}</button>` : ''}
+          <button class="lib-put" type="button" title="${it.folder ? 'Changer de dossier' : 'Ranger dans un dossier'}">${icon('folder', 'ic sm')}</button>
           <button class="lib-remove" type="button" title="Retirer du profil">${icon('trash', 'ic sm')}</button>
         </div>
         <div class="lib-info"><span class="lib-title" translate="no"></span></div>`;
@@ -1297,6 +1443,7 @@
         urlInput.focus();
         toast('Lien remis dans la barre : choisis le format puis Entrée');
       });
+      $('.lib-put', li).addEventListener('click', (e) => putAway(it, e.currentTarget));
       $('.lib-remove', li).addEventListener('click', async () => {
         library = await k.libraryRemove(it.id);
         afterLibraryChange();
@@ -1488,6 +1635,7 @@
     $('#set-lang').value = KV.lang;
     $('#set-name').value = s.nameTemplate || 'title-id';
     $('#set-tips').checked = tipsOn = s.tips !== false;
+    $('#set-seen').checked = s.chatSeen !== false;
     paintLook(s.accent === 'white' ? 'lime' : s.accent || 'lime');
     checkNews(s);
     for (const key of Object.keys(formatOptions)) delete formatOptions[key];
@@ -1584,6 +1732,7 @@
   });
   $('#set-rate').addEventListener('change', (e) => k.setSettings({ rateLimit: e.target.value }));
   $('#set-name').addEventListener('change', (e) => k.setSettings({ nameTemplate: e.target.value }));
+  $('#set-seen').addEventListener('change', async (e) => { settingsCache = await k.setSettings({ chatSeen: e.target.checked }) || settingsCache; });
   $('#set-tips').addEventListener('change', (e) => {
     tipsOn = e.target.checked;
     k.setSettings({ tips: tipsOn });
@@ -1850,6 +1999,12 @@
 
   const NEWS = {
     '2.4.0': [
+      ['film', 'Regardez une vidéo ensemble', 'Dans une discussion, touche + puis « Regarder ensemble » : la vidéo démarre en même temps chez tout le monde, et une pause vaut pour tous.'],
+      ['ghost', 'Konverto danse dans tes discussions', 'Douze émotes à envoyer, avec ton Konverto et ses habits. Tu en débloques en montant de niveau.'],
+      ['chat', 'Réponses, « vu » et sondages', 'Réponds à un message précis, vois qui a lu et qui écrit, et lance un sondage dans un groupe. « Vu » se coupe dans les réglages.'],
+      ['scissors', 'Sans sponsors, et par chapitres', 'Sur YouTube, Konvert enlève les passages sponsorisés et découpe un album ou un cours en un fichier par chapitre.'],
+      ['convert', 'Sous-titres dans l’image et vidéos stables', 'Affiche les sous-titres directement dans la vidéo, prête pour TikTok ou Instagram, et stabilise une vidéo qui tremble.'],
+      ['folder', 'Des dossiers dans ta bibliothèque', 'Range tes fichiers comme tu veux : Musique, Montage… Tes vrais fichiers ne bougent pas.'],
       ['users', 'Des groupes entre amis', 'Dans Amis, crée un groupe et écris à tout le monde en même temps, jusqu’à 20 personnes. Images, fichiers et vocaux compris.'],
       ['chat', 'Réagis avec Konverto', 'Passe sur un message, ou touche-le sur téléphone : Konverto y répond avec six têtes différentes.'],
       ['chat', 'Des messages vocaux', 'Touche le micro à côté de ton message, parle, envoie. Jusqu’à 3 minutes.'],
@@ -3748,8 +3903,54 @@
   const C = window.KChat;
   const roomOf = (g) => ({ uid: g.id, group: true, pseudo: g.name });
   const nameOf = (uid) => (uid === account.user?.uid ? KV.t('Toi') : `@${friends.friends.find((f) => f.uid === uid)?.pseudo || friends.groups.find((g) => g.id === chat?.uid)?.members.find((m) => m.uid === uid)?.pseudo || chat?.pseudo}`);
+  let chatWatch = null; // la vidéo regardée ensemble dans cette discussion
+  let replyTo = null;
+  let follow = C.follower();
+  let typedAt = 0;
+  const kit = {
+    t: KV.t, nameOf, three: () => whenK3D(), icon: (n) => icon(n),
+    get me() { return account.user?.uid; }, get marks() { return chatMarks; },
+    find: (id) => chatMsgs.find((m) => m.id === id),
+    jump(id) {
+      const li = $(`#chat-list [data-id="${id}"]`);
+      if (!li) return toast('Ce message est trop ancien ou a été supprimé');
+      li.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      li.classList.remove('ck-found');
+      requestAnimationFrame(() => li.classList.add('ck-found'));
+    },
+    vote: (m, v) => react(m, v),
+    join: (m) => joinWatch(m.more.watch),
+    fresh: (m) => { const f = !!m.fresh; m.fresh = false; return f; },
+  };
+  const crowd = () => (chat?.group ? (friends.groups.find((g) => g.id === chat.uid)?.members || []).map((m) => m.uid).filter((u) => u !== kit.me) : [chat?.uid]);
+  function paintLive(live) {
+    if (live) follow.last = live;
+    const r = chat && follow.last && follow.say({ live: follow.last, me: kit.me, msgs: chatMsgs, nameOf, t: KV.t, others: crowd() });
+    $('#chat-live').textContent = r?.text || '';
+    $('#chat-live').classList.toggle('typing', !!r?.typing);
+  }
+  setInterval(() => { if (chat) paintLive(); }, 2000);
+  function setReply(m) {
+    replyTo = m;
+    $('#chat-reply').hidden = !m;
+    if (!m) return;
+    const q = document.createElement('div');
+    q.className = 'ck-quote';
+    q.setAttribute('translate', 'no');
+    q.innerHTML = '<b></b><span></span>';
+    $('b', q).textContent = nameOf(m.from);
+    $('span', q).textContent = C.brief(m, KV.t);
+    $('#chat-reply').firstElementChild.replaceWith(q);
+    $('#chat-text').focus();
+  }
+  $('#chat-reply-x').addEventListener('click', () => { setReply(null); $('#chat-text').focus(); });
   async function openChat(f) {
     chat = f;
+    chatWatch = null;
+    follow = C.follower();
+    setReply(null);
+    paintLive();
+    paintBanner();
     chatMsgs = [];
     chatMarks = {};
     chatMark = '';
@@ -3778,7 +3979,7 @@
     clearTimeout(chatTimer);
     const f = chat;
     if (!f) return;
-    if (first || !document.hidden) {
+    if (first || !document.hidden || together?.video) {
       // Depuis son dernier message à lui : le mien a pu partir juste après un des siens
       const last = chatMsgs.filter((m) => m.at && !m.mine).at(-1);
       const r = await k.chatList(f.uid, first ? '' : last?.at || '1970-01-01T00:00:00Z', chatMark);
@@ -3786,6 +3987,7 @@
       if (r?.list) {
         const known = new Set(chatMsgs.map((m) => m.id));
         const fresh = r.list.filter((m) => !known.has(m.id));
+        if (!first) fresh.forEach((m) => { m.fresh = true; });
         chatMark = r.mark;
         if (r.marks) chatMarks = r.marks;
         if (fresh.length || first || r.marks) {
@@ -3793,13 +3995,17 @@
           chatMsgs = [...chatMsgs, ...fresh].sort((x, y) => (Date.parse(x.at) || Infinity) - (Date.parse(y.at) || Infinity));
           paintChat();
         }
+        paintLive(r.live || {});
+        chatWatch = r.watch;
+        together?.update(r.watch);
+        paintBanner();
       } else if (r?.error && f.group && !(await k.friendsState())?.groups?.some((g) => g.id === f.uid)) {
         if (chat !== f) return;
         toast('Tu n’es plus dans ce groupe');
         return closeChat();
       } else if (first && r?.error) toast(r.error, 'err');
     }
-    chatTimer = setTimeout(loadChat, 4000);
+    chatTimer = setTimeout(loadChat, together?.video ? 2000 : 4000);
   }
   function paintChat() {
     const list = $('#chat-list');
@@ -3827,6 +4033,9 @@
       li.dataset.id = m.id;
       $('p', li).textContent = m.text;
       if (m.file) $('p', li).replaceWith(attachment(m));
+      const extra = C.body(m, kit);
+      if (extra) $('p', li).replaceWith(extra);
+      if (m.more?.re) $('.chat-body', li).prepend(C.quote(m, kit));
       if (chat?.group && !m.mine && by !== m.from) {
         const who = document.createElement('span');
         who.className = 'chat-by';
@@ -3854,7 +4063,7 @@
       $(':scope > time', li).textContent = d.toLocaleTimeString(KV_LOCALE, { hour: '2-digit', minute: '2-digit' });
       const acts = document.createElement('span');
       acts.className = 'chat-acts';
-      if (!m.sending) {
+      if (!m.sending && !m.more?.poll) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'chat-del';
@@ -3863,7 +4072,17 @@
         b.innerHTML = icon('smile', 'ic sm');
         b.addEventListener('click', (e) => { e.stopPropagation(); openMoods(m, b); });
         acts.append(b);
-        li.append(acts);
+      }
+      li.append(acts);
+      if (!m.sending) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chat-del';
+        b.title = 'Répondre';
+        b.setAttribute('aria-label', 'Répondre');
+        b.innerHTML = icon('reply', 'ic sm');
+        b.addEventListener('click', () => { closeMoods(); setReply(m); });
+        acts.append(b);
       }
       if ((m.mine || (chat?.group && friends.groups.find((g) => g.id === chat.uid)?.owner === account.user?.uid)) && !m.sending) {
         const b = document.createElement('button');
@@ -3884,7 +4103,7 @@
       }
       // Au doigt : toucher le message (ou appuyer longtemps) propose les réactions et la corbeille
       if (!m.sending && matchMedia('(hover: none)').matches) {
-        const touch = (e) => { e.preventDefault(); e.stopPropagation(); openMoods(m, $('.chat-body', li), acts.children[1]); };
+        const touch = (e) => { e.preventDefault(); e.stopPropagation(); openMoods(m, $('.chat-body', li), [...acts.children].filter((b) => b.title !== 'Réagir')); };
         li.addEventListener('contextmenu', touch);
         li.addEventListener('click', (e) => { if (!e.target.closest('button, input') && !String(getSelection())) touch(e); });
       }
@@ -3897,7 +4116,8 @@
   /* Réagir avec un Konverto */
   let moods = null;
   function closeMoods() { moods?.remove(); moods = null; }
-  function openMoods(m, from, bin) {
+  // more : au doigt, répondre et supprimer sont dans la même bulle
+  function openMoods(m, from, more) {
     const again = moods?.dataset.id === m.id;
     closeMoods();
     if (again) return;
@@ -3905,7 +4125,7 @@
     moods = document.createElement('div');
     moods.className = 'chat-moods';
     moods.dataset.id = m.id;
-    moods.append(...C.REACTIONS.map(([id, label]) => {
+    if (!m.more?.poll) moods.append(...C.REACTIONS.map(([id, label]) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.title = label;
@@ -3915,14 +4135,14 @@
       b.addEventListener('click', () => react(m, mine === id ? '' : id));
       return b;
     }));
-    if (bin) moods.append(bin);
+    if (more) moods.append(...more);
     document.body.append(moods);
     const r = from.getBoundingClientRect();
     const box = $('#chat-list').getBoundingClientRect();
     const [w, h] = [moods.offsetWidth, moods.offsetHeight];
     moods.style.left = `${Math.max(8, Math.min(innerWidth - w - 8, Math.max(box.left + 8, Math.min(box.right - w - 8, r.left + r.width / 2 - w / 2))))}px`;
     moods.style.top = `${r.top - h - 8 < box.top ? r.bottom + 8 : r.top - h - 8}px`;
-    if (!bin && !matchMedia('(hover: none)').matches) $('button', moods).focus({ preventScroll: true });
+    if (!more && !matchMedia('(hover: none)').matches) $('button', moods).focus({ preventScroll: true });
   }
   document.addEventListener('click', (e) => { if (moods && !moods.contains(e.target)) closeMoods(); });
   $('#chat-list').addEventListener('scroll', closeMoods);
@@ -4115,12 +4335,159 @@
     }
     if (chat === f) paintChat();
   }
-  $('#chat-clip').addEventListener('click', async () => {
+  async function clip() {
     const f = chat;
     const file = await k.sendPick();
     if (!f || !file) return;
     if (file.error) return toast(file.error, 'err');
     attach(f, file);
+  }
+  $('#chat-clip').addEventListener('click', (e) => {
+    const at = e.currentTarget;
+    if ($('.folder-menu')) return;
+    openMenu(at, [
+      ['Image ou fichier', 'attach', clip],
+      ['Émote de Konverto', 'ghost', openEmotes],
+      ['Regarder ensemble', 'film', openWatch],
+      ...(chat?.group ? [['Sondage', 'poll', openPoll]] : []),
+    ]);
+  });
+
+  /* Émotes : une par niveau, ou presque */
+  function show(id) { const m = $(id); m.hidden = false; m.classList.remove('leaving'); }
+  function openEmotes() {
+    const lv = fame.level?.level || 1;
+    $('#emote-list').replaceChildren(...C.EMOTES.map(([id, name, need]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.disabled = lv < need;
+      b.innerHTML = '<img alt=""><span></span>';
+      $('span', b).textContent = b.disabled ? `Niveau ${need}` : name;
+      b.title = name;
+      C.still(kit.three, kvLook, id).then((src) => { $('img', b).src = src; }, () => {});
+      b.addEventListener('click', () => { closeModal('#emote-modal'); say(`🕺 ${KV.t(name)}`, { emote: { e: id, l: kvLook } }); });
+      return b;
+    }));
+    show('#emote-modal');
+    $('#emote-list button').focus();
+  }
+  $('#emote-close').addEventListener('click', () => closeModal('#emote-modal'));
+
+  /* Sondages, dans les groupes */
+  function pollRow(focus) {
+    const n = $('#poll-list').children.length + 1;
+    const i = document.createElement('input');
+    i.type = 'text';
+    i.maxLength = 60;
+    i.placeholder = `Choix ${n}`;
+    i.setAttribute('aria-label', `Choix ${n}`);
+    // Remplir le dernier en ajoute un
+    i.addEventListener('input', () => { if (i.value && i === $('#poll-list').lastElementChild && $('#poll-list').children.length < 6) pollRow(); });
+    $('#poll-list').append(i);
+    if (focus) i.focus();
+  }
+  function openPoll() {
+    $('#poll-q').value = '';
+    $('#poll-list').replaceChildren();
+    pollRow();
+    pollRow();
+    show('#poll-modal');
+    $('#poll-q').focus();
+  }
+  $('#poll-close').addEventListener('click', () => closeModal('#poll-modal'));
+  $('#poll-card').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = $('#poll-q').value.trim();
+    const o = [...new Set($$('#poll-list input').map((i) => i.value.trim()).filter(Boolean))];
+    if (!q) { $('#poll-q').focus(); return toast('Écris une question', 'err'); }
+    if (o.length < 2) return toast('Il faut au moins deux choix', 'err');
+    closeModal('#poll-modal');
+    say(`📊 ${q}`, { poll: { q, o } });
+  });
+
+  /* Regarder ensemble : chacun lit son fichier, au même endroit */
+  let together = null;
+  const player = () => (together ||= window.KTogether.create($('#chat-together'), {
+    t: KV.t, icon: (n) => icon(n), nameOf, me: () => kit.me,
+    send: (w) => k.chatWatch(chat.uid, w),
+    alive: () => (chat ? k.chatAlive(chat.uid, 'here') : Promise.resolve(null)),
+    fail: (text) => toast(text, 'err'),
+    quit: () => leaveWatch(),
+    over: (ended) => { $('#chat-card').classList.remove('watching'); toast(ended ? 'La vidéo est finie pour tout le monde' : 'Une autre vidéo a été lancée'); paintBanner(); },
+  }));
+  function paintBanner() {
+    const l = chat && !together?.video && chatWatch?.what ? player().people(chatWatch) : [];
+    $('#chat-banner').hidden = !l.length;
+    if (l.length) $('#chat-banner span').textContent = KV.t(`${l.map(nameOf).join(', ')} regarde « ${chatWatch.what.n} »`);
+  }
+  $('#chat-banner').addEventListener('click', () => { if (chatWatch?.what) joinWatch(chatWatch.what); });
+  function leaveWatch() {
+    if (!together?.video) return;
+    const alone = together.ready && !together.people(chatWatch).length;
+    const f = chat;
+    together.close();
+    $('#chat-card').classList.remove('watching');
+    if (alone && f) k.chatWatch(f.uid, null);
+    chatWatch = null;
+  }
+  async function playWatch(file, what) {
+    const f = chat;
+    const media = await k.mediaUrl(file);
+    if (!media?.url) { toast('Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err'); return false; }
+    if (chat !== f) return false;
+    $('#chat-card').classList.add('watching');
+    try { await player().open(media.url, what); } catch (e) { if (chat === f) { together.close(); $('#chat-card').classList.remove('watching'); toast(e.message, 'err'); } return false; }
+    $('#chat-list').scrollTop = 1e9;
+    return chat === f;
+  }
+  async function hostWatch(file) {
+    closeModal('#watch-modal');
+    const i = await k.sendInfo(file);
+    if (!i || i.error) return toast(i?.error || 'Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err');
+    leaveWatch();
+    if (!await playWatch(file, { n: i.name, s: i.size })) return;
+    await together.start();
+    say(`🎬 ${i.name}`, { watch: { n: i.name, s: i.size } });
+    loadChat();
+  }
+  async function joinWatch(w) {
+    if (together?.ready && together.video.n === w.n && together.video.s === w.s) return;
+    const f = chat;
+    const now = chatWatch?.what;
+    if (!now || now.n !== w.n || now.s !== w.s) return toast('Cette séance est terminée. Relance la vidéo avec le bouton +.');
+    leaveWatch();
+    const enter = async (file) => { if (await playWatch(file, now)) loadChat(); };
+    const file = await k.watchFind(now.n, now.s);
+    if (chat !== f) return;
+    if (file) return enter(file);
+    $('#chat-card').classList.add('watching');
+    player().ask(now, 'Pour regarder ensemble, il te faut la même vidéo sur cet appareil.', [
+      ['Choisir le fichier', async () => { const x = await k.sendPick(); if (x?.error) return toast(x.error, 'err'); if (x && chat === f) enter(x.path); }],
+      ['Demander le fichier', () => say(KV.t(`Tu peux m’envoyer « ${now.n} » ?`))],
+      ['Fermer', () => leaveWatch()],
+    ]);
+  }
+  function openWatch() {
+    const videos = library.filter((it) => FORMATS[it.file.split('.').pop().toLowerCase()]?.kind === 'video').slice(0, 30);
+    $('#watch-list').hidden = !videos.length;
+    $('#watch-list').replaceChildren(...videos.map((it) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `${icon('film', 'ic sm')}<span translate="no"></span>`;
+      $('span', b).textContent = it.title || it.file.split(/[\\/]/).pop();
+      b.addEventListener('click', () => hostWatch(it.file));
+      li.append(b);
+      return li;
+    }));
+    show('#watch-modal');
+    ($('#watch-list button') || $('#watch-pick')).focus();
+  }
+  $('#watch-close').addEventListener('click', () => closeModal('#watch-modal'));
+  $('#watch-pick').addEventListener('click', async () => {
+    const x = await k.sendPick();
+    if (x?.error) return toast(x.error, 'err');
+    if (x) hostWatch(x.path);
   });
   // Coller une capture d'écran l'envoie
   $('#chat-text').addEventListener('paste', (e) => {
@@ -4130,34 +4497,49 @@
     attach(chat, { blob: x, name: x.name || 'image.png', size: x.size });
   });
   const growChat = () => { const t = $('#chat-text'); t.style.height = 'auto'; t.style.height = `${Math.min(t.scrollHeight, 120)}px`; };
-  $('#chat-text').addEventListener('input', growChat);
+  $('#chat-text').addEventListener('input', () => {
+    growChat();
+    if (!chat || !$('#chat-text').value.trim() || Date.now() - typedAt < 4000 || settingsCache.chatSeen === false) return;
+    typedAt = Date.now();
+    k.chatAlive(chat.uid, 'typing');
+  });
   $('#chat-text').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('#chat-form').requestSubmit(); }
   });
-  $('#chat-form').addEventListener('submit', async (e) => {
+  $('#chat-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const f = chat;
     const text = $('#chat-text').value.trim();
-    if (!f || !text) return;
+    if (!chat || !text) return;
+    const to = replyTo;
     $('#chat-text').value = '';
     growChat();
-    const m = { id: `local${Date.now()}`, from: account.user?.uid, mine: true, text, at: '', sending: true };
+    setReply(null);
+    typedAt = 0;
+    say(text, to && { re: { i: to.id, u: to.from, t: C.brief(to, KV.t) } });
+  });
+  // Un message, avec ce qu'il porte : réponse, sondage, émote ou invitation
+  async function say(text, more) {
+    const f = chat;
+    if (!f) return;
+    const m = { id: `local${Date.now()}`, from: account.user?.uid, mine: true, text, more: more || null, at: '', sending: true };
     chatMsgs.push(m);
     paintChat();
-    const r = await k.chatSend(f.uid, text);
+    const r = await k.chatSend(f.uid, text, more || null);
     if (chat !== f) return r?.error ? toast(r.error, 'err') : undefined;
     if (r?.error) {
       chatMsgs = chatMsgs.filter((x) => x !== m);
-      if (!$('#chat-text').value) $('#chat-text').value = text; // rien n'est perdu
+      if (!$('#chat-text').value && (!more || more.re)) $('#chat-text').value = text; // rien n'est perdu
       growChat();
       toast(r.error, 'err');
     } else {
       m.id = r.id;
       m.at = r.at || '';
       m.sending = false;
+      m.fresh = !!more?.emote;
     }
     paintChat();
-  });
+    paintLive();
+  }
   $('#chat-who').addEventListener('click', () => {
     const f = chat;
     const g = f.group && friends.groups.find((x) => x.id === f.uid);
@@ -4292,6 +4674,9 @@
   });
 
   function closeChat() {
+    leaveWatch();
+    C.stop();
+    setReply(null);
     recDrop();
     C.quiet();
     closeMoods();
@@ -4302,8 +4687,9 @@
   }
   $('#chat-close').addEventListener('click', closeChat);
   document.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape') return;
-    if (!$('#pic-modal').hidden) closeModal('#pic-modal'); else if (moods) closeMoods(); else if (rec) recDrop(); else if (group) closeGroup(); else if (chat) closeChat(); else if (shown) closeProfile();
+    if (e.key !== 'Escape' || document.fullscreenElement) return;
+    const top = ['#emote-modal', '#poll-modal', '#watch-modal'].find((id) => !$(id).hidden);
+    if (top) closeModal(top); else if (!$('#pic-modal').hidden) closeModal('#pic-modal'); else if (moods) closeMoods(); else if (rec) recDrop(); else if (group) closeGroup(); else if (chat) closeChat(); else if (shown) closeProfile();
   });
 
   $('#fr-signin').addEventListener('click', () => (account.user ? showView('profile') : openAuth('welcome')));
@@ -4578,10 +4964,10 @@
     const w = phoneOpts(x);
     const text = (v, n) => String(v ?? '').slice(0, n);
     const options = w.o ? clean(x.format, ctx, w.o) : { ...optionsOf(ctx, x.format) };
-    if (ctx === 'cv') return phoneConvert(x, o, { filename: text(w.n, 120), format: x.format, options, start: text(w.a, 12), end: text(w.b, 12), crop: /^\d+:\d+$/.test(w.crop) ? w.crop : '', targetMB: /^\d{1,4}$/.test(w.mb) ? String(w.mb) : '', tempo: [0.5, 0.75, 1, 1.25, 1.5, 2].includes(+w.tempo) ? +w.tempo : 1, rotate: PHONE_TURNS.has(w.rot) ? w.rot : '', mute: !!w.mute, phone: true });
+    if (ctx === 'cv') return phoneConvert(x, o, { filename: text(w.n, 120), format: x.format, options, start: text(w.a, 12), end: text(w.b, 12), crop: /^\d+:\d+$/.test(w.crop) ? w.crop : '', targetMB: /^\d{1,4}$/.test(w.mb) ? String(w.mb) : '', tempo: [0.5, 0.75, 1, 1.25, 1.5, 2].includes(+w.tempo) ? +w.tempo : 1, rotate: PHONE_TURNS.has(w.rot) ? w.rot : '', mute: !!w.mute, steady: !!w.st, burn: !!w.bo && FORMATS[x.format].kind === 'video', phone: true });
     toast('Ton iPhone t’envoie un lien');
-    o.many = !!w.pl;
-    o.job = await k.download({ url: x.url, filename: text(w.n, 120), clipStart: text(w.a, 12), clipEnd: text(w.b, 12), format: x.format, options, noWatermark: isTikTok(x.url) && !!options.nowm, metadata: w.meta !== false, playlist: !!w.pl, playlistItems: '', subsFile: !!w.subs });
+    o.many = !!(w.pl || w.ch);
+    o.job = await k.download({ url: x.url, filename: text(w.n, 120), clipStart: text(w.a, 12), clipEnd: text(w.b, 12), format: x.format, options, noWatermark: isTikTok(x.url) && !!options.nowm, metadata: w.meta !== false, playlist: !!w.pl, playlistItems: '', subsFile: !!w.subs, sponsors: !!w.sp, chapters: !!w.ch && !w.pl, burnLang: ['fr', 'en', 'de', 'es'].includes(w.bl) ? w.bl : '' });
     if (jobState.has(o.job)) phoneJob(jobState.get(o.job));
   }
   const PHONE_TURNS = new Set([...$('#cv-rotate').options].map((e) => e.value));

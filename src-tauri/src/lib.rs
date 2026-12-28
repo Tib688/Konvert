@@ -7,6 +7,7 @@ mod cleanup;
 mod commands;
 mod convert_args;
 mod core;
+mod extras;
 mod formats;
 mod i18n;
 mod transfer;

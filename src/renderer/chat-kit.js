@@ -139,5 +139,143 @@
     draw(m.id);
     return box;
   }
-  window.KChat = { REACTIONS, MAX, face, clock, tally, canRecord, record, voice, quiet };
+
+  /* ---------- Ce qu'un message porte en plus de son texte ---------- */
+  // Réponse { re: { i, u, t } }, sondage { poll: { q, o } }, émote { emote: { e, l } }, invitation { watch: { n, s } }
+  const EMOTES = [['wave', 'Coucou', 1], ['joy', 'Youpi', 1], ['sad', 'Snif', 1], ['dance', 'Danse', 2], ['nap', 'Dodo', 3], ['spin', 'Toupie', 4], ['rock', 'Rock', 5], ['robot', 'Robot', 6], ['flip', 'Salto', 7], ['party', 'Champion', 8], ['disco', 'Disco', 9], ['moonwalk', 'Moonwalk', 10]];
+  const KEYS = ['head', 'face', 'neck', 'outfit', 'back', 'ears', 'fx', 'body', 'accent', 'skin'];
+  const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  // Écrit par quelqu'un d'autre : rien d'inconnu ne passe
+  function more(v) {
+    let m = v;
+    if (typeof v === 'string') { try { m = JSON.parse(v); } catch { return null; } }
+    if (!m || typeof m !== 'object') return null;
+    const out = {};
+    if (/^[a-f0-9]{32}$/.test(m.re?.i)) out.re = { i: m.re.i, u: str(m.re.u, 128), t: str(m.re.t, 120) };
+    const o = (Array.isArray(m.poll?.o) ? m.poll.o : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 6);
+    if (str(m.poll?.q, 140) && o.length > 1) out.poll = { q: str(m.poll.q, 140), o };
+    if (EMOTES.some((e) => e[0] === m.emote?.e)) out.emote = { e: m.emote.e, l: Object.fromEntries(KEYS.filter((k) => /^[a-z0-9]{1,16}$/.test(m.emote.l?.[k] ?? '')).map((k) => [k, m.emote.l[k]])) };
+    if (str(m.watch?.n, 200)) out.watch = { n: str(m.watch.n, 200), s: Number(m.watch.s) || 0 };
+    return Object.keys(out).length ? out : null;
+  }
+  // La vidéo en cours, telle que la fiche de la discussion la garde
+  function watched(v) {
+    let w = null;
+    try { w = JSON.parse(v || 'null'); } catch { /* illisible */ }
+    const n = (x) => Math.min(360000, Math.max(0, Number(x) || 0));
+    return str(w?.n, 200) ? { n: str(w.n, 200), s: Number(w.s) || 0, d: n(w.d), play: w.play === true, pos: n(w.pos), by: str(w.by, 128) } : null;
+  }
+  // En quelques mots, pour la citation
+  const brief = (m, t) => (m.file?.voice ? `🎤 ${t('Message vocal')}` : m.file ? m.file.name : m.more?.emote ? `🕺 ${t(EMOTES.find((e) => e[0] === m.more.emote.e)[1])}` : m.text).replace(/\s+/g, ' ').slice(0, 120);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) { e.textContent = text; e.setAttribute('translate', 'no'); } if (tag === 'button') e.type = 'button'; return e; };
+
+  // c : { t, me, marks, nameOf(uid), find(id), jump(id), vote(m, choix), join(m), three(), icon, fresh(m) }
+  function quote(m, c) {
+    const { i, u, t: kept } = m.more.re;
+    const old = c.find(i);
+    const b = el('button', 'ck-quote');
+    b.append(el('b', '', c.nameOf(old ? old.from : u)), el('span', '', old ? brief(old, c.t) : kept));
+    b.setAttribute('aria-label', c.t('Voir le message d’origine'));
+    b.addEventListener('click', (e) => { e.stopPropagation(); c.jump(i); });
+    return b;
+  }
+  function poll(m, c) {
+    const { q, o } = m.more.poll;
+    const votes = o.map(() => []);
+    for (const [uid, l] of Object.entries(c.marks || {})) { const n = /^v[0-5]$/.test(l?.[m.id] || '') ? +l[m.id][1] : -1; if (votes[n]) votes[n].push(uid); }
+    const all = votes.reduce((n, v) => n + v.length, 0);
+    const box = el('div', 'ck-poll');
+    box.append(el('b', '', q));
+    o.forEach((text, i) => {
+      const mine = votes[i].includes(c.me);
+      const b = el('button', 'ck-opt');
+      b.style.setProperty('--p', all ? votes[i].length / all : 0);
+      b.setAttribute('aria-pressed', mine);
+      b.append(el('span', '', text), el('em', '', votes[i].length ? String(votes[i].length) : ''));
+      if (votes[i].length) b.title = votes[i].map(c.nameOf).join(', ');
+      b.disabled = !!m.sending;
+      b.addEventListener('click', (e) => { e.stopPropagation(); c.vote(m, mine ? '' : `v${i}`); });
+      box.append(b);
+    });
+    box.append(el('small', '', all ? c.t(all > 1 ? `${all} votes` : '1 vote') : c.t('Personne n’a encore voté')));
+    return box;
+  }
+  // Une image fixe, et une seule vraie danse à la fois
+  const stages = new Map(); // message : son dessin, gardé d'un affichage à l'autre
+  const stills = new Map();
+  let live = null;
+  const BASE = { body: 'white', accent: 'orange' };
+  const still = (three, look, e) => { const key = JSON.stringify([look, e]); if (!stills.has(key)) stills.set(key, three().then((K) => K.renderLook({ ...BASE, ...look }, 256, e)).catch((x) => { stills.delete(key); throw x; })); return stills.get(key); };
+  function stop() { live?.end(); live = null; }
+  function emote(m, c) {
+    if (stages.has(m.id)) return stages.get(m.id);
+    const { e, l } = m.more.emote;
+    const b = el('button', 'ck-emote');
+    const img = el('img');
+    img.alt = c.t(EMOTES.find((x) => x[0] === e)[1]);
+    b.append(img);
+    still(c.three, l, e).then((src) => { img.src = src; b.classList.add('ok'); }, () => { b.textContent = '👻'; });
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    async function dance() {
+      stop();
+      const mine = live = { end() { clearTimeout(this.timer); this.k?.dispose(); this.canvas?.remove(); b.classList.remove('live'); } };
+      try {
+        const K = await c.three();
+        const look = { ...BASE, ...l };
+        await K.loadLook(look);
+        if (live !== mine || !b.isConnected) return;
+        mine.canvas = el('canvas');
+        b.append(mine.canvas);
+        mine.k = K.createKonverto(mine.canvas, { look, interactive: false, zoom: 1.1 });
+        const len = mine.k.emote(e);
+        b.classList.add('live');
+        mine.timer = setTimeout(() => { if (live === mine) stop(); }, len * 1000);
+      } catch { if (live === mine) stop(); }
+    }
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); dance(); });
+    if (c.fresh(m) && !calm) setTimeout(dance, 60);
+    if (!m.sending) stages.set(m.id, b);
+    return b;
+  }
+  function watch(m, c) {
+    const b = el('div', 'ck-watch');
+    const go = el('button', 'btn sm primary');
+    go.textContent = c.t('Rejoindre');
+    go.disabled = !!m.sending;
+    go.addEventListener('click', (e) => { e.stopPropagation(); c.join(m); });
+    const head = el('span');
+    const small = el('small');
+    small.textContent = c.t('Regarder ensemble');
+    head.append(small, el('b', '', m.more.watch.n));
+    b.insertAdjacentHTML('beforeend', c.icon('film'));
+    b.append(head, go);
+    return b;
+  }
+  // Le corps du message, ou rien si c'est un texte ordinaire
+  const body = (m, c) => (m.more?.poll ? poll(m, c) : m.more?.emote ? emote(m, c) : m.more?.watch ? watch(m, c) : null);
+
+  /* ---------- « Vu » et « écrit… » ---------- */
+  // Les heures viennent du serveur : on regarde si elles bougent, sans se fier à l'horloge de l'appareil
+  function follower() {
+    let typed = {};
+    let first = true;
+    return {
+      say({ live: l = {}, me, msgs, nameOf, t, others }) {
+        const now = Date.now();
+        const next = {};
+        for (const [u, v] of Object.entries(l.typing || {})) if (u !== me) next[u] = typed[u]?.v === v ? typed[u] : { v, at: first ? 0 : now };
+        typed = next;
+        first = false;
+        const last = (u) => Date.parse(msgs.filter((m) => m.from === u && m.at).at(-1)?.at || 0);
+        const busy = Object.keys(typed).filter((u) => now - typed[u].at < 7000 && last(u) < Date.parse(typed[u].v));
+        if (busy.length) return { typing: true, text: busy.length > 1 ? t('Plusieurs personnes écrivent…') : t(`${nameOf(busy[0])} écrit…`) };
+        const m = msgs.at(-1);
+        if (!m || m.from !== me || !m.at) return null;
+        const seen = Object.entries(l.seen || {}).filter(([u, v]) => u !== me && others.includes(u) && Date.parse(v) >= Date.parse(m.at)).map(([u]) => u);
+        if (!seen.length) return null;
+        return { text: others.length < 2 ? t('Vu') : seen.length === others.length ? t('Vu par tout le monde') : t(`Vu par ${seen.map(nameOf).join(', ')}`) };
+      },
+    };
+  }
+  window.KChat = { REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, quiet, more, watched, brief, quote, body, still, stop, follower };
 })();

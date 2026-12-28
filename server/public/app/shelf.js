@@ -51,6 +51,7 @@ window.shelf = (() => {
   }
 
   let only = 'all';
+  let inside = null; // le dossier ouvert
   function library() {
     let list = [];
     const p = open('Bibliothèque', (body) => {
@@ -60,7 +61,18 @@ window.shelf = (() => {
         b.setAttribute('aria-pressed', only === id);
         chips.append(b);
       }
-      const shown = list.filter((f) => only === 'all' || (only === 'fav' ? f.fav : sort(f.type) === only));
+      // Les dossiers : un nom posé sur chaque fichier
+      const names = [...new Set(list.map((f) => f.folder).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+      if (inside && !names.includes(inside)) inside = null;
+      const dirs = el('div', 'chips');
+      for (const name of names) {
+        const b = ui.button('chip', undefined, () => { inside = inside === name ? null : name; p.draw(); });
+        b.innerHTML = ui.ic('folder');
+        b.append(name);
+        b.setAttribute('aria-pressed', inside === name);
+        dirs.append(b);
+      }
+      const shown = list.filter((f) => !inside || f.folder === inside).filter((f) => only === 'all' || (only === 'fav' ? f.fav : sort(f.type) === only));
       const ul = el('ul', 'list');
       ul.append(...shown.map((f) => {
         const li = K.row(f.name, `${size(f.size)} · ${new Date(f.at).toLocaleDateString(window.KV_LOCALE)}`, [['…', 'x more', () => more(f)]]);
@@ -72,14 +84,22 @@ window.shelf = (() => {
         if (f.fav) li.querySelector('.more').insertAdjacentHTML('beforebegin', '<svg class="ic star"><use href="#i-star"/></svg>');
         return li;
       }));
-      body.append(chips, ul);
+      body.append(chips, ...(names.length ? [dirs] : []), ul);
       if (!shown.length) body.append(ui.note(list.length ? 'Rien ici pour l’instant' : 'Touche « … » à côté d’un fichier reçu, puis « Garder dans ma bibliothèque ». Il reste sur ce téléphone.'));
       else body.append(ui.note('Ces fichiers sont gardés sur ce téléphone. Enregistre les plus importants dans Photos ou Fichiers.'));
     });
     const load = async () => { try { list = await all(); } catch (e) { toast(e.message); } if (p.open) p.draw(); };
+    const putAway = async (f) => {
+      const put = (name) => async () => { f.folder = name; await write(f); load(); };
+      const fresh = async () => { const name = await input('Nouveau dossier', ''); if (name?.trim()) await put(name.trim().replace(/\s+/g, ' ').slice(0, 40))(); };
+      const names = [...new Set(list.map((x) => x.folder).filter(Boolean))].filter((n) => n !== f.folder);
+      if (!names.length && !f.folder) return fresh();
+      menu('Ranger dans un dossier', [...names.slice(0, 8).map((n) => [n, put(n)]), ...(f.folder ? [['Sortir du dossier', put('')]] : []), ['Nouveau dossier', fresh]]);
+    };
     const more = (f) => menu(f.name, [
       ['Enregistrer', () => save(asFile(f))],
       [f.fav ? 'Retirer des favoris' : 'Ajouter aux favoris', async () => { f.fav = !f.fav; await write(f); if (f.fav) K.fire('fav'); load(); }],
+      [f.folder ? 'Changer de dossier' : 'Ranger dans un dossier', () => putAway(f)],
       ['Renommer', async () => {
         const end = f.name.match(/\.[^.]+$/)?.[0] || '';
         const name = await input('Nouveau nom', f.name.slice(0, f.name.length - end.length));

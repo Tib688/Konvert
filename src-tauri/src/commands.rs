@@ -59,6 +59,10 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             }
             json!(files.iter().map(|f| f.to_string_lossy().to_string()).collect::<Vec<_>>())
         }
+        "dialog:subs" => {
+            let files = shell::pick_files(vec![(crate::i18n::ts("Sous-titres"), vec!["srt", "vtt", "ass", "ssa"])], false).await;
+            json!(files.first().map(|f| f.to_string_lossy().to_string()))
+        }
         "clipboard:read" => json!(shell::read_clipboard()),
         "clipboard:write" => {
             shell::write_clipboard(&s0);
@@ -121,6 +125,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "library:list" => media::library_view(),
         "library:add" => media::library_add(&a(0)),
         "library:fav" => media::library_fav(&s0),
+        "library:folder" => media::library_folder(&s0, &a(1), &js_str(args.get(2))),
         "library:remove" => media::library_remove(&s0),
         "stats:get" => {
             let st = setting("myStats");
@@ -219,7 +224,10 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "friends:block" => attempt(acc(account::social::block(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "friends:unblock" => attempt(acc(account::social::unblock(&s0).await).map(|_| json!(true))),
         "chat:list" => attempt(acc(account::social::chat_list(&s0, &js_str(args.get(1)), &js_str(args.get(2))).await)),
-        "chat:send" => attempt(acc(account::social::chat_send(&s0, &js_str(args.get(1))).await)),
+        "chat:send" => attempt(acc(account::social::chat_send(&s0, &js_str(args.get(1)), &a(2)).await)),
+        "chat:alive" => attempt(acc(account::social::chat_alive(&s0, &js_str(args.get(1))).await)),
+        "chat:watch" => attempt(acc(account::social::chat_watch(&s0, &a(1)).await)),
+        "watch:find" => media::same_file(&s0, crate::util::js_int(args.get(1)).unwrap_or(0).max(0) as u64),
         "chat:file" => attempt(acc(account::social::chat_file(&s0, &a(1)).await)),
         "chat:get" => {
             let n = |i: usize| crate::util::js_int(args.get(i)).unwrap_or(0).max(0) as u64;
@@ -264,6 +272,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             match files.first() {
                 Some(f) => {
                     crate::transfer::picked(f);
+                    allow_file(f);
                     crate::transfer::info(&f.to_string_lossy())
                 }
                 None => Value::Null,

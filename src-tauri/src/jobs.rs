@@ -333,6 +333,16 @@ async fn each_line<R: AsyncRead + Unpin>(r: R, mut f: impl FnMut(String)) {
 
 /* ---------- Conversion of local files (ffmpeg) ---------- */
 
+/// A temporary folder, removed when it is no longer needed
+struct Tidy(Option<PathBuf>);
+impl Drop for Tidy {
+    fn drop(&mut self) {
+        if let Some(d) = &self.0 {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
+}
+
 /// Runs ffmpeg for a job and follows its progress. Removes the output on failure or cancel.
 async fn run_ffmpeg(id: &str, o: &Value, output: &Path, ctx: &str) -> Result<PathBuf, Fail> {
     let input = PathBuf::from(s(o, "input"));
@@ -346,8 +356,38 @@ async fn run_ffmpeg(id: &str, o: &Value, output: &Path, ctx: &str) -> Result<Pat
         Some("video") if src.vcodec.is_none() => return Err(Fail::Msg("Ce fichier ne contient que du son. Choisis un format audio.".into())),
         _ => {}
     }
-    let built = build_convert_args(o, &output.to_string_lossy(), &src, svt, ctx)?;
-    let mut child = tools::command(&ffmpeg())
+    // Subtitles drawn on the picture: put in a folder of their own first
+    let mut o = o.clone();
+    let mut subs_dir = None;
+    if truthy(o.get("burn")) && src.vcodec.is_some() && !src.still {
+        let file = s(&o, "burnFile");
+        let own = file.is_empty();
+        let shift = crate::convert_args::parse_time(o.get(if ctx == "dl" { "burnFrom" } else { "start" })).unwrap_or(0.0);
+        subs_dir = crate::extras::subtitle_folder(if own { &input } else { Path::new(&file) }, own, shift).await;
+        if subs_dir.is_none() {
+            if ctx == "cv" {
+                return Err(Fail::Msg(if own { "Cette vidéo ne contient pas de sous-titres. Choisis un fichier .srt." } else { "Ce fichier de sous-titres n’a pas pu être lu" }.into()));
+            }
+            o["burn"] = json!(false);
+        }
+    } else {
+        o["burn"] = json!(false);
+    }
+    let o = &o;
+    let _tidy = Tidy(subs_dir.clone());
+    // MP4 and MKV normally arrive as they are: the only step left is the subtitles, in H.264
+    let as_arrived = ctx == "dl" && DIRECT.contains(&format.as_str());
+    let mut o = o.clone();
+    if as_arrived {
+        o["options"] = json!({ "codec": "h264" });
+    }
+    let o = &o;
+    let built = build_convert_args(o, &output.to_string_lossy(), &src, svt, if as_arrived { "cv" } else { ctx })?;
+    let mut cmd = tools::command(&ffmpeg());
+    if let Some(d) = &subs_dir {
+        cmd.current_dir(d);
+    }
+    let mut child = cmd
         .args(&built.args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -480,6 +520,20 @@ pub fn start_convert(o: Value) -> String {
 // MP4 and MKV come straight out of the download. The other formats are downloaded in the
 // site's best quality, then formatted by Konvert with the chosen settings.
 const DIRECT: &[&str] = &["mp4", "mkv"];
+const BURN_LANGS: &[&str] = &["fr", "en", "de", "es"];
+
+fn wants_chapters(o: &Value) -> bool {
+    truthy(o.get("chapters")) && !truthy(o.get("playlist"))
+}
+/// Work of our own on the downloaded file, before it reaches its folder
+fn reworks(o: &Value) -> bool {
+    wants_chapters(o) || truthy(o.get("sponsors"))
+}
+/// Language of the subtitles to draw on the picture
+fn burn_lang(o: &Value) -> Option<String> {
+    let l = s(o, "burnLang");
+    (BURN_LANGS.contains(&l.as_str()) && formats::kind(&s(o, "format")) == Some("video") && !wants_chapters(o)).then_some(l)
+}
 
 fn name_template() -> &'static str {
     match setting_str("nameTemplate").as_str() {
@@ -507,11 +561,15 @@ fn build_download_args(o: &Value, opt: &Map<String, Value>, dir: &Path) -> Vec<S
         "--newline", "--progress", "--no-simulate", "--no-mtime",
         "--progress-template", "download:PROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.filename)s",
         "--print", "before_dl:META|%(title)s|%(thumbnail)s|%(artist,uploader)s",
-        "--print", "after_move:FILE|%(filepath)s",
     ]
     .into_iter()
     .map(String::from)
     .collect();
+    // What is needed to take out sponsored parts and to split by chapter, once downloaded
+    if reworks(o) {
+        a.extend(["--print".into(), "after_move:INFO|%(extractor_key)s|%(id)s|%(duration)s|%(chapters)j".into()]);
+    }
+    a.extend(["--print".into(), "after_move:FILE|%(filepath)s".into()]);
     a.extend(["--ffmpeg-location".into(), ffmpeg().to_string_lossy().to_string()]);
     a.extend(js_runtime_args());
     a.extend(["-P".into(), dir.to_string_lossy().to_string(), "-o".into()]);
@@ -532,8 +590,12 @@ fn build_download_args(o: &Value, opt: &Map<String, Value>, dir: &Path) -> Vec<S
     if RATE.is_match(&rate) {
         a.extend(["-r".into(), rate]);
     }
+    let burn = burn_lang(o);
+    if let Some(l) = &burn {
+        a.extend(["--write-subs".into(), "--write-auto-subs".into(), "--sub-langs".into(), format!("{l},{l}-.*"), "--convert-subs".into(), "srt".into()]);
+    }
     // Separate subtitles, as .srt next to the video
-    if truthy(o.get("subsFile")) && formats::kind(&format) == Some("video") {
+    if burn.is_none() && truthy(o.get("subsFile")) && formats::kind(&format) == Some("video") {
         a.extend(["--write-subs", "--write-auto-subs", "--sub-langs", "fr.*,en.*", "--convert-subs", "srt"].map(String::from));
     }
     let cookies = setting_str("cookiesBrowser");
@@ -605,7 +667,7 @@ fn build_download_args(o: &Value, opt: &Map<String, Value>, dir: &Path) -> Vec<S
             a.extend(["--remux-video".into(), boxf]);
         }
         let subs = g("subs");
-        if !subs.is_empty() && subs != "none" {
+        if !subs.is_empty() && subs != "none" && burn.is_none() {
             let langs = if subs == "all" { "all,-live_chat".to_string() } else { subs.split(',').map(|l| format!("{l}.*")).collect::<Vec<_>>().join(",") };
             a.extend(["--write-subs".into(), "--sub-langs".into(), langs, "--embed-subs".into(), "--compat-options".into(), "no-keep-subs".into()]);
         }
@@ -638,13 +700,33 @@ async fn finish_download(id: &str, o: &Value, file: &Path, staging: &Path) -> Re
     let output = unique_path(&out_dir, &name, &format, &HashSet::new());
     let folder = file.parent().unwrap_or(staging);
     let cover = folder.join(format!("{name}.jpg"));
+    let burn = burn_lang(o).and_then(|l| {
+        let mut all: Vec<PathBuf> = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
+            let f = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            f.starts_with(&name) && f.ends_with(".srt")
+        }).collect();
+        // The exact language first, then its variants
+        all.sort_by_key(|p| (!p.to_string_lossy().ends_with(&format!(".{l}.srt")), p.clone()));
+        all.into_iter().next()
+    });
+    if burn_lang(o).is_some() && burn.is_none() {
+        emit("job", json!({ "id": id, "note": "Pas de sous-titres dans cette langue : la vidéo arrive sans" }));
+    }
     let job = json!({
+        "burn": burn.is_some(), "burnFile": burn.as_ref().map(|p| p.to_string_lossy().to_string()), "burnFrom": s(o, "clipStart"),
         "input": file.to_string_lossy(),
         "format": format,
         "options": o.get("options"),
         "cover": if truthy(o.get("metadata")) && cover.exists() { json!(cover.to_string_lossy()) } else { Value::Null },
     });
-    run_ffmpeg(id, &job, &output, "dl").await?;
+    if burn.is_none() && DIRECT.contains(&format.as_str()) {
+        move_file(file, &output)?;
+    } else {
+        run_ffmpeg(id, &job, &output, "dl").await?;
+    }
+    if burn.is_some() {
+        return Ok(output);
+    }
     // .srt subtitles asked separately: put next to the video, with the same name
     let out_name = output.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
     for e in std::fs::read_dir(folder).into_iter().flatten().flatten() {
@@ -655,6 +737,76 @@ async fn finish_download(id: &str, o: &Value, file: &Path, staging: &Path) -> Re
         }
     }
     Ok(output)
+}
+
+fn move_file(from: &Path, to: &Path) -> Result<(), Fail> {
+    std::fs::rename(from, to).or_else(|_| std::fs::copy(from, to).map(|_| ())).map_err(|e| Fail::Msg(e.to_string()))
+}
+
+fn stem_of(f: &Path) -> String {
+    f.file_stem().map(|x| x.to_string_lossy().to_string()).unwrap_or_default()
+}
+
+/// Sponsored parts of a downloaded file, in its own time (a passage chosen by the user shifts it)
+async fn sponsored(id: &str, o: &Value, info: &crate::extras::Info, from: f64, length: f64) -> Vec<crate::extras::Range> {
+    if !truthy(o.get("sponsors")) {
+        return vec![];
+    }
+    let note = |t: &str| emit("job", json!({ "id": id, "note": t }));
+    if info.site != "Youtube" {
+        note("La coupe des sponsors ne marche que sur YouTube");
+        return vec![];
+    }
+    match crate::extras::sponsors(&info.id).await {
+        Ok(l) => {
+            let l = crate::extras::tidy_ranges(l.into_iter().map(|(a, b)| (a - from, b - from)).filter(|r| r.1 > 0.0).collect(), length);
+            note(if l.is_empty() { "Aucun passage sponsorisé signalé sur cette vidéo" } else { "Passages sponsorisés enlevés" });
+            l
+        }
+        Err(_) => {
+            note("Les passages sponsorisés n’ont pas pu être vérifiés : la vidéo est entière");
+            vec![]
+        }
+    }
+}
+
+/// The chapters of a video, each in its own file, in a folder of the downloads
+async fn finish_chapters(id: &str, o: &Value, whole: &Path, parts: &[(String, Vec<crate::extras::Range>)]) -> Result<PathBuf, Fail> {
+    let format = s(o, "format");
+    let folder = stem_of(whole);
+    let mut dir = output_dir().join(&folder);
+    let mut n = 1;
+    while dir.exists() {
+        n += 1;
+        dir = output_dir().join(format!("{folder} ({n})"));
+    }
+    std::fs::create_dir_all(&dir).map_err(|e| Fail::Msg(e.to_string()))?;
+    let cover = whole.with_extension("jpg");
+    let ext = crate::util::ext_of(whole);
+    let mut first = None;
+    for (i, (title, ranges)) in parts.iter().enumerate() {
+        if take_early(id) {
+            return Err(Fail::Cancelled);
+        }
+        emit("job", json!({ "id": id, "status": "processing", "percent": 0, "item": i + 1 }));
+        let piece = whole.with_file_name(format!("konvert-chapter-{}.{ext}", i + 1));
+        crate::extras::cut(whole, ranges, &piece).await?;
+        let name = clean_name(title);
+        let out = unique_path(&dir, &format!("{:02} - {}", i + 1, if name.is_empty() { folder.as_str() } else { name.as_str() }), &format, &HashSet::new());
+        if DIRECT.contains(&format.as_str()) {
+            move_file(&piece, &out)?;
+        } else {
+            let job = json!({
+                "input": piece.to_string_lossy(), "format": format, "options": o.get("options"), "title": title, "track": i + 1,
+                "cover": if truthy(o.get("metadata")) && cover.exists() { json!(cover.to_string_lossy()) } else { Value::Null },
+            });
+            run_ffmpeg(id, &job, &out, "dl").await?;
+        }
+        let _ = std::fs::remove_file(&piece);
+        allow_file(&out);
+        first.get_or_insert(out);
+    }
+    first.ok_or_else(|| Fail::Msg("Le site n’a renvoyé aucun fichier".into()))
 }
 
 pub fn start_download(o: Value) -> String {
@@ -678,7 +830,8 @@ async fn download_task(id: String, o: Value) {
     if formats::get(&format).is_none() || formats::cv_only(&format) {
         return send(json!({ "id": id, "status": "error", "error": format!("Format non pris en charge : {format}") }));
     }
-    let direct = DIRECT.contains(&format.as_str());
+    // Chapters and burnt subtitles need a step after the download
+    let direct = DIRECT.contains(&format.as_str()) && !reworks(&o) && burn_lang(&o).is_none();
     let opt = formats::clean(&format, "dl", o.get("options"));
     let dir = match std::fs::create_dir_all(output_dir()).map(|_| {
         if direct { output_dir() } else { std::env::temp_dir().join(format!("konvert-{}", uuid::Uuid::new_v4())) }
@@ -697,6 +850,7 @@ async fn download_task(id: String, o: Value) {
     let playlist = truthy(o.get("playlist"));
     let downloaded = std::sync::Arc::new(Mutex::new(Vec::<String>::new()));
     let last_file = std::sync::Arc::new(Mutex::new(None::<String>));
+    let infos = std::sync::Arc::new(Mutex::new(HashMap::<String, crate::extras::Info>::new()));
 
     // Runs (or reruns after a pause) yt-dlp: the parts already received are resumed
     loop {
@@ -719,7 +873,8 @@ async fn download_task(id: String, o: Value) {
         send(json!({ "id": id, "status": "running", "percent": 0 }));
         let stderr = std::sync::Arc::new(Mutex::new(String::new()));
         let out_task = {
-            let (id, downloaded, last_file) = (id.clone(), downloaded.clone(), last_file.clone());
+            let (id, downloaded, last_file, infos) = (id.clone(), downloaded.clone(), last_file.clone(), infos.clone());
+            let mut info = None;
             let pipe = child.stdout.take().unwrap();
             tokio::spawn(async move {
                 let (mut part, mut part_name, mut item) = (0, None::<String>, 0);
@@ -741,8 +896,13 @@ async fn download_task(id: String, o: Value) {
                         let thumb = f.get(1).copied().filter(|t| !t.is_empty() && *t != "NA");
                         let up = f.get(2).copied().filter(|t| *t != "NA").unwrap_or("");
                         emit("job", json!({ "id": id, "title": f.first().unwrap_or(&""), "thumbnail": thumb, "percent": 0, "item": item, "uploader": up }));
+                    } else if let Some(rest) = line.strip_prefix("INFO|") {
+                        info = Some(crate::extras::read_info(rest));
                     } else if let Some(file) = line.strip_prefix("FILE|") {
                         *last_file.lock().unwrap() = Some(file.to_string());
+                        if let Some(i) = info.take() {
+                            infos.lock().unwrap().insert(file.to_string(), i);
+                        }
                         let mut d = downloaded.lock().unwrap();
                         if !d.iter().any(|x| x == file) {
                             d.push(file.to_string());
@@ -802,6 +962,7 @@ async fn download_task(id: String, o: Value) {
             let size = lf.as_ref().map(|f| size_of(Path::new(f))).unwrap_or(Value::Null);
             return send(json!({ "id": id, "status": "done", "percent": 100, "file": lf, "size": size }));
         }
+        let mut made = files.len();
         let r: Result<PathBuf, Fail> = async {
             if files.is_empty() {
                 return Err(Fail::Msg("Le site n’a renvoyé aucun fichier".into()));
@@ -809,13 +970,50 @@ async fn download_task(id: String, o: Value) {
             let mut out = PathBuf::new();
             for f in &files {
                 emit("job", json!({ "id": id, "status": "processing", "percent": 0 }));
-                out = finish_download(&id, &o, Path::new(f), &dir).await?;
+                let file = Path::new(f);
+                if reworks(&o) {
+                    let info = infos.lock().unwrap().get(f).cloned().unwrap_or_default();
+                    let from = crate::convert_args::parse_time(o.get("clipStart")).unwrap_or(0.0);
+                    let length = tools::probe(file).await.duration;
+                    let cuts = sponsored(&id, &o, &info, from, length).await;
+                    if wants_chapters(&o) {
+                        let parts: Vec<_> = info
+                            .chapters
+                            .iter()
+                            .map(|(a, b, t)| (t.clone(), crate::extras::kept((a - from).max(0.0), (b - from).min(length), &cuts)))
+                            .filter(|p| !p.1.is_empty())
+                            .collect();
+                        if parts.len() > 1 {
+                            made = parts.len();
+                            return finish_chapters(&id, &o, file, &parts).await;
+                        }
+                        emit("job", json!({ "id": id, "note": "Cette vidéo n’a pas de chapitres : elle arrive en un seul fichier" }));
+                    }
+                    let left = crate::extras::kept(0.0, length, &cuts);
+                    if !cuts.is_empty() && !left.is_empty() {
+                        let short = file.with_file_name(format!("konvert-cut.{}", crate::util::ext_of(file)));
+                        crate::extras::cut(file, &left, &short).await?;
+                        std::fs::rename(&short, file).map_err(|e| Fail::Msg(e.to_string()))?;
+                        // The subtitles next to it follow the cuts
+                        let name = stem_of(file);
+                        let full: Vec<_> = cuts.iter().map(|(a, b)| (a + from, b + from)).collect();
+                        for e in std::fs::read_dir(file.parent().unwrap_or(&dir)).into_iter().flatten().flatten() {
+                            let n = e.file_name().to_string_lossy().to_string();
+                            if n.starts_with(&name) && n.ends_with(".srt") {
+                                if let Ok(t) = std::fs::read_to_string(e.path()) {
+                                    let _ = std::fs::write(e.path(), crate::extras::follow_cuts(&t, &full));
+                                }
+                            }
+                        }
+                    }
+                }
+                out = finish_download(&id, &o, file, &dir).await?;
             }
             Ok(out)
         }
         .await;
         match r {
-            Ok(out) => send(json!({ "id": id, "status": "done", "percent": 100, "file": out.to_string_lossy(), "size": size_of(&out), "count": files.len() })),
+            Ok(out) => send(json!({ "id": id, "status": "done", "percent": 100, "file": out.to_string_lossy(), "size": size_of(&out), "count": made })),
             Err(Fail::Cancelled) => send(json!({ "id": id, "status": "cancelled" })),
             Err(Fail::Msg(m)) => send(json!({ "id": id, "status": "error", "error": m })),
         }
@@ -853,3 +1051,32 @@ pub async fn playlist_entries(url: String) -> Result<Value, String> {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whole downloads with a stand-in yt-dlp, in a data folder of its own:
+    /// KONVERT_DATA_DIR=… KONVERT_FFMPEG=… KONVERT_SPONSOR_URL=… cargo test --lib -- --ignored whole_downloads
+    #[tokio::test]
+    #[ignore]
+    async fn whole_downloads() {
+        let out = PathBuf::from(std::env::var("KONVERT_TEST_DIR").unwrap());
+        assert!(crate::core::data("x").starts_with(std::env::var("KONVERT_DATA_DIR").unwrap()), "needs a data folder of its own");
+        let cases = [
+            ("split", json!({ "format": "mp4", "chapters": true })),
+            ("split-mp3", json!({ "format": "mp3", "chapters": true, "sponsors": true, "options": { "bitrate": "192" } })),
+            ("short", json!({ "format": "mp4", "sponsors": true, "subsFile": true })),
+            ("burnt", json!({ "format": "mp4", "sponsors": true, "burnLang": "fr" })),
+            ("burnt-gif", json!({ "format": "webm", "burnLang": "fr", "options": { "codec": "vp9" } })),
+        ];
+        for (name, mut o) in cases {
+            let dir = out.join(name);
+            set_setting("outputDir", json!(dir.to_string_lossy()));
+            o["url"] = json!("https://example.invalid/clip-test");
+            download_task(format!("t-{name}"), o).await;
+            let info = JOB_INFO.lock().unwrap().get(&format!("t-{name}")).cloned();
+            println!("{name}: {info:?}");
+        }
+    }
+}

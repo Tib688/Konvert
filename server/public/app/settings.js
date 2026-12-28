@@ -166,6 +166,7 @@
         ui.group(
           !native && (window.pings.can() ? ui.flip('Notifications', 'Messages, demandes d’amis et fichiers prêts', window.pings.on(), async (v) => { await K.ringMe(v); p.draw(); })
             : ui.line('Notifications', 'Ajoute Konvert à ton écran d’accueil pour les recevoir (iOS 16.4 ou plus)', () => {})),
+          ui.flip('« Vu » et « écrit… » dans les discussions', 'Tes amis voient quand tu as lu et quand tu écris. Si tu coupes, tu ne le vois plus pour eux non plus', saved('konvertSeen', '1') === '1', async (v) => { localStorage.konvertSeen = v ? '1' : '0'; }),
           ui.flip('Astuces de Konverto', 'Il sort de temps en temps du bas de l’écran pour donner un conseil', saved('konvertTips', '1') === '1', async (v) => { localStorage.konvertTips = v ? '1' : '0'; }),
           !discord && news !== null && (news ? ui.flip('Nouveautés sur Discord', 'Le bot Konvert t’écrit quand une nouvelle version sort', true, async () => { await K.ask('/api/discord', { idToken: await K.token(), off: true }); news = false; p.draw(); })
             : ui.line('Nouveautés sur Discord', 'Connecte ton Discord dans les réglages de Konvert, sur ton ordinateur', () => {})),

@@ -13,6 +13,9 @@ pub struct Probe {
     pub channels: i64,
     pub duration: f64,
     pub still: bool,
+    /// Size of the picture, 0 if unknown
+    pub width: i64,
+    pub height: i64,
 }
 
 pub struct Built {
@@ -41,6 +44,7 @@ pub fn parse_time(t: Option<&Value>) -> Option<f64> {
 static DURATION: Lazy<Regex> = Lazy::new(|| Regex::new(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)").unwrap());
 static STILL: Lazy<Regex> = Lazy::new(|| Regex::new(r"Input #0, (png_pipe|jpeg_pipe|webp_pipe|bmp_pipe|tiff_pipe|image2)").unwrap());
 static VIDEO: Lazy<Regex> = Lazy::new(|| Regex::new(r"Stream #\S+.*?: Video: (\w+)").unwrap());
+static DIMS: Lazy<Regex> = Lazy::new(|| Regex::new(r"[ ,](\d{2,5})x(\d{2,5})[ ,\[]").unwrap());
 static AUDIO: Lazy<Regex> = Lazy::new(|| Regex::new(r"Stream #\S+.*?: Audio: (\w+).*?, (\d+) Hz, ([^,]+)").unwrap());
 static CHAN: Lazy<Regex> = Lazy::new(|| Regex::new(r"^(\d+) chan").unwrap());
 
@@ -57,6 +61,9 @@ pub fn parse_probe(text: &str) -> Probe {
         if let Some(v) = VIDEO.captures(line) {
             if info.vcodec.is_none() && !line.contains("attached pic") {
                 info.vcodec = Some(v[1].to_string());
+                if let Some(d) = DIMS.captures(&format!("{line} ")) {
+                    (info.width, info.height) = (d[1].parse().unwrap_or(0), d[2].parse().unwrap_or(0));
+                }
             }
         }
         if let Some(a) = AUDIO.captures(line) {
@@ -305,7 +312,21 @@ pub fn build_convert_args(o: &Value, output: &str, src: &Probe, svtav1: bool, ct
         "4:5" => Some("crop='min(iw,trunc(ih*4/5))':'min(ih,trunc(iw*5/4))'"),
         _ => None,
     };
-    let crop = { let c = join(&[turn.map(String::from), crop_ratio.map(String::from)]); if c.is_empty() { None } else { Some(c) } };
+    // A shaky video: held still, and slightly zoomed in to hide the moving edges
+    let steady = if truthy(o.get("steady")) && !src.still { Some("deshake=rx=32:ry=32:edge=mirror,crop=trunc(iw*0.94/2)*2:trunc(ih*0.94/2)*2") } else { None };
+    // Subtitles are drawn last, on the picture as it will be seen
+    let burn = if truthy(o.get("burn")) {
+        let sideways = matches!(js_str(o.get("rotate")).as_str(), "cw" | "ccw");
+        let vertical = match js_str(o.get("crop")).as_str() {
+            "9:16" | "4:5" => true,
+            "1:1" | "16:9" => false,
+            _ => src.width > 0 && (src.height > src.width) != sideways,
+        };
+        Some(crate::extras::subtitle_filter(vertical))
+    } else {
+        None
+    };
+    let crop = { let c = join(&[steady.map(String::from), turn.map(String::from), crop_ratio.map(String::from)]); if c.is_empty() { None } else { Some(c) } };
     let width = js_int(opt.get("width")).unwrap_or(0);
     let by_width = if width > 0 { Some(format!("scale={width}:-2:flags=lanczos")) } else { None };
     let height = g(&opt, "height");
@@ -357,13 +378,14 @@ pub fn build_convert_args(o: &Value, output: &str, src: &Probe, svtav1: bool, ct
             let opt_codec = g(&opt, "codec");
             let codec = if format == "avi" {
                 "mpeg4".to_string()
-            } else if (target > 0.0 || crop.is_some() || sped) && (opt_codec == "copy" || opt_codec.starts_with("prores")) {
+            } else if (target > 0.0 || crop.is_some() || sped || burn.is_some()) && (opt_codec == "copy" || opt_codec.starts_with("prores")) {
                 "h264".to_string()
             } else {
                 opt_codec.clone()
             };
             // A download already in the right codec: copy the picture instead of re-encoding it
             let copy_video = crop.is_none()
+                && burn.is_none()
                 && target == 0.0
                 && !sped
                 && (codec == "copy" || (ctx == "dl" && src.vcodec.is_some() && ffname(&codec) == src.vcodec.as_deref()));
@@ -396,7 +418,12 @@ pub fn build_convert_args(o: &Value, output: &str, src: &Probe, svtav1: bool, ct
             if !copy_video {
                 let cvfps = g(&opt, "cvfps");
                 let fps = if !cvfps.is_empty() && cvfps != "auto" { Some(format!("fps={cvfps}")) } else { None };
+                let fps2 = fps.clone();
                 args.extend(["-vf".into(), join(&[setpts.clone(), fps, crop.clone(), by_height.clone(), even.clone()])]);
+                if let Some(b) = &burn {
+                    let last = args.len() - 1;
+                    args[last] = join(&[crop.clone(), Some(b.clone()), setpts.clone(), fps2, by_height.clone(), even.clone()]);
+                }
             }
             let ok_audio: &[&str] = match format.as_str() {
                 "webm" => &["opus", "vorbis"],
@@ -447,6 +474,11 @@ pub fn build_convert_args(o: &Value, output: &str, src: &Probe, svtav1: bool, ct
         }
         _ => return Err(format!("Format non pris en charge : {format}")),
     }
+    // A chapter has its own title and its place in the album
+    let title = js_str(o.get("title"));
+    if !title.is_empty() {
+        args.extend(["-metadata".into(), format!("title={title}"), "-metadata".into(), format!("track={}", js_int(o.get("track")).unwrap_or(0))]);
+    }
     args.push(output.to_string());
     Ok(Built { args, start, end, tempo })
 }
@@ -476,6 +508,7 @@ mod tests {
                 channels: s["channels"].as_i64().unwrap_or(0),
                 duration: s["duration"].as_f64().unwrap_or(0.0),
                 still: s["still"].as_bool().unwrap_or(false),
+                ..Default::default()
             };
             let fmt = c["o"]["format"].as_str().unwrap();
             let got = build_convert_args(&c["o"], &format!("/out/x.{fmt}"), &src, c["svt"].as_bool().unwrap(), c["ctx"].as_str().unwrap());

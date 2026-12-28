@@ -385,3 +385,30 @@ span.thumb { visibility: visible !important; display: grid; place-items: center;
 .list .tick { position: static; transform: none; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); background: none; color: transparent; display: grid; place-items: center; }
 .open[aria-checked="true"] ~ .tick { background: var(--accent); border-color: var(--accent); color: var(--on); }
 .tick .ic { width: 16px; height: 16px; }
+
+/* Discussions 2.4 */
+#f-msg { flex-wrap: wrap; }
+#f-msg textarea { flex: 1 1 0; width: 0; min-width: 0; }
+.mine .ck-quote { border-left-color: currentColor; }
+#live { flex: 0 0 100%; margin: 0; padding: 0 8px; font-size: 12px; line-height: 16px; color: var(--text-3); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#live.typing { text-align: left; color: var(--text-2); }
+#live:empty { display: none; }
+#re { flex: 0 0 100%; }
+#re .ck-quote { background: var(--raised); }
+#chat:has(#re:not([hidden])) #msgs { padding-bottom: calc(136px + var(--foot)); }
+#chat:has(#live:not(:empty)) #msgs { padding-bottom: calc(96px + var(--foot)); }
+#msgs li .ck-quote { margin: 0 0 6px; }
+#msgs .att > .ck-quote { padding: 6px 12px; }
+.ck-emotes { padding: 8px 0; }
+.ck-emotes img { width: 64px; height: 64px; }
+.ck-emotes [disabled] { opacity: 1; }
+.up { display: grid; gap: 8px; }
+#watching { position: absolute; z-index: 1; top: calc(68px + env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--text); font: inherit; font-size: 14px; text-align: left; }
+#watching span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#watching b { font-weight: 500; color: var(--accent); }
+#tg { position: absolute; z-index: 1; top: calc(68px + env(safe-area-inset-top)); left: 0; right: 0; padding: 0 12px 8px; background: var(--bg); }
+#tg .tg-stage { flex: none; min-height: 190px; aspect-ratio: 16 / 9; max-height: 36vh; border-radius: 20px; }
+#tg .tg-ask { padding: 16px; }
+.watching #msgs { top: calc(68px + env(safe-area-inset-top) + var(--tg, 0px)); padding-top: 12px; }
+.watching header { background: var(--bg); }
+.watching #watching { display: none; }

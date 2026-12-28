@@ -629,6 +629,64 @@ function disposeTree(o) {
   });
 }
 
+/* ---------- Émotes ---------- */
+// clip : une animation du modèle ; pose : des gestes ajoutés à sa pose de repos. at : le moment le plus parlant, pour l'image fixe.
+const E = new THREE.Euler();
+const Q = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+// Tourne un os autour des axes du personnage (x vers sa gauche, y vers le haut, z vers nous)
+function turn(k, name, x, y, z) {
+  const b = k.bones[name];
+  if (!b) return;
+  const inRig = k.rig.getWorldQuaternion(Q[0]).invert().multiply(b.parent.getWorldQuaternion(Q[1]));
+  const back = Q[2].copy(inRig).invert();
+  b.quaternion.premultiply(back.multiply(Q[1].setFromEuler(E.set(x, y, z))).multiply(inRig));
+}
+// Tout le corps : autour de son ventre, avec un saut
+function whole(k, { x = 0, y = 0, z = 0, up = 0, side = 0 }) {
+  k.rig.rotation.set(x, y, z);
+  const mid = new THREE.Vector3(0, 1.15, 0);
+  k.rig.position.copy(mid).sub(mid.clone().applyEuler(k.rig.rotation)).add(new THREE.Vector3(side, up, 0));
+}
+const ease = (t) => t * t * (3 - 2 * t);
+const arms = (k, l, r, fl = 0, fr = 0) => { turn(k, 'B_ArmL', fl, 0, l); turn(k, 'B_ArmR', fr, 0, -r); };
+const EMOTES = {
+  wave: { clip: 'Wave', len: 1.8, at: 0.8 },
+  joy: { clip: 'Joy', len: 1.5, at: 0.6 },
+  sad: { clip: 'Sad', len: 1.8, at: 0.9 },
+  dance: { clip: 'Dance', len: 4, at: 1 },
+  nap: { clip: 'Sleep', len: 4, at: 1 },
+  party: { clip: 'Celebrate', len: 2.5, at: 1 },
+  spin: { len: 2.2, at: 0.8, pose(k, t, w) { whole(k, { y: ease(Math.min(1, t / 2)) * TAU * 3, up: 0.12 * w * Math.abs(Math.sin(t * 6)) }); arms(k, 1.1 * w, 1.1 * w); } },
+  rock: { len: 3.2, at: 1.05, happy: true, pose(k, t, w) { const b = Math.sin(t * 11); turn(k, 'B_Head', w * (0.15 + 0.38 * b), 0, 0); turn(k, 'B_Spine', w * 0.12 * b, 0, 0); arms(k, 1.9 * w, 1.9 * w, w * 0.3 * b, w * 0.3 * b); whole(k, { up: w * 0.05 * Math.abs(b) }); } },
+  robot: { len: 4, at: 1.3, pose(k, t, w) {
+    // Des gestes nets : on arrive vite, puis on s'arrête
+    const P = [[1.5, 0, 0.3, 0.1], [1.5, 1.5, 0, 0], [0, 1.5, -0.3, -0.1], [0.7, 2.2, -0.3, 0.12], [2.2, 0.7, 0.3, -0.12], [1.5, 1.5, 0, 0]];
+    const s = t * 1.8;
+    const [a, b] = [P[Math.floor(s) % 6], P[(Math.floor(s) + 1) % 6]];
+    const m = ease(Math.max(0, Math.min(1, ((s % 1) - 0.65) / 0.35)));
+    const v = a.map((x, i) => (x + (b[i] - x) * m) * w);
+    arms(k, v[0], v[1]); turn(k, 'B_Head', 0, v[2] * 1.5, v[3]); whole(k, { y: v[2] });
+  } },
+  flip: { len: 1.7, at: 0.47, happy: true, pose(k, t) {
+    const j = Math.max(0, Math.min(1, (t - 0.35) / 0.85));
+    const low = Math.sin(Math.PI * Math.min(1, t / 0.35)) * 0.08 + (t > 1.2 ? Math.sin(Math.PI * Math.min(1, (t - 1.2) / 0.3)) * 0.06 : 0);
+    whole(k, { x: -TAU * ease(j), up: 0.75 * 4 * j * (1 - j) - low }); arms(k, 1.6 * Math.sin(Math.PI * j), 1.6 * Math.sin(Math.PI * j));
+  } },
+  disco: { len: 4, at: 0.35, happy: true, pose(k, t, w) { const b = Math.sin(t * TAU * 0.8); const [l, r] = [Math.max(0, b), Math.max(0, -b)]; arms(k, w * (0.4 + 2 * l), w * (0.4 + 2 * r)); turn(k, 'B_Head', 0, w * 0.35 * b, w * 0.16 * b); whole(k, { z: -w * 0.13 * b, side: w * 0.1 * b, up: w * 0.05 * Math.abs(Math.sin(t * TAU * 1.6)) }); } },
+  moonwalk: { len: 3.6, at: 1.3, pose(k, t, w) { const s = Math.sin((t / 3.6) * TAU); whole(k, { y: -1.35 * w, side: 0.55 * s * w, up: w * 0.03 * Math.abs(Math.sin(t * 9)) }); turn(k, 'B_Spine', w * 0.16, 0, 0); turn(k, 'B_Head', w * (0.12 + 0.1 * Math.sin(t * 9)), 0, 0); turn(k, 'B_ArmL', w * 0.6 * Math.sin(t * 9), 0, w * 0.2); turn(k, 'B_ArmR', -w * 0.6 * Math.sin(t * 9), 0, -w * 0.2); } },
+};
+// Ajoute le geste à l'instant t, et rend de quoi remettre les os comme avant
+function pose(k, e, t) {
+  if (!k.bones) { k.bones = {}; k.rig.traverse((o) => { if (o.isBone || /^B_/.test(o.name)) k.bones[o.name] = o; }); }
+  const was = Object.values(k.bones).map((b) => [b, b.quaternion.clone()]);
+  const w = ease(Math.max(0, Math.min(1, t / 0.25, (e.len - t) / 0.3)));
+  k.root.updateMatrixWorld(true);
+  e.pose(k, t, w);
+  const eyes = e.happy ? k.eyes.map((x) => [x, x.morphTargetInfluences[1]]) : [];
+  eyes.forEach(([x]) => { x.morphTargetInfluences[1] = w; });
+  return () => { was.forEach(([b, q]) => b.quaternion.copy(q)); eyes.forEach(([x, v]) => { x.morphTargetInfluences[1] = v; }); k.rig.position.set(0, 0, 0); k.rig.rotation.set(0, 0, 0); };
+}
+
 /* ---------- Konverto vivant, sur une page ---------- */
 export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1 } = {}) {
   const renderer = makeRenderer(canvas);
@@ -714,6 +772,7 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
     canvas.addEventListener('pointerleave', onLeave);
   }
 
+  let emote = null; // { e, from, undo }
   const clock = new THREE.Clock();
   let raf = 0, alive = true;
   function frame() {
@@ -738,10 +797,14 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
 
     // L'animation du moment. Le regard et le clignement s'ajoutent après : on rend d'abord aux yeux leur pose d'origine.
     k.eyes.forEach((e) => { if (e.userData.pose) { e.position.copy(e.userData.pose.p); e.morphTargetInfluences[0] = e.userData.pose.blink; } });
+    emote?.undo?.();
+    if (emote && now - emote.from > emote.e.len * 1000) emote = null;
     if (clip === 'Talk' && now > st.talkUntil) play('Idle');
     if (interactive && clip === 'Idle' && now > sleepAt) play('FallAsleep', 0.4);
     mixer.update(dt);
-    const hop = Math.max(0, k.hips.position.y);
+    if (emote) emote.undo = pose(k, emote.e, (now - emote.from) / 1000);
+    const hop = Math.max(0, k.hips.position.y + (emote ? k.rig.position.y : 0));
+    shadow.position.x = emote ? k.rig.position.x : 0;
     shadow.scale.setScalar(1 - Math.min(0.45, hop * 0.6));
     shadow.material.opacity = 1 - Math.min(0.6, hop * 0.8);
 
@@ -811,6 +874,18 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
         play(dance ? 'Dance' : 'Joy', 0.12);
       } else play({ joy: 'Joy', celebrate: 'Celebrate', wave: 'Wave', sad: 'Sad' }[kind] || 'Joy', 0.15);
     },
+    // Une émote, une fois. Rend sa durée en secondes.
+    emote(id) {
+      const e = EMOTES[id];
+      if (!e) return 0;
+      stayAwake();
+      st.rotY = 0;
+      st.velY = 0;
+      emote?.undo?.();
+      emote = null;
+      if (e.clip) play(e.clip, 0.12); else { play('Idle', 0.12); emote = { e, from: performance.now() }; }
+      return e.len;
+    },
     turn(delta) { st.velY += delta; st.idleAt = performance.now(); if (clip === 'Sleep') api.react('talk'); },
     // Image nette, de face, au repos
     snapshot: (size = 1024) => renderLook(look, size),
@@ -878,7 +953,8 @@ export async function itemThumb(id, slot, accent = 'orange') {
 }
 
 /* ---------- Image d'un Konverto (profil, partage) sans page ouverte ---------- */
-export async function renderLook(look, size = 512) {
+// emote : Konverto pris au milieu de son geste
+export async function renderLook(look, size = 512, emote = '') {
   await loadLook(look);
   const c = document.createElement('canvas');
   c.style.width = c.style.height = `${size}px`;
@@ -889,10 +965,17 @@ export async function renderLook(look, size = 512) {
   const scene = new THREE.Scene();
   lights(scene);
   const k = buildKonverto(look);
-  k.root.rotation.y = 0.25;
+  k.root.rotation.y = emote ? 0 : 0.25;
   scene.add(k.root);
+  const e = EMOTES[emote];
+  if (e) {
+    const m = new THREE.AnimationMixer(k.rig);
+    m.clipAction(model.clips[e.clip || 'Idle']).play();
+    m.setTime(e.clip ? e.at : 0);
+    if (e.pose) pose(k, e, e.at);
+  }
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
-  cam.position.set(0, 1.35, 7.6);
+  cam.position.set(0, 1.35, e ? 6.8 : 7.6);
   cam.lookAt(0, 1.3, 0);
   k.worn.forEach(placeParticles);
   r.render(scene, cam);
@@ -903,5 +986,5 @@ export async function renderLook(look, size = 512) {
   return url;
 }
 
-window.Konverto3D = { ready, createKonverto, itemThumb, renderLook, BODY_COLORS, ACCENT_COLORS };
+window.Konverto3D = { ready, createKonverto, itemThumb, renderLook, loadLook, BODY_COLORS, ACCENT_COLORS };
 window.dispatchEvent(new Event('konverto3d-ready'));
