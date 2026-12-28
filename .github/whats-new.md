@@ -1,32 +1,29 @@
-## What's new in Konvert 2.4
+## What's new in Konvert 2.5
 
-### 🍿 Watch together
-- In a chat, press **+**, then **Watch together**: the video starts **at the same time for everyone**, with the chat beside it
-- When one person pauses, it pauses for all. Everyone needs the same file
+### 🏠 Your group has a house
+- Every group gets its own house, with **everybody's Konverto** in it
+- The more you talk, the more you win: **24 pieces of furniture** for a living room, a bedroom and a garden
+- Anyone in the group can move things around and repaint the walls
 
-### 👥 Groups with your friends
-- In **Friends**, create a group and write to **everyone at once**, up to 20 people
-- Pictures, files and voice messages work there too
-- Start a **poll** to settle what you're watching tonight
+### 🎧 Listen together
+- In a chat, press **+**, then **Listen together**: everyone hears **the same music at the same moment**
+- Anyone can add a song to the queue, and the music goes on when you close the chat
+
+### 🎮 Mini-games
+- **Tic-tac-toe**, **four in a row** and **rock paper scissors**, right in the chat
 
 ### 💬 Better chats
-- **Reply** to one message, with the original shown above
-- See who has **seen** your message and who is **typing**. You can turn this off in the settings
-- Send **voice messages** of up to 3 minutes
+- **Pin** the messages that matter at the top
+- **Edit** a message after sending it
 
-### 👻 Konverto joins in
-- React to a message with one of **six Konverto faces**
-- Send **12 emotes**, from a wave to a moonwalk, with your own Konverto and its outfit. You unlock them by levelling up
+### 📱 Add a friend with a QR code
+- Show your code in **Friends**: your friend points their phone at it, and that's it
 
-### ✂️ Cleaner videos
-- **Cut out the sponsors** from YouTube videos
-- Get **one file per chapter** for an album or a course
-- Put the **subtitles right into the picture**, ready for TikTok or Instagram
-- **Steady** a shaky video
+### 👻 Konverto stickers
+- Your Konverto, with its outfit, ready to paste into **WhatsApp, Discord** or anywhere else
 
-### 📁 And also
-- **Folders** in your library
-- A **day streak** that wins fire outfits at 3, 7 and 30 days
-- Konvert **tells you before downloading a video you already have**
+### ✂️ For your videos
+- **Save the exact frame** you want from a video, in full quality
+- Go **vertical without cropping**: the whole picture stays, with blurred edges
 
-Your friends need Konvert 2.4 to join a group or watch with you.
+Your friends need Konvert 2.5 for the games, the music and the house.

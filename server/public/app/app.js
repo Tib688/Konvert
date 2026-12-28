@@ -69,7 +69,7 @@
   // Du texte partout, sauf les listes (membres d'un groupe) et les tableaux de noms
   const val = (v) => (Array.isArray(v) ? { arrayValue: { values: v.map(val) } } : v && typeof v === 'object' ? { mapValue: { fields: str(v) } } : { stringValue: String(v) });
   const str = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, val(v)]));
-  const read = (v) => (v.arrayValue ? (v.arrayValue.values || []).map(read) : v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, read(x)])) : v.stringValue ?? v.timestampValue ?? '');
+  const read = (v) => (v.arrayValue ? (v.arrayValue.values || []).map(read) : v.mapValue ? Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, read(x)])) : v.stringValue ?? v.timestampValue ?? v.integerValue ?? '');
   const plain = (d) => ({ id: d.name.split('/').pop(), ...Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, read(v)])) });
   const get = async (p) => ask(`${BASE}/${enc(p)}`, null, 'GET', await token()).then(plain, (e) => { if (e.status === 404) return null; throw e; });
   const commit = async (writes) => ask(`${BASE}:commit`, { writes }, 'POST', await token());
@@ -99,6 +99,7 @@
     start();
   }
   async function signOut() {
+    window.play?.leave();
     await Promise.race([window.pings.disable(token).catch(() => {}), wait(3000)]);
     ses = null;
     localStorage.removeItem('konvert');
@@ -527,10 +528,12 @@
   /* ---------- Amis et messages ---------- */
   const looks = new Map();
   let pals = [];
+  let wanted = []; // les demandes d'amis reçues
   async function loadFriends() {
     const me = ses.uid;
     const [a, b, asks, unread, sends, sent, rooms] = await Promise.all([find('friends', 'a', me), find('friends', 'b', me), find('requests', 'to', me), find('chats', 'unreadFor', me), find('transfers', 'to', me), find('requests', 'from', me), window.groups.load()]);
     if (!ses) return;
+    wanted = asks;
     offers = sends.filter((x) => x.status === 'offer' && Date.now() - x.at < 6 * 60e3);
     paintMoves();
     $('#tell').hidden = !window.pings.can() || window.pings.on() || Notification.permission === 'denied' || !!localStorage.konvertLater;
@@ -540,12 +543,7 @@
     $('#dot').hidden = !wrote.size && !asks.length && !offers.length && !rooms.some((g) => g.unread);
     $('#fr-none').hidden = list.length + asks.length > 0;
     $('#asks').replaceChildren(...asks.map((r) => fresh(`ask-${r.from}`, row(`@${r.fromPseudo}`, t('Veut être ton ami'), [
-      ['Accepter', 'btn sm', async () => {
-        const [x, y] = me < r.from ? [me, r.from] : [r.from, me];
-        const name = { [me]: ses.me.pseudo, [r.from]: r.fromPseudo };
-        await commit([put(`friends/${x}_${y}`, { a: x, b: y, pa: name[x], pb: name[y], at: Date.now() }), del(`requests/${r.from}_${me}`)]);
-        loadFriends();
-      }],
+      ['Accepter', 'btn sm', () => accept(r)],
       ['Refuser', 'x', async () => { await commit([del(`requests/${r.from}_${me}`)]); loadFriends(); }],
     ], true))));
     $('#sent').replaceChildren(...sent.map((r) => fresh(`sent-${r.to}`, row(`@${r.toPseudo}`, t('En attente de sa réponse'), [['Annuler', 'x', async () => { await commit([del(`requests/${me}_${r.to}`)]); loadFriends(); }]], true))));
@@ -563,6 +561,13 @@
     });
     window.groups.draw();
     fire('friends', { friends: list, known: [...asks.map((r) => r.from), ...sent.map((r) => r.to)] });
+  }
+  async function accept(r) {
+    const me = ses.uid;
+    const [x, y] = me < r.from ? [me, r.from] : [r.from, me];
+    const name = { [me]: ses.me.pseudo, [r.from]: r.fromPseudo };
+    await commit([put(`friends/${x}_${y}`, { a: x, b: y, pa: name[x], pb: name[y], at: Date.now() }), del(`requests/${r.from}_${me}`)]);
+    loadFriends();
   }
   busy($('#f-add'), async () => {
     await addFriend($('#pseudo').value);
@@ -749,12 +754,15 @@
       // Le texte est pour les anciennes versions de Konvert, qui ne connaissent que les messages
       m.at = await deliver(f, id, { text: spoken ? '🎤 Message vocal' : `📎 ${what.n}`, file: m.file });
       delete m.up;
+      if (who === f) paintChat();
+      return m;
     } catch (e) {
       msgs = msgs.filter((x) => x !== m);
       if (sent.length) commit(sent.map(del)).catch(() => {});
       toast(e.status !== 403 ? e.message : f.group ? 'Tu n’es plus dans ce groupe' : 'Vous n’êtes plus amis');
     }
     if (who === f) paintChat();
+    return null;
   }
   const loading = new Map();
   function fileOf(m, a) {
@@ -773,6 +781,12 @@
     return loading.get(m.id);
   }
   const pictures = new Map(); // adresse locale de chaque image affichée
+  // Un son de la discussion, par son numéro
+  async function soundOf(x) {
+    const f = await fileOf({ id: x.i }, { name: x.n, size: x.s, parts: x.p });
+    if (!pictures.has(x.i)) pictures.set(x.i, URL.createObjectURL(f));
+    return pictures.get(x.i);
+  }
   let shown = null;
   let shownMsg = null;
   function bubble(m, a) {
@@ -822,6 +836,8 @@
       ['Photo ou fichier', () => $('#clip-in').click()],
       ['Émote de Konverto', emotes],
       ['Regarder ensemble', pickWatch],
+      ['Écouter ensemble', () => window.play.openTune()],
+      ['Mini-jeux', () => window.play.openGames()],
       ...(who.group ? [['Sondage', newPoll]] : []),
     ]);
   });
@@ -842,6 +858,11 @@
   const whoIs = (u) => (u === ses.uid ? t('Toi') : `@${(who?.group && window.groups.get(who.uid)?.names[u]) || pals.find((p) => p.uid === u)?.pseudo || who?.pseudo}`);
   const full = (m) => m && { ...m, file: attached(m) };
   let replyTo = null;
+  let editing = null; // le message que je corrige
+  let pins = '';
+  let fixed = '';
+  let readAt = ''; // jusqu'où j'ai lu, d'après le serveur
+  let song = null; // la musique partagée de cette discussion
   let follow = C.follower();
   let typedAt = 0;
   let theirs = null; // la vidéo regardée ensemble dans cette discussion
@@ -852,6 +873,33 @@
     const o = watch === undefined ? {} : { watch: watch ? JSON.stringify({ ...watch, by: ses.uid }) : '' };
     const r = await commit([{ ...put(room(f), o), updateMask: { fieldPaths: Object.keys(o) }, updateTransforms: [...(watch === undefined ? [] : [{ fieldPath: 'watchAt', setToServerValue: 'REQUEST_TIME' }]), stamp(what)], currentDocument: { exists: true } }]);
     return { now: r.commitTime, at: r.writeResults[0].transformResults[0].timestampValue };
+  }
+  const roomOf = (uid) => (uid.startsWith('g-') ? `groups/${uid}` : `chats/${pair(ses.uid, uid)}`);
+  const around = (d) => ({ tune: { text: d.tune || '', at: d.tuneAt || '', ears: d.ears || {} }, home: d.home || '', talk: +d.talk || 0, looks: d.looks || {}, seen: shy() ? {} : d.seen || {} });
+  // Ce qui entoure les messages, sans les lire : la musique et la maison
+  const peek = async (uid) => { const d = await get(roomOf(uid)).catch((e) => { if (e.status === 403) return null; throw e; }); return d ? around(d) : { gone: true }; };
+  // Écrit un texte partagé seulement s'il n'a pas bougé : deux personnes ne s'effacent jamais. Sinon, rend ce qu'il est.
+  async function swapText(uid, field, was, text) {
+    for (let i = 0; i < 5; i++) {
+      const d = await ask(`${BASE}/${enc(roomOf(uid))}`, null, 'GET', await token());
+      const now = plain(d)[field] || '';
+      if (now !== was) return { text: now };
+      try {
+        const r = await commit([{ ...put(roomOf(uid), { [field]: text }), updateMask: { fieldPaths: [field] }, ...(field === 'tune' && { updateTransforms: [{ fieldPath: 'tuneAt', setToServerValue: 'REQUEST_TIME' }, stamp('ears')] }), currentDocument: { updateTime: d.updateTime } }]);
+        return { ok: true, now: r.commitTime, at: r.writeResults[0].transformResults?.[0].timestampValue };
+      } catch (e) { if (e.status !== 400 && e.status !== 409) throw e; } // quelqu'un lit ou écrit en même temps
+    }
+    throw new Error('La discussion vient de changer, réessaie');
+  }
+  const pinBar = C.pinBar($('#c-pins'), { t, icon: ui.ic, nameOf: whoIs, jump: (id) => kit.jump(id), unpin: (id) => togglePin({ id }).catch((e) => toast(e.message)) });
+  const isPinned = (id, l = pins) => C.pins(l).some((p) => p.i === id);
+  async function togglePin(m) {
+    const f = who;
+    const had = isPinned(m.id);
+    const text = await C.swap((a, b) => swapText(f.uid, 'pins', a, b), pins, (old) => (isPinned(m.id, old) === had ? C.pinned(old, full(m), t) : old));
+    if (who !== f) return;
+    pins = text;
+    pinBar.set(pins);
   }
   const kit = {
     t, nameOf: whoIs, three: () => window.people.three(), icon: ui.ic,
@@ -865,6 +913,8 @@
       requestAnimationFrame(() => e.classList.add('ck-found'));
     },
     vote: (m, v) => react(m, v),
+    face: (id) => C.face(id),
+    again: (g, v) => window.play.start(g, v),
     join: (m) => joinWatch(m.more.watch),
     fresh: (m) => { const f = !!m.fresh; m.fresh = false; return f; },
   };
@@ -876,11 +926,14 @@
     $('#live').classList.toggle('typing', !!r?.typing);
   }
   setInterval(() => { if (who) paintLive(); }, 2000);
-  function setReply(m) {
-    replyTo = m;
+  function setReply(m, edit) {
+    if (editing && !edit) { $('#msg').value = ''; swap(); }
+    replyTo = edit ? null : m;
+    editing = edit ? m : null;
     $('#re').hidden = !m;
     if (!m) return;
-    $('#re b').textContent = whoIs(m.from);
+    $('#re b').textContent = edit ? t('Modifier ton message') : whoIs(m.from);
+    if (edit) { $('#msg').value = m.text; swap(); }
     $('#re span').textContent = C.brief(full(m), t);
     $('#msg').focus();
   }
@@ -942,12 +995,22 @@
     over: (ended) => { $('#chat').classList.remove('watching'); toast(ended ? 'La vidéo est finie pour tout le monde' : 'Une autre vidéo a été lancée'); paintBanner(); },
   }));
   new ResizeObserver(() => { $('#chat').style.setProperty('--tg', `${$('#tg').offsetHeight}px`); $('#msgs').scrollTop = 1e9; }).observe($('#tg'));
+  // Épingle, musique et invitation : les messages commencent dessous
+  new ResizeObserver(() => { const low = $('#msgs').scrollHeight - $('#msgs').scrollTop - $('#msgs').clientHeight < 120; $('#chat').style.setProperty('--top', `${$('#c-top').offsetHeight}px`); if (low) $('#msgs').scrollTop = 1e9; }).observe($('#c-top'));
   function paintBanner() {
     const l = who && !tg?.video && theirs?.what ? player().people(theirs) : [];
     $('#watching').hidden = !l.length;
     if (l.length) $('#watching span').textContent = t(`${l.map(whoIs).join(', ')} regarde « ${theirs.what.n} »`);
+    // Sinon, la musique que les autres écoutent
+    const s = !l.length && who && window.play.tune?.room?.uid !== who.uid && window.KTune.parse(song?.text);
+    const there = s ? window.play.player().people(song.ears) : [];
+    $('#watching').dataset.kind = there.length ? 'tune' : '';
+    $('#watching use').setAttribute('href', there.length ? '#i-music' : '#i-film');
+    if (!there.length) return;
+    $('#watching').hidden = false;
+    $('#watching span').textContent = t(`${there.map(whoIs).join(', ')} écoute « ${window.KTune.title(s.q[s.k].n)} »`);
   }
-  $('#watching').addEventListener('click', () => { if (theirs?.what) joinWatch(theirs.what); });
+  $('#watching').addEventListener('click', () => { if ($('#watching').dataset.kind) window.play.player().join({ uid: who.uid, group: !!who.group, pseudo: who.pseudo }, song); else if (theirs?.what) joinWatch(theirs.what); });
   function leaveWatch(f = who) {
     if (!tg?.video) return;
     const alone = tg.ready && !tg.people(theirs).length;
@@ -958,6 +1021,7 @@
     theirs = null;
   }
   async function playWatch(file, what) {
+    window.play.leave(); // un seul son à la fois
     const f = who;
     URL.revokeObjectURL(tgUrl);
     tgUrl = URL.createObjectURL(file);
@@ -1010,7 +1074,12 @@
     paintBanner();
     msgs = [];
     marks = {};
-    mark = '';
+    mark = pins = fixed = '';
+    song = null;
+    pinBar.set('');
+    window.play.dock();
+    $('#c-home').hidden = !f.group;
+    $('#c-home').classList.remove('new');
     $('#c-who').textContent = f.group ? f.pseudo : `@${f.pseudo}`;
     $('#c-bio').textContent = f.group ? window.groups.names(f.uid) : '';
     $('#mic').hidden = !C.canRecord();
@@ -1035,7 +1104,10 @@
         if (f.group && !flag) { toast('Tu n’es plus dans ce groupe'); return closeChat(); }
         const waiting = f.group ? flag.unread.includes(ses.uid) : flag?.unreadFor === ses.uid;
         // Marqué lu avant de lire : un message arrivé entre-temps sera signalé à nouveau
-        if (waiting) await (f.group ? window.groups.seen(f.uid) : commit([{ ...put(room(f), { a: flag.a, b: flag.b, unreadFor: '' }), updateMask: { fieldPaths: ['a', 'b', 'unreadFor'] }, ...(shy() ? {} : { updateTransforms: [stamp('seen')] }) }]));
+        // Lu depuis un autre de mes appareils : ces messages me manquent ici
+        const elsewhere = !first && !waiting && (flag?.seen?.[ses.uid] || '') !== readAt;
+        readAt = flag?.seen?.[ses.uid] || '';
+        if (waiting) readAt = (await (f.group ? window.groups.seen(f.uid) : commit([{ ...put(room(f), { a: flag.a, b: flag.b, unreadFor: '' }), updateMask: { fieldPaths: ['a', 'b', 'unreadFor'] }, ...(shy() ? {} : { updateTransforms: [stamp('seen')] }) }])))?.writeResults?.[0].transformResults?.at(-1)?.timestampValue || readAt;
         const moved = !!flag && (first || (flag.mark || '') !== mark);
         if (moved) {
           const r = await ask(`${BASE}/${enc(room(f))}/marks?pageSize=30`, null, 'GET', await token()).catch(() => null);
@@ -1043,19 +1115,29 @@
           mark = flag.mark || '';
           if (r) marks = Object.fromEntries((r.documents || []).map((d) => { let l = []; try { l = JSON.parse(plain(d).list); } catch { /* illisible */ } return [plain(d).id, Object.fromEntries((Array.isArray(l) ? l : []).filter(Array.isArray))]; }));
         }
-        if ((waiting || first) && flag) {
-          const r = await ask(`${BASE}/${enc(room(f))}/messages?pageSize=${first ? 60 : 20}&orderBy=at%20desc`, null, 'GET', await token());
+        // Un message a été corrigé : on relit les derniers
+        const again = !!flag && !first && (flag.fixed || '') !== fixed;
+        if ((waiting || first || again || elsewhere) && flag) {
+          const r = await ask(`${BASE}/${enc(room(f))}/messages?pageSize=${first || again ? 60 : 20}&orderBy=at%20desc`, null, 'GET', await token());
           if (who !== f) return;
-          const known = new Set(msgs.map((m) => m.id));
+          fixed = flag.fixed || '';
+          const known = new Map(msgs.map((m) => [m.id, m]));
+          for (const m of (r.documents || []).map(tidy)) if (known.has(m.id)) Object.assign(known.get(m.id), { text: m.text, edited: m.edited });
           msgs = [...msgs, ...(r.documents || []).map(tidy).filter((m) => !known.has(m.id)).map((m) => ({ ...m, fresh: !first }))].sort((x, y) => Date.parse(x.at) - Date.parse(y.at));
           paintChat();
         } else if (moved) paintChat();
         paintLive({ seen: flag?.seen || {}, typing: flag?.typing || {} });
         theirs = { what: C.watched(flag?.watch), at: flag?.watchAt || '', here: flag?.here || {} };
         tg?.update(theirs);
+        pins = flag?.pins || '';
+        pinBar.set(pins);
+        const a = around(flag || {});
+        song = a.tune;
+        window.play.tune?.update(f.uid, song);
+        if (f.group) window.play.grew(f.uid, a.talk);
         paintBanner();
       }
-    } catch (e) { if (first) toast(e.message); }
+    } catch (e) { if (!e.status) console.error(e); if (first) toast(e.message); }
     if (who === f) chatTimer = setTimeout(loadChat, tg?.video ? 2000 : 4000);
   }
   function paintChat() {
@@ -1077,6 +1159,7 @@
       const e = li(`${m.from === ses.uid ? 'mine' : ''}${a || extra ? ' att' : ''}${m.up !== undefined ? ' up' : ''}`, a || extra ? '' : m.text);
       e.dataset.id = m.id;
       if (extra) e.append(extra);
+      if (m.edited) e.append(ui.el('small', 'edited', t('modifié')));
       if (m.more?.re) e.prepend(C.quote(m, kit));
       if (a) { e.style.setProperty('--p', m.up || 0); e.append(bubble(m, a)); }
       if (first) seen.add(m.id); else fresh(m.id, e);
@@ -1127,10 +1210,15 @@
         b.setAttribute('aria-pressed', mine === id);
         return b;
       }));
-      if (!m.more?.poll) box.append(row);
+      if (!m.more?.poll && !m.more?.game) box.append(row);
       const act = (label, fn, bad) => box.append(ui.button(`btn ghost${bad ? ' bad' : ''}`, t(label), async () => { close(); await fn(); }));
       act('Répondre', async () => setReply(m));
-      if (!a && !m.more?.poll && !m.more?.emote && !m.more?.watch) act('Copier', async () => { await navigator.clipboard.writeText(m.text); toast('Message copié'); });
+      if (!a && !m.more?.poll && !m.more?.emote && !m.more?.watch && !m.more?.game) {
+        act('Copier', async () => { await navigator.clipboard.writeText(m.text); toast('Message copié'); });
+        if (m.from === ses.uid) act('Modifier', async () => setReply(m, true));
+      }
+      if (a && !a.voice && window.play.canHear(a.name)) act('Écouter ensemble', () => window.play.queue(who, m, a));
+      act(isPinned(m.id) ? 'Ne plus épingler' : 'Épingler', () => togglePin(m));
       if (canWipe(m)) act(who?.group ? 'Supprimer pour tout le monde' : 'Supprimer pour nous deux', wipe(m), true);
       box.append(ui.button('x', t('Fermer'), close));
     });
@@ -1148,6 +1236,8 @@
       l = l.filter((x) => Array.isArray(x) && x[0] !== m.id);
       if (id) l.push([m.id, id]);
       await commit([put(`${room(f)}/marks/${ses.uid}`, { list: JSON.stringify(l.slice(-60)) }), { ...put(room(f), {}), updateMask: {}, updateTransforms: [{ fieldPath: 'mark', setToServerValue: 'REQUEST_TIME' }], currentDocument: { exists: true } }]);
+      // L'autre joueur a quelque chose à voir
+      if (/^g\d/.test(id) && !f.group) { const [a, b] = pair(ses.uid, f.uid).split('_'); await commit([{ ...put(room(f), { a, b, unreadFor: f.uid }), updateMask: { fieldPaths: ['a', 'b', 'unreadFor'] } }]); }
     } catch (e) { if (who === f) show1(old); toast(e.message); }
   }
 
@@ -1157,7 +1247,7 @@
   const swap = () => { const on = !!$('#msg').value.trim() || $('#mic').hidden; $('#send').hidden = !on; $('#mic').classList.toggle('off', on); };
   $('#msg').addEventListener('input', () => {
     swap();
-    if (!who || !$('#msg').value.trim() || Date.now() - typedAt < 4000 || shy()) return;
+    if (!who || !$('#msg').value.trim() || Date.now() - typedAt < 4000 || shy() || !msgs.length || editing) return; // la fiche naît avec le premier message
     typedAt = Date.now();
     live(who, 'typing').catch(() => {});
   });
@@ -1202,6 +1292,21 @@
     const f = who;
     const text = $('#msg').value.trim();
     if (!text) return;
+    if (editing) {
+      const m = editing;
+      if (text !== m.text) {
+        const now = (fieldPath) => [{ fieldPath, setToServerValue: 'REQUEST_TIME' }];
+        const r = await commit([
+          { ...put(`${room(f)}/messages/${m.id}`, { text }), updateMask: { fieldPaths: ['text'] }, updateTransforms: now('edited'), currentDocument: { exists: true } },
+          { ...put(room(f), {}), updateMask: {}, updateTransforms: now('fixed'), currentDocument: { exists: true } },
+        ]);
+        Object.assign(m, { text, edited: r.commitTime });
+      }
+      if (who !== f) return;
+      setReply(null);
+      paintChat();
+      return swap();
+    }
     await say(text, replyTo && { re: { i: replyTo.id, u: replyTo.from, t: C.brief(full(replyTo), t) } });
     $('#msg').value = '';
     typedAt = 0;
@@ -1229,6 +1334,7 @@
     C.quiet();
     document.body.classList.remove('chatting');
     clearTimeout(chatTimer);
+    window.play.dock();
     $('#msg').blur();
     const c = $('#chat');
     c.style.transform = '';
@@ -1265,6 +1371,10 @@
   window.visualViewport?.addEventListener('resize', fit);
   window.visualViewport?.addEventListener('scroll', fit);
 
+  // Un lien d'ami ouvert dans Safari : gardé le temps de se connecter
+  const added = /^#add=([a-z0-9._]{3,24})$/.exec(location.hash)?.[1];
+  if (added) { sessionStorage.konvertAdd = added; history.replaceState(null, '', '/app'); }
+
   /* ---------- Démarrage ---------- */
   function start() {
     $('#install').hidden = $('#auth').hidden = true;
@@ -1291,6 +1401,7 @@
   // Une notification touchée ouvre le bon endroit : les téléchargements, les amis ou une discussion
   async function goTo(o) {
     await window.pages.closeAll();
+    if (o.startsWith('add:')) { await closeChat(); return window.play.ask(o.slice(4)); }
     if (o === 'dl' || o === 'fr') { await closeChat(); return show(o); }
     if (who?.uid === o) return loadChat(true);
     if (!pals.length) await loadFriends().catch(() => {});
@@ -1308,7 +1419,7 @@
   }
   $('#tell-yes').addEventListener('click', () => { $('#tell').hidden = true; ringMe(true); });
   $('#tell-no').addEventListener('click', () => { $('#tell').hidden = true; localStorage.konvertLater = '1'; });
-  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, get ses() { return ses; }, get pals() { return pals; }, get view() { return view; }, looks };
+  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, accept, attach, attached, say, peek, swapText, live, paintBanner, leaveWatch, soundOf, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, get ses() { return ses; }, get pals() { return pals; }, get asks() { return wanted; }, get song() { return song; }, get view() { return view; }, looks };
   // Les autres fichiers sont chargés après celui-ci : on démarre quand tout est là
   addEventListener('DOMContentLoaded', () => {
     const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;

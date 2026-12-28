@@ -22,7 +22,9 @@ If you add friends, Konvert keeps the list of your friends and your pending requ
 
 Your messages are stored with Google Firebase, without end-to-end encryption. In Konvert, only you and your friend can read them, and you can delete yours. Your reactions and poll answers are kept with them.
 
-Your friends can see when you last read a chat and when you are typing. You can turn this off in the settings. When you watch a video together, the chat keeps its name, its size, where you are in it and who is watching. The video itself is never sent.
+Your friends can see when you last read a chat and when you are typing. You can turn this off in the settings. When you watch a video together, the chat keeps its name, its size, where you are in it and who is watching. The video itself is never sent. When you listen to music together, the sounds you add are sent to the chat like any other file, and the chat keeps the queue and who is listening.
+
+Pinned messages, your moves in a mini-game, the house of a group and how your Konverto looks in it are kept with the chat, for the people in it. When you scan a friend's QR code, the camera picture is read on your phone and never sent or kept.
 
 In a group, everyone in the group can read its messages, including the older ones for people who join later, and see who is in it. The person who created the group can also delete messages. When the last person leaves, the group and its messages are deleted.
 

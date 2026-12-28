@@ -150,6 +150,13 @@ pub async fn rename(id: &str, name: &str) -> R<()> {
     change(id, |_| Ok(json!({ "name": sv(&name) }))).await
 }
 
+/// How my Konverto looks in the house of the group: not everybody in it is my friend
+pub async fn look(id: &str, look: &str) -> R<()> {
+    check(id)?;
+    let me = uid();
+    commit(json!([{ "update": { "name": path(id), "fields": { "looks": named([(me.clone(), sv(cut(look, 400)))].into_iter().collect()) } }, "updateMask": { "fieldPaths": [format!("looks.`{me}`")] }, "currentDocument": { "exists": true } }]), &token().await?).await?;
+    Ok(())
+}
 pub(super) async fn mark_read(id: &str, tok: &str) -> R<()> {
     let mut up = vec![json!({ "fieldPath": "unread", "removeAllFromArray": { "values": [sv(uid())] } })];
     if !social::shy() {
@@ -178,6 +185,11 @@ pub(super) async fn write(id: &str, mid: &str, mut fields: Value) -> R<Value> {
         fields["by"] = sv(&pseudo);
         let others: Vec<Value> = people(&d).iter().filter(|u| **u != me).map(sv).collect();
         let mut up = vec![json!({ "fieldPath": "last", "setToServerValue": "REQUEST_TIME" })];
+        // The more they talk, the more furniture in their house. Refused when too close to the last one: sent again without.
+        let last = chrono::DateTime::parse_from_rfc3339(&js_str(d.get("last"))).map(|t| t.timestamp_millis()).unwrap_or(i64::MAX);
+        if turn == 0 && now_ms().saturating_sub(last) > 11_000 {
+            up.push(json!({ "fieldPath": "talk", "increment": { "integerValue": "1" } }));
+        }
         if !others.is_empty() {
             up.push(json!({ "fieldPath": "unread", "appendMissingElements": { "values": others } }));
         }

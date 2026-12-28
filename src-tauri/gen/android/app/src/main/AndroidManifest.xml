@@ -39,6 +39,13 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="konvert" android:host="open" />
             </intent-filter>
+            <!-- A friend's QR code: shows who it is, the person still has to say yes -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="konvert" android:host="add" />
+            </intent-filter>
             <!-- "Share" a link to Konvert from any app -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

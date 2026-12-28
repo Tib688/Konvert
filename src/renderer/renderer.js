@@ -282,7 +282,8 @@
   // Lien copié puis « Télécharger » depuis l'icône de la barre des menus : la fenêtre peut rester fermée
   // Lien copié (barre des menus), partagé (Android) ou envoyé par l'extension du navigateur
   function receiveLink(ask) {
-    const { url, kind } = typeof ask === 'string' ? { url: ask } : ask || {};
+    const { url, kind, friend } = typeof ask === 'string' ? { url: ask } : ask || {};
+    if (friend) return askFriend(friend);
     if (!url) return;
     showView('download');
     // « Vidéo » ou « Son » demandé : ton format s'il convient, sinon le plus courant
@@ -462,6 +463,7 @@
   const unpreset = () => $$('#cv-presets button').forEach((x) => x.setAttribute('aria-pressed', 'false'));
   $('#cv-target').addEventListener('change', unpreset);
   $('#cv-crop').addEventListener('change', unpreset);
+  $('#cv-crop').addEventListener('change', () => { $('#cv-crop-hint').textContent = $('#cv-crop').value === '9:16b' ? 'Toute l’image reste visible, prête pour TikTok' : 'Garde le centre de l’image au format choisi'; });
 
   function updateConvertOptions() {
     const still = FORMATS[cvFormat].group === 'still';
@@ -1169,10 +1171,27 @@
     $('#preview-name').value = baseName(item.file);
     $('#preview-ext').textContent = '.' + item.file.split('.').pop().toLowerCase();
     updatePreviewKeep();
+    $('#preview-frame').hidden = media.kind !== 'video';
     const p = $('#preview');
     p.classList.remove('leaving');
     p.hidden = false;
   }
+  // Extraire une image : on s'arrête, on avance image par image, et le moteur la reprend en pleine qualité
+  const frameStep = (n) => { const v = $('#preview-media video'); if (!v) return; v.pause(); v.currentTime = Math.max(0, Math.min((v.duration || 0) - 0.02, v.currentTime + n / 30)); };
+  $('#frame-back').addEventListener('click', () => frameStep(-1));
+  $('#frame-next').addEventListener('click', () => frameStep(1));
+  $('#frame-take').addEventListener('click', async (e) => {
+    const v = $('#preview-media video');
+    const b = e.currentTarget;
+    if (!v || !previewItem) return;
+    v.pause();
+    b.disabled = true;
+    const r = await k.mediaFrame(previewItem.file, v.currentTime);
+    b.disabled = false;
+    if (!r?.file) return toast(r?.error || 'Cette image n’a pas pu être extraite', 'err');
+    toast('Image enregistrée avec tes téléchargements', 'ok');
+    if (!$('#preview').hidden) openPreview({ file: r.file });
+  });
   function updatePreviewKeep() {
     const kept = previewItem && library.some((it) => it.file === previewItem.file);
     $('#preview-keep').classList.toggle('on', !!kept);
@@ -1998,6 +2017,16 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.5.0': [
+      ['home', 'La maison de votre groupe', 'Chaque groupe a sa maison, avec le Konverto de tout le monde. Plus vous parlez, plus vous gagnez de meubles : 24 à décorer ensemble, sur trois pièces.'],
+      ['music', 'Écoutez de la musique ensemble', 'Dans une discussion, touche + puis « Écouter ensemble » : tout le monde entend le même son au même moment, et chacun ajoute les siens à la suite.'],
+      ['game', 'Des mini-jeux entre amis', 'Morpion, puissance 4 et pierre-feuille-ciseaux, directement dans la discussion. Konverto fête la victoire.'],
+      ['pin', 'Épingle et corrige tes messages', 'Garde l’essentiel en haut de la discussion, et corrige une faute après l’envoi.'],
+      ['qr', 'Un ami en un scan', 'Montre ton QR code dans Amis : ton ami le vise avec son téléphone et la demande part.'],
+      ['ghost', 'Konverto en autocollants', 'Ton Konverto, avec ses habits, sur fond transparent : à coller dans WhatsApp, Discord ou ailleurs.'],
+      ['image', 'L’image exacte d’une vidéo', 'Ouvre une vidéo de ta bibliothèque, arrête-toi où tu veux, avance image par image, et garde-la en pleine qualité.'],
+      ['convert', 'Vertical sans rien couper', 'Pour TikTok, Reels ou Shorts : toute l’image reste visible, avec des bords floutés autour.'],
+    ],
     '2.4.0': [
       ['film', 'Regardez une vidéo ensemble', 'Dans une discussion, touche + puis « Regarder ensemble » : la vidéo démarre en même temps chez tout le monde, et une pause vaut pour tous.'],
       ['ghost', 'Konverto danse dans tes discussions', 'Douze émotes à envoyer, avec ton Konverto et ses habits. Tu en débloques en montant de niveau.'],
@@ -3905,6 +3934,11 @@
   const nameOf = (uid) => (uid === account.user?.uid ? KV.t('Toi') : `@${friends.friends.find((f) => f.uid === uid)?.pseudo || friends.groups.find((g) => g.id === chat?.uid)?.members.find((m) => m.uid === uid)?.pseudo || chat?.pseudo}`);
   let chatWatch = null; // la vidéo regardée ensemble dans cette discussion
   let replyTo = null;
+  let editing = null; // le message que je corrige
+  let chatPins = '';
+  let chatFixed = '';
+  let chatTune = null; // la musique partagée de cette discussion
+  const talks = new Map(); // groupe : messages comptés pour sa maison
   let follow = C.follower();
   let typedAt = 0;
   const kit = {
@@ -3919,6 +3953,8 @@
       requestAnimationFrame(() => li.classList.add('ck-found'));
     },
     vote: (m, v) => react(m, v),
+    face: (id) => C.face(id),
+    again: (g, v) => startGame(g, v),
     join: (m) => joinWatch(m.more.watch),
     fresh: (m) => { const f = !!m.fresh; m.fresh = false; return f; },
   };
@@ -3930,23 +3966,50 @@
     $('#chat-live').classList.toggle('typing', !!r?.typing);
   }
   setInterval(() => { if (chat) paintLive(); }, 2000);
-  function setReply(m) {
-    replyTo = m;
+  function setReply(m, edit) {
+    if (editing && !edit) $('#chat-text').value = '';
+    replyTo = edit ? null : m;
+    editing = edit ? m : null;
     $('#chat-reply').hidden = !m;
     if (!m) return;
     const q = document.createElement('div');
     q.className = 'ck-quote';
     q.setAttribute('translate', 'no');
     q.innerHTML = '<b></b><span></span>';
-    $('b', q).textContent = nameOf(m.from);
+    $('b', q).textContent = edit ? KV.t('Modifier ton message') : nameOf(m.from);
     $('span', q).textContent = C.brief(m, KV.t);
     $('#chat-reply').firstElementChild.replaceWith(q);
+    if (edit) $('#chat-text').value = m.text;
+    growChat();
     $('#chat-text').focus();
   }
-  $('#chat-reply-x').addEventListener('click', () => { setReply(null); $('#chat-text').focus(); });
+  $('#chat-reply-x').addEventListener('click', () => { setReply(null); growChat(); $('#chat-text').focus(); });
+  const pinBar = C.pinBar($('#chat-pins'), {
+    t: KV.t, icon: (n) => icon(n, 'ic sm'), nameOf, jump: (id) => kit.jump(id),
+    unpin: (id) => togglePin({ id }),
+  });
+  // Tout le monde peut épingler et retirer
+  async function togglePin(m) {
+    const f = chat;
+    if (!f) return;
+    const had = C.pins(chatPins).some((p) => p.i === m.id);
+    try {
+      const text = await C.swap((a, b) => k.chatSwap(f.uid, 'pins', a, b), chatPins, (old) => (C.pins(old).some((p) => p.i === m.id) === had ? C.pinned(old, m, KV.t) : old));
+      if (chat !== f) return;
+      chatPins = text;
+      pinBar.set(text);
+      paintChat();
+    } catch (e) { toast(e.message, 'err'); }
+  }
   async function openChat(f) {
     chat = f;
     chatWatch = null;
+    chatPins = '';
+    chatFixed = '';
+    chatTune = null;
+    pinBar.set('');
+    $('#chat-home').hidden = !f.group;
+    dockTune();
     follow = C.follower();
     setReply(null);
     paintLive();
@@ -3982,15 +4045,21 @@
     if (first || !document.hidden || together?.video) {
       // Depuis son dernier message à lui : le mien a pu partir juste après un des siens
       const last = chatMsgs.filter((m) => m.at && !m.mine).at(-1);
-      const r = await k.chatList(f.uid, first ? '' : last?.at || '1970-01-01T00:00:00Z', chatMark);
+      const r = await k.chatList(f.uid, first ? '' : last?.at || '1970-01-01T00:00:00Z', chatMark, chatFixed);
       if (chat !== f) return;
       if (r?.list) {
         const known = new Set(chatMsgs.map((m) => m.id));
         const fresh = r.list.filter((m) => !known.has(m.id));
+        // Un message a été corrigé : son nouveau texte remplace l'ancien
+        if (r.again) for (const m of r.list) { const old = chatMsgs.find((x) => x.id === m.id); if (old) Object.assign(old, { text: m.text, edited: m.edited }); }
+        const moved = r.again || r.pins !== chatPins;
+        chatFixed = r.fixed || '';
+        chatPins = r.pins || '';
+        pinBar.set(chatPins);
         if (!first) fresh.forEach((m) => { m.fresh = true; });
         chatMark = r.mark;
         if (r.marks) chatMarks = r.marks;
-        if (fresh.length || first || r.marks) {
+        if (fresh.length || first || r.marks || moved) {
           // L'ordre du serveur pour ce qu'il connaît, puis ce qui est en train de partir
           chatMsgs = [...chatMsgs, ...fresh].sort((x, y) => (Date.parse(x.at) || Infinity) - (Date.parse(y.at) || Infinity));
           paintChat();
@@ -3998,6 +4067,9 @@
         paintLive(r.live || {});
         chatWatch = r.watch;
         together?.update(r.watch);
+        chatTune = r.tune;
+        tune?.update(f.uid, r.tune || {});
+        if (f.group) grew(f, r.talk || 0);
         paintBanner();
       } else if (r?.error && f.group && !(await k.friendsState())?.groups?.some((g) => g.id === f.uid)) {
         if (chat !== f) return;
@@ -4044,6 +4116,7 @@
         $('.chat-body', li).prepend(who);
       }
       by = m.from || '';
+      if (m.edited) $(':scope > time', li).dataset.edited = KV.t('modifié');
       const marks = C.tally(chatMarks, m.id, account.user?.uid);
       if (marks.length) {
         const row = document.createElement('div');
@@ -4063,7 +4136,7 @@
       $(':scope > time', li).textContent = d.toLocaleTimeString(KV_LOCALE, { hour: '2-digit', minute: '2-digit' });
       const acts = document.createElement('span');
       acts.className = 'chat-acts';
-      if (!m.sending && !m.more?.poll) {
+      if (!m.sending && !m.more?.poll && !m.more?.game) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'chat-del';
@@ -4083,6 +4156,21 @@
         b.innerHTML = icon('reply', 'ic sm');
         b.addEventListener('click', () => { closeMoods(); setReply(m); });
         acts.append(b);
+      }
+      const act = (label, ic, go) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chat-del';
+        b.title = label;
+        b.setAttribute('aria-label', label);
+        b.innerHTML = icon(ic, 'ic sm');
+        b.addEventListener('click', () => { closeMoods(); go(); });
+        acts.append(b);
+      };
+      if (!m.sending) {
+        act(C.pins(chatPins).some((p) => p.i === m.id) ? 'Ne plus épingler' : 'Épingler', 'pin', () => togglePin(m));
+        if (m.file && !m.file.voice && window.KTune.SOUND.test(m.file.name)) act('Écouter ensemble', 'music', () => queue(chat, m));
+        if (m.mine && !m.file && (!m.more || (m.more.re && Object.keys(m.more).length === 1))) act('Modifier', 'pencil', () => setReply(m, true));
       }
       if ((m.mine || (chat?.group && friends.groups.find((g) => g.id === chat.uid)?.owner === account.user?.uid)) && !m.sending) {
         const b = document.createElement('button');
@@ -4125,7 +4213,7 @@
     moods = document.createElement('div');
     moods.className = 'chat-moods';
     moods.dataset.id = m.id;
-    if (!m.more?.poll) moods.append(...C.REACTIONS.map(([id, label]) => {
+    if (!m.more?.poll && !m.more?.game) moods.append(...C.REACTIONS.map(([id, label]) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.title = label;
@@ -4334,6 +4422,7 @@
       Object.assign(m, { id: r.id, at: r.at || '', sending: false, file: r.file || file });
     }
     if (chat === f) paintChat();
+    return r?.error ? null : m;
   }
   async function clip() {
     const f = chat;
@@ -4349,6 +4438,8 @@
       ['Image ou fichier', 'attach', clip],
       ['Émote de Konverto', 'ghost', openEmotes],
       ['Regarder ensemble', 'film', openWatch],
+      ['Écouter ensemble', 'music', openTune],
+      ['Mini-jeux', 'game', openGames],
       ...(chat?.group ? [['Sondage', 'poll', openPoll]] : []),
     ]);
   });
@@ -4419,8 +4510,15 @@
     const l = chat && !together?.video && chatWatch?.what ? player().people(chatWatch) : [];
     $('#chat-banner').hidden = !l.length;
     if (l.length) $('#chat-banner span').textContent = KV.t(`${l.map(nameOf).join(', ')} regarde « ${chatWatch.what.n} »`);
+    // Sinon, la musique que les autres écoutent
+    const song = !l.length && chat && tune?.room?.uid !== chat.uid && window.KTune.parse(chatTune?.text);
+    const there = song ? player2().people(chatTune.ears) : [];
+    $('#chat-banner').dataset.kind = there.length ? 'tune' : 'watch';
+    if (!there.length) return;
+    $('#chat-banner').hidden = false;
+    $('#chat-banner span').textContent = KV.t(`${there.map(nameOf).join(', ')} écoute « ${window.KTune.title(song.q[song.k].n)} »`);
   }
-  $('#chat-banner').addEventListener('click', () => { if (chatWatch?.what) joinWatch(chatWatch.what); });
+  $('#chat-banner').addEventListener('click', () => { if ($('#chat-banner').dataset.kind === 'tune') { player2().join({ ...chat }, chatTune); paintBanner(); } else if (chatWatch?.what) joinWatch(chatWatch.what); });
   function leaveWatch() {
     if (!together?.video) return;
     const alone = together.ready && !together.people(chatWatch).length;
@@ -4435,6 +4533,7 @@
     const media = await k.mediaUrl(file);
     if (!media?.url) { toast('Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err'); return false; }
     if (chat !== f) return false;
+    tune?.leave();
     $('#chat-card').classList.add('watching');
     try { await player().open(media.url, what); } catch (e) { if (chat === f) { together.close(); $('#chat-card').classList.remove('watching'); toast(e.message, 'err'); } return false; }
     $('#chat-list').scrollTop = 1e9;
@@ -4489,6 +4588,158 @@
     if (x?.error) return toast(x.error, 'err');
     if (x) hostWatch(x.path);
   });
+
+  /* Écouter ensemble : la musique continue quand la discussion est fermée */
+  let tune = null;
+  const player2 = () => {
+    if (tune) return tune;
+    tune = window.KTune.create({
+      t: KV.t, icon: (n) => icon(n, 'ic sm'), me: () => kit.me,
+      nameOf: (uid, r) => (uid === kit.me ? KV.t('Toi') : `@${friends.friends.find((f) => f.uid === uid)?.pseudo || friends.groups.find((g) => g.id === r?.uid)?.members.find((m) => m.uid === uid)?.pseudo || r?.pseudo || ''}`),
+      peek: (id) => k.chatPeek(id), swap: (id, a, b) => k.chatSwap(id, 'tune', a, b), alive: (id) => k.chatAlive(id, 'ears'),
+      load: async (x) => {
+        if (!pics.has(x.i)) pics.set(x.i, k.chatGet(x.i, x.n, x.s, x.p, false).then((r) => {
+          if (!r?.data) { pics.delete(x.i); throw new Error(r?.error || 'Ce son n’est plus disponible'); }
+          return URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], { type: SOUNDS[x.n.split('.').pop().toLowerCase()] || 'audio/mpeg' }));
+        }));
+        return pics.get(x.i);
+      },
+      more: (r) => { if (chat?.uid === r.uid) openTune(); else { const f = friends.friends.find((x) => x.uid === r.uid); const g = friends.groups.find((x) => x.id === r.uid); if (f || g) openChat(g ? roomOf(g) : f).then(openTune); } },
+      fail: (text) => toast(text, 'err'),
+      moved: () => { dockTune(); paintBanner(); },
+    });
+    dockTune();
+    return tune;
+  };
+  const SOUNDS = { mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', flac: 'audio/flac', ogg: 'audio/ogg', opus: 'audio/ogg' };
+  // Dans la discussion ouverte, sinon en bas de la fenêtre
+  function dockTune() {
+    if (!tune) return;
+    const to = chat ? $('#chat-tune') : document.body;
+    if (tune.box.parentNode !== to) to.append(tune.box);
+    tune.box.classList.toggle('floating', !chat);
+  }
+  async function queue(f, m) {
+    if (together?.video) leaveWatch();
+    await player2().add({ uid: f.uid, group: !!f.group, pseudo: f.pseudo }, chat === f ? chatTune : null, { i: m.id, n: m.file.name, s: m.file.size, p: m.file.parts });
+  }
+  async function hostTune(path) {
+    const f = chat;
+    closeModal('#tune-modal');
+    const i = await k.sendInfo(path);
+    if (!i || i.error) return toast(i?.error || 'Fichier introuvable : il a peut-être été déplacé ou supprimé.', 'err');
+    if (!window.KTune.SOUND.test(i.name)) return toast('Choisis un son : MP3, M4A, WAV, FLAC, OGG ou OPUS', 'err');
+    if (i.size > CHAT_MAX) return toast('Ce son dépasse 10 Mo. Convertis-le en MP3, il passera.', 'err');
+    const m = await send(f, { name: i.name, size: i.size, image: false }, null, { path });
+    if (m) queue(f, m);
+  }
+  function openTune() {
+    const sounds = library.filter((it) => window.KTune.SOUND.test(it.file)).slice(0, 40);
+    $('#tune-list').hidden = !sounds.length;
+    $('#tune-list').replaceChildren(...sounds.map((it) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `${icon('music', 'ic sm')}<span translate="no"></span>`;
+      $('span', b).textContent = it.title || it.file.split(/[\\/]/).pop();
+      b.addEventListener('click', () => hostTune(it.file));
+      li.append(b);
+      return li;
+    }));
+    show('#tune-modal');
+    ($('#tune-list button') || $('#tune-pick')).focus();
+  }
+  $('#tune-close').addEventListener('click', () => closeModal('#tune-modal'));
+  $('#tune-pick').addEventListener('click', async () => {
+    const x = await k.sendPick();
+    if (x?.error) return toast(x.error, 'err');
+    if (x) hostTune(x.path);
+  });
+
+  /* Mini-jeux */
+  const startGame = (g, v) => say(`🎮 ${KV.t(window.KGames.NAMES[g])}`, { game: { g, v } });
+  function openGames() {
+    const g = chat.group && friends.groups.find((x) => x.id === chat.uid);
+    const who = g ? g.members.filter((m) => m.uid !== kit.me) : [chat];
+    if (!who.length) return toast('Il faut être au moins deux pour jouer');
+    $('#game-who').hidden = !g;
+    $('#game-vs').replaceChildren(...who.map((m) => new Option(`@${m.pseudo}`, m.uid)));
+    $('#game-list').replaceChildren(...[['ttt', '⭕️'], ['c4', '🔴'], ['rps', '✌️']].map(([id, e]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.innerHTML = `<i>${e}</i><span></span>`;
+      $('span', b).textContent = window.KGames.NAMES[id];
+      b.addEventListener('click', () => { closeModal('#game-modal'); startGame(id, $('#game-vs').value); });
+      return b;
+    }));
+    show('#game-modal');
+    $('#game-list button').focus();
+  }
+  $('#game-close').addEventListener('click', () => closeModal('#game-modal'));
+
+  /* La maison du groupe */
+  let house = null; // { id, view, timer }
+  const homeSeen = () => { try { return JSON.parse(localStorage.konvertHomes || '{}'); } catch { return {}; } };
+  const seeHome = (id, n) => { localStorage.konvertHomes = JSON.stringify({ ...homeSeen(), [id]: Math.max(n, homeSeen()[id] || 0) }); };
+  // Un meuble gagné pendant qu'on parle
+  function grew(f, talk) {
+    const was = talks.get(f.uid);
+    talks.set(f.uid, talk);
+    const H = window.KHome;
+    const won = H.won(talk);
+    $('#chat-home').classList.toggle('new', won.length > H.won(homeSeen()[f.uid] || 0).length);
+    if (was !== undefined && won.length > H.won(was).length) toast(`Nouveau meuble pour la maison : ${KV.t(H.ITEMS[won.at(-1)][0])}`, 'ok');
+  }
+  function openHome(g) {
+    closeHome();
+    $('#home-title').textContent = KV.t(`Maison de « ${g.name} »`);
+    $('#home-title').setAttribute('translate', 'no');
+    let last = { looks: {}, live: {} };
+    const mine = house = { id: g.id, seen: homeSeen()[g.id] || 0 };
+    const members = () => friends.groups.find((x) => x.id === g.id)?.members || g.members;
+    const DAY = 864e5;
+    mine.view = window.KHome.create($('#home-box'), {
+      t: KV.t, icon: (n) => icon(n, 'ic sm'),
+      kit3d: async () => { await whenK3D(); return import('./home3d.js'); },
+      people: () => members().map((m) => ({
+        uid: m.uid, name: m.uid === kit.me ? KV.t('Toi') : `@${m.pseudo}`,
+        look: window.KHome.look(m.uid === kit.me ? kvLook : last.looks?.[m.uid] || friends.friends.find((f) => f.uid === m.uid)?.look),
+        // Pas vu depuis un jour : il dort
+        away: m.uid !== kit.me && !!last.live?.seen?.[m.uid] && Date.now() - Date.parse(last.live.seen[m.uid]) > DAY,
+      })),
+      swap: (a, b) => k.chatSwap(g.id, 'home', a, b),
+      fail: (text) => toast(text, 'err'),
+      seen: mine.seen,
+      saw: (n) => { seeHome(g.id, n); $('#chat-home').classList.remove('new'); },
+    });
+    show('#home-modal');
+    const look = JSON.stringify(kvLook);
+    let told = false;
+    (async function turn() {
+      const v = await k.chatPeek(g.id);
+      if (house !== mine) return;
+      if (v?.gone) { closeHome(); return toast('Tu n’es plus dans ce groupe'); }
+      if (v?.error) toast(v.error, 'err');
+      else if (v) {
+        last = v;
+        mine.view.update(v);
+        if (!told && v.looks?.[kit.me] !== look) k.groupLook(g.id, look);
+        told = true;
+      }
+      mine.timer = setTimeout(turn, v?.error ? 15000 : 4000);
+    })();
+  }
+  function closeHome() {
+    if (!house) return;
+    clearTimeout(house.timer);
+    house.view.close();
+    house = null;
+    closeModal('#home-modal');
+  }
+  $('#home-close').addEventListener('click', closeHome);
+  $('#chat-home').addEventListener('click', () => { const g = friends.groups.find((x) => x.id === chat?.uid); if (g) openHome(g); });
+  $('#gr-home').addEventListener('click', () => { if (group?.id) openHome(group); });
+
   // Coller une capture d'écran l'envoie
   $('#chat-text').addEventListener('paste', (e) => {
     const x = [...(e.clipboardData?.files || [])].find((y) => y.type.startsWith('image/'));
@@ -4510,6 +4761,23 @@
     e.preventDefault();
     const text = $('#chat-text').value.trim();
     if (!chat || !text) return;
+    if (editing) {
+      const m = editing;
+      const f = chat;
+      setReply(null);
+      growChat();
+      if (text === m.text) return;
+      const was = [m.text, m.edited];
+      Object.assign(m, { text, edited: true });
+      paintChat();
+      k.chatEdit(f.uid, m.id, text).then((r) => {
+        if (!r?.error) return;
+        [m.text, m.edited] = was;
+        toast(r.error, 'err');
+        if (chat === f) paintChat();
+      });
+      return;
+    }
     const to = replyTo;
     $('#chat-text').value = '';
     growChat();
@@ -4594,6 +4862,7 @@
     $('#gr-rename').hidden = fresh;
     $('#gr-in').hidden = fresh;
     $('#gr-leave').hidden = fresh;
+    $('#gr-home').hidden = fresh;
     $('#gr-make').hidden = !fresh;
     const inside = new Set((g.members || []).map((m) => m.uid));
     $('#gr-members').replaceChildren(...(g.members || []).map((m) => {
@@ -4682,14 +4951,96 @@
     closeMoods();
     chat = null;
     clearTimeout(chatTimer);
+    dockTune();
     closeModal('#chat-modal');
     refreshFriends();
   }
   $('#chat-close').addEventListener('click', closeChat);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || document.fullscreenElement) return;
-    const top = ['#emote-modal', '#poll-modal', '#watch-modal'].find((id) => !$(id).hidden);
-    if (top) closeModal(top); else if (!$('#pic-modal').hidden) closeModal('#pic-modal'); else if (moods) closeMoods(); else if (rec) recDrop(); else if (group) closeGroup(); else if (chat) closeChat(); else if (shown) closeProfile();
+    const top = ['#emote-modal', '#poll-modal', '#watch-modal', '#tune-modal', '#game-modal', '#add-modal', '#sticker-modal', '#qr-modal'].find((id) => !$(id).hidden);
+    if (top) closeModal(top); else if (house) closeHome(); else if (!$('#pic-modal').hidden) closeModal('#pic-modal'); else if (moods) closeMoods(); else if (rec) recDrop(); else if (editing || replyTo) { setReply(null); growChat(); } else if (group) closeGroup(); else if (chat) closeChat(); else if (shown) closeProfile();
+  });
+
+  /* --- Ajouter un ami : le QR code et son lien --- */
+  $('#fr-qr').addEventListener('click', () => {
+    const me = account.user?.pseudo || profile.handle;
+    if (!me) return toast('Choisis d’abord un pseudo dans ton profil', 'err');
+    $('#qr-code').innerHTML = window.KQr.svg(window.KQr.friend(me));
+    $('#qr-name').textContent = `@${me}`;
+    $('#qr-asks').replaceChildren();
+    show('#qr-modal');
+    // Les demandes arrivent sous le code tant qu'il est affiché
+    (async function turn() {
+      if ($('#qr-modal').hidden) return;
+      await refreshFriends();
+      $('#qr-asks').replaceChildren(...friends.incoming.map((x) => personRow(x.pseudo, 'Veut être ton ami', [['Accepter', 'primary', act(() => k.friendsAccept(x.uid), `@${x.pseudo} est maintenant ton ami`)]])));
+      setTimeout(turn, 4000);
+    })();
+  });
+  $('#qr-close').addEventListener('click', () => closeModal('#qr-modal'));
+  $('#qr-copy').addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(window.KQr.friend($('#qr-name').textContent.slice(1))); toast('Lien copié : envoie-le à ton ami', 'ok'); } catch { toast('Impossible de copier le lien', 'err'); }
+  });
+  let asked = '';
+  // Un lien d'ami a été ouvert : rien ne part sans un oui
+  function askFriend(pseudo) {
+    if (!/^[a-z0-9._]{3,24}$/.test(pseudo)) return;
+    showView('friends');
+    if (!account.user) return toast(`Connecte-toi pour ajouter @${pseudo}`);
+    asked = pseudo;
+    $('#add-who').textContent = `@${pseudo}`;
+    show('#add-modal');
+    $('#add-yes').focus();
+  }
+  for (const id of ['#add-close', '#add-no']) $(id).addEventListener('click', () => closeModal('#add-modal'));
+  $('#add-yes').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    const r = await k.friendsAdd(asked);
+    b.disabled = false;
+    closeModal('#add-modal');
+    if (r.error) return toast(r.error, 'err');
+    toast(r.accepted ? `@${r.accepted} est maintenant ton ami` : `Demande envoyée à @${r.sent}`, 'ok');
+    refreshFriends();
+  });
+
+  /* --- Konverto en autocollants --- */
+  let stickerUrl = '';
+  async function pickSticker(id) {
+    for (const b of $$('#sticker-list button')) b.setAttribute('aria-pressed', b.dataset.id === id);
+    stickerUrl = await C.sticker(whenK3D, kvLook, id);
+    $('#sticker-big').src = stickerUrl;
+  }
+  $('#kvs-stickers').addEventListener('click', () => {
+    const lv = fame.level?.level || 1;
+    $('#sticker-list').replaceChildren(...C.EMOTES.map(([id, name, need]) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.id = id;
+      b.disabled = lv < need;
+      b.innerHTML = '<img alt=""><span></span>';
+      $('span', b).textContent = b.disabled ? `Niveau ${need}` : name;
+      C.still(kit.three, kvLook, id).then((src) => { $('img', b).src = src; }, () => {});
+      b.addEventListener('click', () => pickSticker(id));
+      return b;
+    }));
+    closeModal('#kv-share-modal');
+    show('#sticker-modal');
+    pickSticker('wave');
+  });
+  $('#sticker-close').addEventListener('click', () => closeModal('#sticker-modal'));
+  $('#sticker-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': await (await fetch(stickerUrl)).blob() })]);
+      toast('Autocollant copié : colle-le où tu veux', 'ok');
+      k.statBump('shares');
+    } catch { toast('Impossible de copier l’image. Utilise « Enregistrer ».', 'err'); }
+  });
+  $('#sticker-save').addEventListener('click', async () => {
+    const r = await k.konvertoSave(stickerUrl);
+    if (r.error) return toast(r.error, 'err');
+    if (r.path) { toast('Image enregistrée', 'ok'); k.statBump('shares'); }
   });
 
   $('#fr-signin').addEventListener('click', () => (account.user ? showView('profile') : openAuth('welcome')));
@@ -4964,7 +5315,7 @@
     const w = phoneOpts(x);
     const text = (v, n) => String(v ?? '').slice(0, n);
     const options = w.o ? clean(x.format, ctx, w.o) : { ...optionsOf(ctx, x.format) };
-    if (ctx === 'cv') return phoneConvert(x, o, { filename: text(w.n, 120), format: x.format, options, start: text(w.a, 12), end: text(w.b, 12), crop: /^\d+:\d+$/.test(w.crop) ? w.crop : '', targetMB: /^\d{1,4}$/.test(w.mb) ? String(w.mb) : '', tempo: [0.5, 0.75, 1, 1.25, 1.5, 2].includes(+w.tempo) ? +w.tempo : 1, rotate: PHONE_TURNS.has(w.rot) ? w.rot : '', mute: !!w.mute, steady: !!w.st, burn: !!w.bo && FORMATS[x.format].kind === 'video', phone: true });
+    if (ctx === 'cv') return phoneConvert(x, o, { filename: text(w.n, 120), format: x.format, options, start: text(w.a, 12), end: text(w.b, 12), crop: /^\d+:\d+b?$/.test(w.crop) ? w.crop : '', targetMB: /^\d{1,4}$/.test(w.mb) ? String(w.mb) : '', tempo: [0.5, 0.75, 1, 1.25, 1.5, 2].includes(+w.tempo) ? +w.tempo : 1, rotate: PHONE_TURNS.has(w.rot) ? w.rot : '', mute: !!w.mute, steady: !!w.st, burn: !!w.bo && FORMATS[x.format].kind === 'video', phone: true });
     toast('Ton iPhone t’envoie un lien');
     o.many = !!(w.pl || w.ch);
     o.job = await k.download({ url: x.url, filename: text(w.n, 120), clipStart: text(w.a, 12), clipEnd: text(w.b, 12), format: x.format, options, noWatermark: isTikTok(x.url) && !!options.nowm, metadata: w.meta !== false, playlist: !!w.pl, playlistItems: '', subsFile: !!w.subs, sponsors: !!w.sp, chapters: !!w.ch && !w.pl, burnLang: ['fr', 'en', 'de', 'es'].includes(w.bl) ? w.bl : '' });

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Konvert</title>
+<meta property="og:title" content="Konvert">
+<meta property="og:description" content="Add me on Konvert">
+<link rel="icon" href="/app/icon.png">
+<style>
+  @font-face { font-family: Onest; src: url(/app/fonts/onest.woff2); font-weight: 100 900; font-display: swap; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 32px 20px; background: #0c0e13; color: #f4f2eb; font: 16px/1.5 Onest, -apple-system, system-ui, sans-serif; color-scheme: dark; }
+  main { width: min(360px, 100%); display: grid; gap: 12px; text-align: center; }
+  img { width: 140px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 28px; line-height: 1.2; font-weight: 500; overflow-wrap: anywhere; }
+  p { margin: 0 0 12px; color: #a7abb7; }
+  a { display: grid; place-items: center; min-height: 50px; padding: 0 20px; border: 1px solid rgba(214, 224, 255, .14); border-radius: 25px; background: #1b1f28; color: #f4f2eb; text-decoration: none; font-weight: 500; transition: transform 140ms ease-out; }
+  a:active { transform: scale(.98); }
+  a:focus-visible { outline: 2px solid #c6f45c; outline-offset: 3px; }
+  a.main { border: 0; background: #c6f45c; color: #0c0e13; }
+  small { color: #7e8393; }
+  [hidden] { display: none !important; }
+</style>
+<main>
+  <img src="/app/ghost.webp" alt="">
+  <h1 id="who">Konvert</h1>
+  <p id="say"></p>
+  <a class="main" id="open"></a>
+  <a id="web" hidden></a>
+  <a id="get" href="https://github.com/Tib688/Konvert/releases/latest"></a>
+  <small id="tip" hidden></small>
+</main>
+<script>
+  // Le pseudo est après le # : il ne part jamais vers le serveur
+  const u = (/^#([a-z0-9._]{3,24})$/.exec(location.hash) || [])[1];
+  const L = {
+    fr: ['veut être ton ami sur Konvert', 'Ce lien d’ami n’est pas complet. Demande à ton ami de te le renvoyer.', 'Ouvrir dans Konvert', 'Continuer dans Safari', 'Télécharger Konvert', 'Konvert est déjà sur ton écran d’accueil ? Ouvre-le, puis Amis, « Scanner un code ».'],
+    en: ['wants to be your friend on Konvert', 'This friend link is incomplete. Ask your friend to send it again.', 'Open in Konvert', 'Continue in Safari', 'Download Konvert', 'Konvert is already on your home screen? Open it, then Friends, “Scan a code”.'],
+    de: ['möchte dein Freund auf Konvert sein', 'Dieser Freundeslink ist unvollständig. Bitte deinen Freund, ihn erneut zu senden.', 'In Konvert öffnen', 'In Safari weitermachen', 'Konvert herunterladen', 'Konvert ist schon auf deinem Home-Bildschirm? Öffne es, dann Freunde, „Code scannen“.'],
+  };
+  const l = navigator.language.slice(0, 2);
+  const w = L[l] || L.en;
+  document.documentElement.lang = L[l] ? l : 'en';
+  const $ = (id) => document.getElementById(id);
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (u) $('who').textContent = '@' + u;
+  $('say').textContent = w[u ? 0 : 1];
+  $('open').textContent = w[2];
+  $('open').href = 'konvert://add?u=' + u;
+  $('web').textContent = w[3];
+  $('web').href = '/app#add=' + u;
+  $('get').textContent = w[4];
+  $('tip').textContent = w[5];
+  $('open').hidden = !u || ios;
+  $('web').hidden = !u || !ios;
+  $('web').className = 'main';
+  $('get').hidden = ios;
+  $('tip').hidden = !u || !ios;
+</script>
+</html>

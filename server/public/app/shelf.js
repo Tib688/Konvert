@@ -30,6 +30,27 @@ window.shelf = (() => {
   const asFile = (f) => new File([f.blob], f.name, { type: f.type });
   const sort = (type) => (type.startsWith('video') ? 'film' : type.startsWith('audio') ? 'music' : type.startsWith('image') ? 'image' : 'file');
 
+  // Extraire une image : on s'arrête, on avance image par image, et on la garde telle qu'elle est dans la vidéo
+  function frames(v, file) {
+    const step = (n) => { v.pause(); v.currentTime = Math.max(0, Math.min((v.duration || 0) - 0.02, v.currentTime + n / 30)); };
+    const go = (cls, label, n) => { const b = ui.button(`orb ${cls}`, '', () => step(n)); b.innerHTML = ui.ic(n < 0 ? 'back' : 'next'); b.setAttribute('aria-label', t(label)); return b; };
+    const row = el('div', 'two');
+    row.append(go('', 'Image précédente', -1), ui.button('btn ghost', t('Extraire cette image'), async () => {
+      v.pause();
+      if (v.seeking) await new Promise((r) => v.addEventListener('seeked', r, { once: true }));
+      if (!v.videoWidth) throw new Error('Cette image n’a pas pu être extraite');
+      const c = Object.assign(el('canvas'), { width: v.videoWidth, height: v.videoHeight });
+      c.getContext('2d').drawImage(v, 0, 0);
+      const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+      if (!blob) throw new Error('Cette image n’a pas pu être extraite');
+      const f = new File([blob], `${file.name.replace(/\.[^.]+$/, '')} ${window.KChat.clock(v.currentTime).replace(':', '-')}.png`, { type: 'image/png' });
+      await keep(f);
+      toast('Image gardée dans ta bibliothèque');
+      view(f);
+    }), go('', 'Image suivante', 1));
+    return row;
+  }
+
   // Voir un fichier : image, vidéo ou son
   function view(file, buttons = []) {
     const url = URL.createObjectURL(file);
@@ -37,6 +58,7 @@ window.shelf = (() => {
     open(file.name, (body) => {
       const kind = sort(type);
       const box = el('div', 'stage');
+      const tools = [];
       if (kind === 'image') { const i = el('img'); i.src = url; i.alt = ''; box.append(i); }
       else if (kind === 'file') box.innerHTML = ui.ic('file');
       else {
@@ -45,8 +67,9 @@ window.shelf = (() => {
         m.setAttribute('playsinline', '');
         m.addEventListener('error', () => { box.replaceChildren(el('p', '', t('Ton iPhone ne sait pas lire ce format. Tu peux quand même l’enregistrer.'))); });
         box.append(m);
+        if (kind === 'film') tools.push(frames(m, file));
       }
-      body.append(box, el('p', 'small', `${size(file.size)}`), ui.button('btn wide', t('Enregistrer'), () => save(file)), ...buttons);
+      body.append(box, ...tools, el('p', 'small', `${size(file.size)}`), ui.button('btn wide', t('Enregistrer'), () => save(file)), ...buttons);
     }, () => URL.revokeObjectURL(url));
   }
 

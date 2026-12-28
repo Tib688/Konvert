@@ -1,7 +1,7 @@
 // Garde l'app sur le téléphone : elle s'ouvre tout de suite, même sans réseau.
 // Changer KEEP à chaque mise en ligne : l'iPhone prend alors la nouvelle version en fond, pour l'ouverture suivante.
-const KEEP = 'konvert-7';
-const FILES = ['/app', '/app/app.css', '/app/glass.js', '/app/app.js', '/app/intro.js', '/app/island.js', '/app/notify.js', '/app/pull.webp', '/app/pages.js', '/app/choice.js', '/app/shelf.js', '/app/people.js', '/app/groups.js', '/app/grow.js', '/app/settings.js', ...['lang-data', 'i18n', 'formats', 'wardrobe', 'extra', 'progress', 'chat-kit', 'together', 'about'].map((f) => `/app/k/${f}.js`), '/app/k/chat-kit.css', ...['love', 'haha', 'wow', 'cool', 'party', 'sad'].map((f) => `/app/k/img/react/${f}.webp`), '/app/texts.js', '/app/ghost.webp', '/app/fonts/onest.woff2', '/app/fonts/bricolage.woff2'];
+const KEEP = 'konvert-8';
+const FILES = ['/app', '/app/app.css', '/app/glass.js', '/app/app.js', '/app/intro.js', '/app/island.js', '/app/notify.js', '/app/pull.webp', '/app/pages.js', '/app/choice.js', '/app/shelf.js', '/app/people.js', '/app/groups.js', '/app/play.js', '/app/grow.js', '/app/settings.js', ...['lang-data', 'i18n', 'formats', 'wardrobe', 'extra', 'progress', 'chat-kit', 'together', 'games', 'tune', 'home', 'qr', 'about'].map((f) => `/app/k/${f}.js`), '/app/k/chat-kit.css', ...['love', 'haha', 'wow', 'cool', 'party', 'sad'].map((f) => `/app/k/img/react/${f}.webp`), '/app/texts.js', '/app/ghost.webp', '/app/fonts/onest.woff2', '/app/fonts/bricolage.woff2'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(KEEP).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))))));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((l) => Promise.all(l.filter((n) => n !== KEEP).map((n) => caches.delete(n))))));
 self.addEventListener('fetch', (e) => {

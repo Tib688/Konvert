@@ -251,7 +251,7 @@ fn from_fields(f: &Value) -> Map<String, Value> {
             } else if let Some(m) = v.get("mapValue") {
                 Value::Object(from_fields(&m["fields"]))
             } else {
-                v.get("stringValue").or(v.get("timestampValue")).cloned().unwrap_or(json!(""))
+                v.get("stringValue").or(v.get("timestampValue")).or(v.get("integerValue")).cloned().unwrap_or(json!(""))
             };
             (k.clone(), v)
         })

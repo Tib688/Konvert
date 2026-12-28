@@ -57,6 +57,11 @@ class MainActivity : TauriActivity() {
 
   // A link shared to Konvert (from YouTube, TikTok, the browser…): left for the engine to download
   private fun takeShared(intent: Intent?) {
+    val opened = intent?.data
+    if (intent?.action == Intent.ACTION_VIEW && opened?.scheme == "konvert" && opened.host == "add") {
+      File(filesDir, "shared-link.txt").writeText(opened.toString().take(200))
+      return
+    }
     if (intent?.action != Intent.ACTION_SEND) return
     val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
     val link = Regex("https?://\\S+").find(text)?.value ?: return

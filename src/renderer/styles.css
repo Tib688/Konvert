@@ -1394,7 +1394,12 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .chat-msg.mine .chat-body { align-items: flex-end; }
 .chat-body > * { max-width: 100%; }
 .chat-by { padding: 8px 12px 4px; font-size: 12px; font-weight: 500; color: var(--text-2); }
-.chat-acts { display: flex; flex: none; }
+.chat-msg { position: relative; }
+/* Au-dessus du message : la bulle garde toute sa largeur */
+.chat-acts { position: absolute; z-index: 1; top: -24px; left: 8px; display: flex; padding: 1px; border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); opacity: 0; pointer-events: none; }
+.chat-msg.mine .chat-acts { left: auto; right: 8px; }
+.chat-msg:hover .chat-acts, .chat-acts:focus-within { opacity: 1; pointer-events: auto; }
+.chat-acts .chat-del:hover { color: var(--text); }
 /* Réactions : posées sur le bord du message */
 .chat-marks { display: flex; gap: 4px; margin: -8px 8px 4px; position: relative; }
 .chat-mark { display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px 0 4px; border-radius: 13px; border: 1px solid var(--line-strong, var(--line)); background: var(--card); color: var(--text-2); font: inherit; font-size: 12px; font-variant-numeric: tabular-nums; cursor: pointer; transition: transform 160ms var(--ease); }
@@ -1598,8 +1603,6 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .watching > * { grid-column: 2; min-width: 0; }
 .watching > * + * { margin-top: 12px; }
 .watching .chat-msg { max-width: 92%; position: relative; }
-.watching .chat-acts { position: absolute; bottom: 20px; left: 100%; margin-left: -44px; }
-.watching .chat-msg.mine .chat-acts { left: auto; right: 100%; margin: 0 -44px 0 0; }
 .watching > .modal-head { grid-column: 1 / -1; }
 .watching > .tg { grid-area: 2 / 1 / -1 / 2; }
 .watching > .chat-list { grid-row: 2; }
@@ -1611,3 +1614,34 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   .watching > .chat-list { grid-row: 3; }
   .watching .tg-stage { flex: none; aspect-ratio: 16 / 9; max-height: 40vh; }
 }
+
+/* Discussions 2.5 : épingles, musique, jeux, maison, QR code, autocollants */
+.chat-msg > time[data-edited]::before { content: attr(data-edited) " · "; }
+#chat-tune:empty { display: none; }
+.tn.floating { position: fixed; z-index: 40; right: 20px; bottom: 20px; width: min(340px, calc(100vw - 40px)); box-sizing: border-box; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4); }
+.watching > #chat-pins, .watching > #chat-tune { display: none; }
+#chat-home { position: relative; margin-left: auto; }
+#chat-home.new::after { content: ""; position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.home-card { display: flex; flex-direction: column; width: min(720px, 100%); max-height: min(860px, calc(100dvh - 48px)); }
+.fr-add { flex-wrap: wrap; }
+.fr-add .row-text { flex: 1 0 200px; }
+@media (max-width: 640px) {
+  .fr-add .row-text { flex: none; }
+  .fr-add-field { flex-wrap: wrap; }
+  .fr-add-field #fr-qr { order: 1; flex: 1 0 100%; justify-content: center; }
+  .preview-bar { flex-wrap: wrap; gap: 8px; }
+  .preview-name { flex: 1 0 100%; }
+  .preview-actions { flex-wrap: wrap; }
+  .home-card { padding: 16px; }
+}
+.home-scroll { min-height: 0; overflow: auto; padding: 2px; }
+.qr-card, .add-card { width: min(360px, 100%); }
+.qr-name { display: block; text-align: center; font-weight: 500; font-size: 18px; }
+.add-who { margin: 0; font-size: 22px; font-weight: 500; overflow-wrap: anywhere; }
+.sticker-big { display: block; width: 176px; height: 176px; margin: 0 auto; object-fit: contain; }
+.ck-emotes [aria-pressed="true"] { border-color: var(--accent); }
+.preview-frame { display: inline-flex; align-items: center; gap: 4px; }
+.preview-frame[hidden] { display: none; }
+.preview-frame .flip { transform: rotate(90deg); }
+.preview-frame .next { transform: rotate(-90deg); }
+#game-who[hidden] { display: none; }

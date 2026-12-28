@@ -66,10 +66,12 @@ window.groups = (() => {
       if (!g) throw gone();
       if (g.names[me] !== by) await change(f.uid, (x) => ({ names: { ...only(x, x.members), [me]: by } }));
       const others = g.members.filter((u) => u !== me).map((u) => ({ stringValue: u }));
+      // Plus on parle, plus la maison se remplit. Refusé si c'est trop rapproché : renvoyé sans.
+      const grows = !i && Date.now() - Date.parse(g.last) > 11000;
       try {
         const r = await commit([
           put(`${path(f.uid)}/messages/${id}`, { from: me, by, ...o }, { currentDocument: { exists: false }, updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }),
-          { ...put(path(f.uid), {}), updateMask: {}, currentDocument: { exists: true }, updateTransforms: [{ fieldPath: 'last', setToServerValue: 'REQUEST_TIME' }, ...(others.length ? [{ fieldPath: 'unread', appendMissingElements: { values: others } }] : [])] },
+          { ...put(path(f.uid), {}), updateMask: {}, currentDocument: { exists: true }, updateTransforms: [{ fieldPath: 'last', setToServerValue: 'REQUEST_TIME' }, ...(grows ? [{ fieldPath: 'talk', increment: { integerValue: '1' } }] : []), ...(others.length ? [{ fieldPath: 'unread', appendMissingElements: { values: others } }] : [])] },
         ]);
         window.pings.ring(token, { kind: 'group', to: f.uid });
         return r.writeResults[0].transformResults[0].timestampValue;
@@ -170,7 +172,7 @@ window.groups = (() => {
       const others = K.pals.filter((f) => !g.members.includes(f.uid));
       const more = el('ul', 'list');
       more.append(...others.map((f) => { const li = pal(f); li.append(ui.button('btn sm ghost', t('Ajouter'), () => again(() => add(id, f), t(`@${f.pseudo} est dans le groupe`)))); return li; }));
-      body.append(ui.button('btn wide', t('Écrire au groupe'), async () => { await p.close(); K.openChat(room(id)); }), ui.head('Dans le groupe'), ul);
+      body.append(ui.button('btn wide', t('Écrire au groupe'), async () => { await p.close(); K.openChat(room(id)); }), ui.group(ui.line('La maison du groupe', 'Plus vous parlez, plus vous gagnez de meubles', () => window.play.openHome(id), { icon: 'home' })), ui.head('Dans le groupe'), ul);
       if (others.length) body.append(ui.head('Ajouter des amis'), more);
       if (mine) body.append(ui.button('btn ghost wide', t('Renommer le groupe'), async () => {
         const name = (await input('Nom du groupe', g.name))?.replace(/\s+/g, ' ').slice(0, 40);

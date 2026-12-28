@@ -31,10 +31,19 @@ pub fn parse(s: &str) -> Option<Value> {
         return None;
     }
     let u = url::Url::parse(s).ok()?;
-    if u.scheme() != "konvert" || u.host_str() != Some("download") {
+    if u.scheme() != "konvert" {
         return None;
     }
     let get = |k: &str| u.query_pairs().find(|(a, _)| a == k).map(|(_, v)| v.to_string());
+    // A friend's QR code. Only shown: the person still has to say yes.
+    if u.host_str() == Some("add") {
+        let p = get("u")?;
+        let fine = (3..=24).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'_');
+        return fine.then(|| json!({ "friend": p }));
+    }
+    if u.host_str() != Some("download") {
+        return None;
+    }
     let link = url::Url::parse(get("url")?.trim()).ok()?;
     let clean = ["http", "https"].contains(&link.scheme()) && link.username().is_empty() && link.password().is_none() && public_host(&link) && link.as_str().len() <= 2000;
     let kind = get("kind").filter(|k| k == "video" || k == "audio").unwrap_or_default();
@@ -84,7 +93,10 @@ mod tests {
         assert_eq!(ok["url"], "https://www.youtube.com/watch?v=abc&t=3");
         assert_eq!(ok["kind"], "audio");
         assert_eq!(parse("konvert://download/?url=https://example.com/a&kind=--exec").unwrap()["kind"], "");
+        assert_eq!(parse("konvert://add?u=lea.b").unwrap()["friend"], "lea.b");
         for bad in [
+            "konvert://add?u=<b>",
+            "konvert://add",
             "konvert://download",
             "konvert://open?url=https://example.com",
             "https://example.com",

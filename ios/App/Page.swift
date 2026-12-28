@@ -40,8 +40,14 @@ import WebKit
         web.load(URLRequest(url: Self.home))
     }
 
-    /// konvert://open/dl, from a tap on the Dynamic Island
+    /// konvert://open/dl, from a tap on the Dynamic Island; konvert://add?u=…, from the link of a friend
     func open(_ url: URL) {
+        if url.scheme == "konvert", url.host == "add",
+           let who = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "u" })?.value,
+           who.range(of: "^[a-z0-9._]{3,24}$", options: .regularExpression) != nil {
+            web.evaluateJavaScript("window.konvertGo?.('add:\(who)')")
+            return
+        }
         guard url.scheme == "konvert", ["dl", "fr"].contains(url.lastPathComponent) else { return }
         web.evaluateJavaScript("window.konvertGo?.('\(url.lastPathComponent)')")
     }

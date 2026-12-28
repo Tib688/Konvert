@@ -141,7 +141,7 @@
   }
 
   /* ---------- Ce qu'un message porte en plus de son texte ---------- */
-  // Réponse { re: { i, u, t } }, sondage { poll: { q, o } }, émote { emote: { e, l } }, invitation { watch: { n, s } }
+  // Réponse { re: { i, u, t } }, sondage { poll: { q, o } }, jeu { game: { g, v } }, émote { emote: { e, l } }, invitation { watch: { n, s } }
   const EMOTES = [['wave', 'Coucou', 1], ['joy', 'Youpi', 1], ['sad', 'Snif', 1], ['dance', 'Danse', 2], ['nap', 'Dodo', 3], ['spin', 'Toupie', 4], ['rock', 'Rock', 5], ['robot', 'Robot', 6], ['flip', 'Salto', 7], ['party', 'Champion', 8], ['disco', 'Disco', 9], ['moonwalk', 'Moonwalk', 10]];
   const KEYS = ['head', 'face', 'neck', 'outfit', 'back', 'ears', 'fx', 'body', 'accent', 'skin'];
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -155,6 +155,7 @@
     const o = (Array.isArray(m.poll?.o) ? m.poll.o : []).map((x) => str(x, 60)).filter(Boolean).slice(0, 6);
     if (str(m.poll?.q, 140) && o.length > 1) out.poll = { q: str(m.poll.q, 140), o };
     if (EMOTES.some((e) => e[0] === m.emote?.e)) out.emote = { e: m.emote.e, l: Object.fromEntries(KEYS.filter((k) => /^[a-z0-9]{1,16}$/.test(m.emote.l?.[k] ?? '')).map((k) => [k, m.emote.l[k]])) };
+    if (['ttt', 'c4', 'rps'].includes(m.game?.g) && str(m.game.v, 128)) out.game = { g: m.game.g, v: str(m.game.v, 128) };
     if (str(m.watch?.n, 200)) out.watch = { n: str(m.watch.n, 200), s: Number(m.watch.s) || 0 };
     return Object.keys(out).length ? out : null;
   }
@@ -252,7 +253,80 @@
     return b;
   }
   // Le corps du message, ou rien si c'est un texte ordinaire
-  const body = (m, c) => (m.more?.poll ? poll(m, c) : m.more?.emote ? emote(m, c) : m.more?.watch ? watch(m, c) : null);
+  const body = (m, c) => (m.more?.game ? window.KGames.draw(m, c) : m.more?.poll ? poll(m, c) : m.more?.emote ? emote(m, c) : m.more?.watch ? watch(m, c) : null);
+
+  /* ---------- Messages épinglés ---------- */
+  const PINS = 5;
+  // [{ i : message, u : son auteur, t : ses premiers mots }], le plus récent en dernier
+  function pins(text) {
+    let l = null;
+    try { l = JSON.parse(text || 'null'); } catch { /* illisible */ }
+    return (Array.isArray(l) ? l : []).filter((p) => /^[a-f0-9]{32}$/.test(p?.i)).slice(-PINS).map((p) => ({ i: p.i, u: str(p.u, 128), t: str(p.t, 90) }));
+  }
+  const pinned = (text, m, t) => { const l = pins(text); const rest = l.filter((p) => p.i !== m.id); return JSON.stringify(rest.length < l.length ? rest : [...rest, { i: m.id, u: m.from, t: brief(m, t).slice(0, 90) }].slice(-PINS)); };
+  // La barre en haut : un appui montre le message, l'appui suivant celui d'avant
+  // c : { t, icon, nameOf(uid), jump(id), unpin(id) }
+  function pinBar(box, c) {
+    let l = [];
+    let at = 0;
+    let was = null;
+    box.classList.add('ck-pins');
+    box.innerHTML = `${c.icon('pin')}<button type="button"><small></small><span translate="no"></span></button><button class="ck-unpin" type="button">${c.icon('x')}</button>`;
+    const [go, off] = box.querySelectorAll('button');
+    off.setAttribute('aria-label', c.t('Ne plus épingler'));
+    off.title = c.t('Ne plus épingler');
+    const draw = () => {
+      box.hidden = !l.length;
+      if (!l.length) return;
+      box.querySelector('small').textContent = l.length > 1 ? `${c.t('Message épinglé')} ${at + 1}/${l.length}` : c.t('Message épinglé');
+      box.querySelector('span').textContent = `${c.nameOf(l[at].u)} : ${l[at].t}`;
+    };
+    go.addEventListener('click', () => { c.jump(l[at].i); at = (at || l.length) - 1; draw(); });
+    off.addEventListener('click', () => c.unpin(l[at].i));
+    return { set(text) { if (text === was) return; was = text; l = pins(text); at = l.length - 1; draw(); } };
+  }
+  // Change un texte partagé sans effacer ce qu'un autre vient d'y mettre. write(avant, après) → { ok } ou { text: ce qu'il est vraiment }
+  async function swap(write, was, change) {
+    let old = was;
+    for (let i = 0; i < 6; i++) {
+      const text = change(old);
+      if (text === old) return old;
+      const r = await write(old, text);
+      if (r?.error) throw new Error(r.error);
+      if (r?.ok) return text;
+      old = r?.text || '';
+    }
+    throw new Error('La discussion vient de changer, réessaie');
+  }
+
+  /* ---------- Autocollants ---------- */
+  // Konverto habillé, 512 × 512, fond transparent, avec le bord blanc des autocollants
+  async function sticker(three, look, e) {
+    const K = await three();
+    const img = new Image();
+    img.src = await K.renderLook({ ...BASE, ...look }, 960, e);
+    await img.decode();
+    const make = () => Object.assign(document.createElement('canvas'), { width: 512, height: 512 });
+    // Konverto remplit tout l'autocollant, quelle que soit sa pose
+    const probe = make().getContext('2d', { willReadFrequently: true });
+    probe.drawImage(img, 0, 0, 512, 512);
+    const px = probe.getImageData(0, 0, 512, 512).data;
+    let [x0, y0, x1, y1] = [511, 511, 0, 0];
+    for (let i = 0; i < 512 * 512; i++) if (px[i * 4 + 3] > 24) { const [a, b] = [i % 512, i >> 9]; x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+    const zoom = 464 / Math.max(1, x1 - x0, y1 - y0);
+    const spot = [256 - ((x0 + x1) / 2) * zoom, 256 - ((y0 + y1) / 2) * zoom, 512 * zoom, 512 * zoom];
+    const flat = make();
+    const f = flat.getContext('2d');
+    f.drawImage(img, ...spot);
+    f.globalCompositeOperation = 'source-in';
+    f.fillStyle = '#fff';
+    f.fillRect(0, 0, 512, 512);
+    const out = make();
+    const x = out.getContext('2d');
+    for (let a = 0; a < 48; a++) x.drawImage(flat, Math.cos((a * Math.PI) / 24) * 11, Math.sin((a * Math.PI) / 24) * 11);
+    x.drawImage(img, ...spot);
+    return out.toDataURL('image/png');
+  }
 
   /* ---------- « Vu » et « écrit… » ---------- */
   // Les heures viennent du serveur : on regarde si elles bougent, sans se fier à l'horloge de l'appareil
@@ -277,5 +351,5 @@
       },
     };
   }
-  window.KChat = { REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, quiet, more, watched, brief, quote, body, still, stop, follower };
+  window.KChat = { REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, swap, sticker };
 })();

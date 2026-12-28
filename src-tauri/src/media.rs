@@ -69,6 +69,26 @@ pub fn media_url(p: &str) -> Value {
 
 static STRIPS: Lazy<Mutex<HashMap<String, Value>>> = Lazy::new(Default::default);
 
+/// One picture of a video, at full size, saved with the downloads
+pub async fn frame(p: &str, at: f64) -> Value {
+    let abs = crate::core::absolute(Path::new(p));
+    if !is_known(&abs) || !abs.exists() {
+        return json!({ "error": "Fichier introuvable : il a peut-être été déplacé ou supprimé." });
+    }
+    let at = if at.is_finite() { at.max(0.0) } else { 0.0 };
+    let stem = abs.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "video".into());
+    let secs = at.floor() as u64;
+    let dir = crate::core::output_dir();
+    let out = crate::util::unique_path(&dir, &format!("{stem} {}m{:02}s", secs / 60, secs % 60), "png", &Default::default());
+    let args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-ss", &format!("{at:.3}"), "-i", &abs.to_string_lossy(), "-map", "0:v:0", "-frames:v", "1", "-update", "1", &out.to_string_lossy()].map(String::from).to_vec();
+    let ok = tools::command(&tools::ffmpeg()).args(&args).status().await.is_ok_and(|s| s.success());
+    if !ok || !out.exists() {
+        return json!({ "error": "Cette image n’a pas pu être extraite" });
+    }
+    know(&out);
+    json!({ "file": out.to_string_lossy() })
+}
+
 /// Strip of the passage: 10 pictures of the video, or the sound wave
 pub async fn strip(p: &str) -> Value {
     let abs = crate::core::absolute(Path::new(p));

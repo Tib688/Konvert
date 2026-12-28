@@ -4,6 +4,8 @@
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Konvert records your voice messages for your friends.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Konvert reads the QR code of a friend to add them. Nothing is recorded.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>CFBundleURLTypes</key>

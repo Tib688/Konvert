@@ -17,6 +17,7 @@ window.choice = (() => {
     ['WhatsApp', '.mp4, moins de 16 Mo', { f: 'mp4', mb: '16' }],
     ['Instagram', '.mp4 en 4:5', { f: 'mp4', crop: '4:5' }],
     ['TikTok', '.mp4 vertical 9:16', { f: 'mp4', crop: '9:16' }],
+    ['TikTok sans couper', '.mp4 vertical, bords floutés', { f: 'mp4', crop: '9:16b' }],
     ['Le son seul', '.mp3', { f: 'mp3' }],
     ['GIF', '.gif animé', { f: 'gif' }],
   ];
@@ -102,7 +103,7 @@ window.choice = (() => {
           flip('Couper les sponsors', 'Sur YouTube : enlève les pubs glissées dans la vidéo, signalées par les spectateurs', 'sp', false),
           flip('Un fichier par chapitre', 'Un album ou un cours arrive découpé, sur ton ordinateur', 'ch', false),
         ] : [
-          F.kind !== 'audio' && pick('Cadrage', 'Coupe les bords pour remplir la forme', 'crop', [['', 'Original'], ['1:1', 'Carré 1:1'], ['9:16', 'Vertical 9:16'], ['4:5', 'Portrait 4:5'], ['16:9', 'Horizontal 16:9']]),
+          F.kind !== 'audio' && pick('Cadrage', 'Coupe les bords pour remplir la forme', 'crop', [['', 'Original'], ['1:1', 'Carré 1:1'], ['9:16', 'Vertical 9:16'], ['9:16b', 'Vertical, bords floutés'], ['4:5', 'Portrait 4:5'], ['16:9', 'Horizontal 16:9']]),
           F.kind === 'video' && pick('Taille maximale', 'Konvert règle la qualité pour que la vidéo tienne dedans', 'mb', [['', 'Pas de limite'], ...['8', '10', '16', '25', '50', '100'].map((n) => [n, `${n} Mo`])]),
           !still && pick('Vitesse', 'Accélère ou ralentit l’image et le son', 'tempo', [['0.5', 'Ralenti ×0,5'], ['0.75', 'Un peu lent ×0,75'], ['', 'Normale'], ['1.25', 'Un peu vite ×1,25'], ['1.5', 'Rapide ×1,5'], ['2', 'Très rapide ×2']]),
           F.kind !== 'audio' && pick('Rotation', 'Pour une vidéo filmée de travers ou à l’envers', 'rot', [['', 'Aucune'], ['cw', 'Quart de tour à droite'], ['ccw', 'Quart de tour à gauche'], ['180', 'Demi-tour'], ['hflip', 'Miroir gauche-droite'], ['vflip', 'Miroir haut-bas']]),

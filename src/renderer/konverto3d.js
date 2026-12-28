@@ -986,5 +986,8 @@ export async function renderLook(look, size = 512, emote = '') {
   return url;
 }
 
+// Pour la maison des groupes
+export const clips = () => model.clips;
+export { loadLook, buildKonverto, placeParticles, disposeTree, canvasTex, mesh, mat };
 window.Konverto3D = { ready, createKonverto, itemThumb, renderLook, loadLook, BODY_COLORS, ACCENT_COLORS };
 window.dispatchEvent(new Event('konverto3d-ready'));

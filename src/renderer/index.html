@@ -41,6 +41,10 @@
     <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9.5 6 4 11.5 9.5 17M4 11.5h9.5a6.5 6.5 0 0 1 6.5 6.5v1"/></symbol>
     <symbol id="i-poll" viewBox="0 0 24 24"><path d="M4 6h11M4 12h16M4 18h7"/></symbol>
     <symbol id="i-film" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M7.5 5v14M16.5 5v14M3.5 9.5h4m9 0h4m-17 5h4m9 0h4"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 11.2 12 4l8 7.2"/><path d="M6 9.6V20h12V9.6"/><path d="M10 20v-5.5h4V20"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4h6l-.8 6.2 3 3.3H6.8l3-3.3z"/><path d="M12 13.5V20"/></symbol>
+    <symbol id="i-game" viewBox="0 0 24 24"><rect x="3" y="7.5" width="18" height="10.5" rx="5"/><path d="M8 10.8v4M6 12.8h4"/><circle cx="15" cy="13.8" r=".8"/><circle cx="17.4" cy="11.6" r=".8"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2.5v2.5M20 14v2.5M14 20h2.5M20 20h-1"/></symbol>
     <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></symbol>
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M20.5 15.5 15 10l-9 9.5"/></symbol>
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 16v4m-2-2h4"/></symbol>
@@ -358,9 +362,9 @@
             </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
           </div>
           <div class="row" id="cv-crop-row">
-            <div class="row-text"><b>Cadrage</b><span>Garde le centre de l’image au format choisi</span></div>
+            <div class="row-text"><b>Cadrage</b><span id="cv-crop-hint">Garde le centre de l’image au format choisi</span></div>
             <div class="select"><select id="cv-crop">
-              <option value="">Original</option><option value="1:1">Carré 1:1</option><option value="9:16">Vertical 9:16</option><option value="4:5">Portrait 4:5</option><option value="16:9">Horizontal 16:9</option>
+              <option value="">Original</option><option value="1:1">Carré 1:1</option><option value="9:16">Vertical 9:16</option><option value="9:16b">Vertical, bords floutés</option><option value="4:5">Portrait 4:5</option><option value="16:9">Horizontal 16:9</option>
             </select><svg class="ic sm"><use href="#i-chevron"/></svg></div>
           </div>
           <div class="row" id="cv-target-row">
@@ -480,7 +484,7 @@
         <div id="fr-in" hidden>
           <form class="panel-card fr-add" id="fr-add">
             <div class="row-text"><b>Ajouter un ami</b><span>Il reçoit ta demande dans son Konvert</span></div>
-            <div class="fr-add-field"><input id="fr-add-q" type="text" placeholder="@pseudo" spellcheck="false" autocomplete="off" maxlength="25" aria-label="Pseudo de ton ami" /><button class="btn primary sm" type="submit"><svg class="ic sm"><use href="#i-user"/></svg>Ajouter</button></div>
+            <div class="fr-add-field"><button class="btn ghost sm" id="fr-qr" type="button"><svg class="ic sm"><use href="#i-qr"/></svg>Mon QR code</button><input id="fr-add-q" type="text" placeholder="@pseudo" spellcheck="false" autocomplete="off" maxlength="25" aria-label="Pseudo de ton ami" /><button class="btn primary sm" type="submit"><svg class="ic sm"><use href="#i-user"/></svg>Ajouter</button></div>
           </form>
           <div class="fr-block" id="fr-moves" hidden><h2 class="section-title">Envois</h2><ul class="fr-list" id="fr-move-list"></ul></div>
           <div class="fr-block" id="fr-requests" hidden><h2 class="section-title">Demandes d’amis</h2><ul class="fr-list" id="fr-request-list"></ul></div>
@@ -934,6 +938,7 @@
           <span class="mono" id="preview-ext"></span>
         </div>
         <div class="preview-actions">
+          <span class="preview-frame" id="preview-frame" hidden><button class="icon-btn" id="frame-back" type="button" title="Image précédente"><svg class="ic flip"><use href="#i-chevron"/></svg></button><button class="btn ghost sm" id="frame-take" type="button" title="Enregistrer l’image affichée, en pleine qualité"><svg class="ic"><use href="#i-image"/></svg>Extraire l’image</button><button class="icon-btn" id="frame-next" type="button" title="Image suivante"><svg class="ic next"><use href="#i-chevron"/></svg></button></span>
           <button class="icon-btn" id="preview-keep" type="button" title="Garder dans la bibliothèque"><svg class="ic"><use href="#i-bookmark"/></svg></button>
           <button class="btn ghost sm" id="preview-folder" type="button"><svg class="ic"><use href="#i-folder"/></svg>Dossier</button>
           <button class="btn ghost sm" id="preview-open" type="button"><svg class="ic"><use href="#i-play"/></svg>Ouvrir</button>
@@ -1092,7 +1097,7 @@
       <div class="modal-head"><h2 id="kvs-title">Partager mon Konverto</h2><button class="icon-btn" id="kvs-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <img id="kvs-img" alt="Image de ton Konverto" />
       <p class="kvs-note" id="kvs-note"></p>
-      <div class="modal-foot"><button class="btn ghost" id="kvs-copy" type="button"><svg class="ic sm"><use href="#i-copy"/></svg>Copier l’image</button><button class="btn primary" id="kvs-save" type="button"><svg class="ic sm"><use href="#i-download"/></svg>Enregistrer</button></div>
+      <div class="modal-foot"><button class="btn ghost" id="kvs-stickers" type="button"><svg class="ic sm"><use href="#i-smile"/></svg>Autocollants</button><button class="btn ghost" id="kvs-copy" type="button"><svg class="ic sm"><use href="#i-copy"/></svg>Copier l’image</button><button class="btn primary" id="kvs-save" type="button"><svg class="ic sm"><use href="#i-download"/></svg>Enregistrer</button></div>
     </div>
   </div>
 
@@ -1119,8 +1124,10 @@
   </div>
   <div class="modal" id="chat-modal" hidden>
     <div class="modal-card chat-card" id="chat-card" role="dialog" aria-modal="true" aria-labelledby="chat-title">
-      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-home" type="button" title="Maison du groupe" hidden><svg class="ic"><use href="#i-home"/></svg></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <div id="chat-together" hidden></div>
+      <div id="chat-pins" hidden></div>
+      <div id="chat-tune"></div>
       <button class="chat-banner" id="chat-banner" type="button" hidden><svg class="ic sm"><use href="#i-film"/></svg><span translate="no"></span><b>Rejoindre</b></button>
       <ol class="chat-list" id="chat-list" aria-live="polite" tabindex="0"></ol>
       <p class="chat-none" id="chat-none" hidden>Pas encore de message. Dis-lui bonjour.</p>
@@ -1153,6 +1160,54 @@
       <div class="modal-foot"><button class="btn ghost" id="watch-pick" type="button"><svg class="ic sm"><use href="#i-folder"/></svg>Choisir un autre fichier</button></div>
     </div>
   </div>
+  <div class="modal" id="tune-modal" hidden>
+    <div class="modal-card watch-card" role="dialog" aria-modal="true" aria-labelledby="tune-title">
+      <div class="modal-head"><h2 id="tune-title">Écouter ensemble</h2><button class="icon-btn" id="tune-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <p class="fr-meet-none">Le son part dans la discussion et tout le monde l’entend au même moment. 10 Mo au maximum.</p>
+      <ul class="fr-list watch-list" id="tune-list"></ul>
+      <div class="modal-foot"><button class="btn ghost" id="tune-pick" type="button"><svg class="ic sm"><use href="#i-folder"/></svg>Choisir un autre fichier</button></div>
+    </div>
+  </div>
+  <div class="modal" id="game-modal" hidden>
+    <div class="modal-card watch-card" role="dialog" aria-modal="true" aria-labelledby="game-title">
+      <div class="modal-head"><h2 id="game-title">Mini-jeux</h2><button class="icon-btn" id="game-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <label class="field" id="game-who"><span>Contre</span><div class="select"><select id="game-vs" translate="no"></select><svg class="ic sm"><use href="#i-chevron"/></svg></div></label>
+      <div class="gm-pick" id="game-list"></div>
+      <p class="fr-meet-none">Celui que tu défies joue en premier.</p>
+    </div>
+  </div>
+  <div class="modal" id="home-modal" hidden>
+    <div class="modal-card home-card" role="dialog" aria-modal="true" aria-labelledby="home-title">
+      <div class="modal-head"><h2 id="home-title">Maison du groupe</h2><button class="icon-btn" id="home-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="home-scroll" id="home-box"></div>
+    </div>
+  </div>
+  <div class="modal" id="qr-modal" hidden>
+    <div class="modal-card qr-card" role="dialog" aria-modal="true" aria-labelledby="qr-title">
+      <div class="modal-head"><h2 id="qr-title">Ton code d’ami</h2><button class="icon-btn" id="qr-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="qr-code" id="qr-code"></div>
+      <b class="qr-name" id="qr-name" translate="no"></b>
+      <p class="kvs-note">Ton ami le vise avec l’appareil photo de son téléphone, et sa demande arrive ici.</p>
+      <ul class="fr-list" id="qr-asks" aria-live="polite"></ul>
+      <div class="modal-foot"><button class="btn ghost" id="qr-copy" type="button"><svg class="ic sm"><use href="#i-link"/></svg>Copier le lien</button></div>
+    </div>
+  </div>
+  <div class="modal" id="add-modal" hidden>
+    <div class="modal-card add-card" role="dialog" aria-modal="true" aria-labelledby="add-title">
+      <div class="modal-head"><h2 id="add-title">Ajouter un ami ?</h2><button class="icon-btn" id="add-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <p class="add-who" id="add-who" translate="no"></p>
+      <div class="modal-foot"><button class="btn ghost" id="add-no" type="button">Non merci</button><button class="btn primary" id="add-yes" type="button">Envoyer la demande</button></div>
+    </div>
+  </div>
+  <div class="modal" id="sticker-modal" hidden>
+    <div class="modal-card emote-card" role="dialog" aria-modal="true" aria-labelledby="sticker-title">
+      <div class="modal-head"><h2 id="sticker-title">Autocollants</h2><button class="icon-btn" id="sticker-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="ck-emotes" id="sticker-list"></div>
+      <img class="sticker-big" id="sticker-big" alt="" />
+      <p class="kvs-note">Ton Konverto du moment, avec un fond transparent. Colle-le dans WhatsApp, Discord ou ailleurs.</p>
+      <div class="modal-foot"><button class="btn ghost" id="sticker-copy" type="button"><svg class="ic sm"><use href="#i-copy"/></svg>Copier</button><button class="btn primary" id="sticker-save" type="button"><svg class="ic sm"><use href="#i-download"/></svg>Enregistrer</button></div>
+    </div>
+  </div>
   <div class="modal" id="group-modal" hidden>
     <div class="modal-card group-card" role="dialog" aria-modal="true" aria-labelledby="gr-title">
       <div class="modal-head"><h2 id="gr-title"></h2><button class="icon-btn" id="gr-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
@@ -1163,7 +1218,7 @@
         <ul class="fr-list" id="gr-friends"></ul>
         <p class="fr-meet-none" id="gr-alone" hidden></p>
       </div>
-      <div class="gr-end"><button class="btn ghost sm" id="gr-leave" type="button">Quitter le groupe</button><button class="btn primary sm" id="gr-make" type="button">Créer le groupe</button></div>
+      <div class="gr-end"><button class="btn ghost sm" id="gr-leave" type="button">Quitter le groupe</button><button class="btn ghost sm" id="gr-home" type="button"><svg class="ic sm"><use href="#i-home"/></svg>Maison</button><button class="btn primary sm" id="gr-make" type="button">Créer le groupe</button></div>
     </div>
   </div>
   <div class="modal" id="pic-modal" hidden>
@@ -1287,6 +1342,10 @@
   <script src="progress.js"></script>
   <script src="chat-kit.js"></script>
   <script src="together.js"></script>
+  <script src="games.js"></script>
+  <script src="tune.js"></script>
+  <script src="home.js"></script>
+  <script src="qr.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

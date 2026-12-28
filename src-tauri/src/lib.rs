@@ -125,6 +125,9 @@ pub fn run() {
                         let link = link.trim().to_string();
                         if link.starts_with("http") {
                             let _ = tauri::Emitter::emit(shell::app(), "tray:download", link);
+                        } else {
+                            // A friend's QR code, checked like every konvert:// address
+                            links::open(&link);
                         }
                     }
                     tokio::time::sleep(std::time::Duration::from_millis(700)).await;

@@ -364,7 +364,7 @@ window.grow = (() => {
     const tabs = el('div', 'chips');
     const box = el('div', 'grid');
     const count = el('p', 'small');
-    const p = open('Mon Konverto', (body) => body.append(stage, tabs, box, count, button('btn ghost wide', t('Partager'), share)), () => {
+    const p = open('Mon Konverto', (body) => body.append(stage, tabs, box, count, button('btn ghost wide', t('Partager'), share), button('btn ghost wide', t('Autocollants'), stickers)), () => {
       over = true;
       room = null;
       bubble = null;
@@ -441,6 +441,39 @@ window.grow = (() => {
       };
       box.replaceChildren(...part(W.BODY, 'body', D.BODY_COLORS, 'Couleur du corps'), ...part(W.ACCENT, 'accent', D.ACCENT_COLORS, 'Antenne et oreilles'));
     }, () => {});
+  }
+
+  /* ---------- Autocollants ---------- */
+  function stickers() {
+    const C = window.KChat;
+    let src = '';
+    let on = 'wave';
+    open('Autocollants', (body, page) => {
+      const big = el('img', 'sticker-big');
+      big.alt = '';
+      const grid = el('div', 'ck-emotes');
+      const pick = async (id) => {
+        on = id;
+        for (const b of grid.children) b.setAttribute('aria-pressed', b.dataset.id === id);
+        const s = await C.sticker(three, look, id);
+        if (on === id && page?.open !== false) big.src = src = s;
+      };
+      grid.append(...C.EMOTES.map(([id, name, need]) => {
+        const b = button('', '', () => pick(id));
+        b.dataset.id = id;
+        b.disabled = fame.level.level < need;
+        b.innerHTML = '<img alt=""><span></span>';
+        $('span', b).textContent = t(b.disabled ? `Niveau ${need}` : name);
+        C.still(three, look, id).then((s) => { $('img', b).src = s; }, () => {});
+        return b;
+      }));
+      const blob = () => new Blob([Uint8Array.from(atob(src.split(',')[1]), (c) => c.charCodeAt(0))], { type: 'image/png' });
+      const ready = () => { if (!src) throw new Error('Un instant, Konverto prend la pose'); };
+      body.append(big, el('p', 'small', t('Ton Konverto du moment, avec un fond transparent. Colle-le dans WhatsApp, Discord ou ailleurs.')), grid,
+        button('btn wide', t('Copier'), async () => { ready(); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob() })]); toast('Autocollant copié : colle-le où tu veux'); bump({ shares: 1 }); }),
+        button('btn ghost wide', t('Enregistrer'), async () => { ready(); await K.save(new File([blob()], `konverto-${on}.png`, { type: 'image/png' })); bump({ shares: 1 }); }));
+      pick('wave').catch((e) => toast(e.message));
+    });
   }
 
   /* ---------- Partager ---------- */

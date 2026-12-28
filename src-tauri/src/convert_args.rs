@@ -310,6 +310,8 @@ pub fn build_convert_args(o: &Value, output: &str, src: &Probe, svtav1: bool, ct
         "9:16" => Some("crop='min(iw,trunc(ih*9/16))':'min(ih,trunc(iw*16/9))'"),
         "16:9" => Some("crop='min(iw,trunc(ih*16/9))':'min(ih,trunc(iw*9/16))'"),
         "4:5" => Some("crop='min(iw,trunc(ih*4/5))':'min(ih,trunc(iw*5/4))'"),
+        // Upright without losing anything: the whole picture over itself, enlarged and blurred
+        "9:16b" => Some("split[bk][ft];[bk]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=14,eq=brightness=-0.08,scale=1080:1920,setsar=1[bl];[ft]scale=1080:1920:force_original_aspect_ratio=decrease:flags=lanczos,setsar=1[sh];[bl][sh]overlay=(W-w)/2:(H-h)/2"),
         _ => None,
     };
     // A shaky video: held still, and slightly zoomed in to hide the moving edges
@@ -318,7 +320,7 @@ pub fn build_convert_args(o: &Value, output: &str, src: &Probe, svtav1: bool, ct
     let burn = if truthy(o.get("burn")) {
         let sideways = matches!(js_str(o.get("rotate")).as_str(), "cw" | "ccw");
         let vertical = match js_str(o.get("crop")).as_str() {
-            "9:16" | "4:5" => true,
+            "9:16" | "9:16b" | "4:5" => true,
             "1:1" | "16:9" => false,
             _ => src.width > 0 && (src.height > src.width) != sideways,
         };
