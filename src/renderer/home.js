@@ -6,7 +6,7 @@
     rug: ['Tapis', 0, [0, 0.5, 0.5, 0]], plant: ['Plante', 0, [0, -3.75, -3.75, 0]],
     pouf: ['Pouf', 15, [0, 3, 2.75, 0]], lamp: ['Lampe', 30, [0, 2.5, -3.75, 0]], sofa: ['Canapé', 50, [0, 0.25, -3.5, 0]],
     table: ['Table basse', 75, [0, 0.5, -1.25, 0]], tv: ['Télé', 100, [0, -3.75, -0.5, 2]], frame: ['Tableau', 130, [0, 0.25, 3.25, 0]],
-    bed: ['Lit', 160, [1, -1.25, -2.5, 0]], lights: ['Guirlande', 200, [1, 1.25, 3.75, 0]], shelf: ['Bibliothèque', 250, [1, 1.75, -4, 0]],
+    bed: ['Lit', 160, [1, -1.25, -2.5, 0]], lights: ['Guirlande', 200, [1, 1.25, 3.75, 0]], shelf: ['Étagère à livres', 250, [1, 1.75, -4, 0]],
     desk: ['Bureau', 310, [1, -3.75, 2.25, 2]], clock: ['Horloge néon', 380, [1, -0.25, 3.25, 1]], aquarium: ['Aquarium', 460, [1, 3.5, -3.75, 0]],
     tree: ['Oranger', 550, [2, -3, -3, 0]], fire: ['Feu de camp', 640, [2, 0.5, 0.25, 0]], bench: ['Banc', 740, [2, 0.5, -3.25, 0]],
     hammock: ['Hamac', 850, [2, -3.25, 1, 2]], arcade: ['Borne d’arcade', 980, [0, -3.75, 3.25, 2]], pool: ['Piscine', 1130, [2, 2.75, -2.5, 0]],

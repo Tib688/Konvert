@@ -407,7 +407,7 @@
       const p = at.has(x[2].toLowerCase()) ? x[2] : x[2].slice(0, bare(x[2]).length);
       if (!at.has(p.toLowerCase())) continue;
       const start = x.index + x[1].length;
-      box.append(m.text.slice(from, start), el('span', `ck-at${at.get(p.toLowerCase()) === me ? ' me' : ''}`, `@${p}`));
+      box.append(m.text.slice(from, start), el('span', `ck-at${at.get(p.toLowerCase()) === me ? ' you' : ''}`, `@${p}`));
       from = start + 1 + p.length;
     }
     box.append(m.text.slice(from));

@@ -137,6 +137,7 @@ window.TEXTS = {
   "Plus assez de place sur ton iPhone": ["Not enough space on your iPhone", "Nicht genug Platz auf deinem iPhone"],
   "La bibliothèque n’a pas pu être enregistrée": ["The library couldn’t be saved", "Die Bibliothek konnte nicht gespeichert werden"],
   "Ton iPhone ne sait pas lire ce format. Tu peux quand même l’enregistrer.": ["Your iPhone can’t play this format. You can still save it.", "Dein iPhone kann dieses Format nicht abspielen. Du kannst es trotzdem speichern."],
+  "Étagère à livres": ["Bookshelf", "Bücherregal"],
   "Bibliothèque": ["Library", "Bibliothek"],
   "Images": ["Pictures", "Bilder"],
   "Rien ici pour l’instant": ["Nothing here yet", "Noch nichts hier"],

@@ -191,7 +191,7 @@
 /* Mentions */
 .ck-at { font-weight: 500; color: var(--accent); }
 .mine .ck-at { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
-.ck-at.me { padding: 1px 5px; margin: 0 -1px; border-radius: 6px; background: var(--accent); color: var(--on-accent, var(--on, #111)); }
+.ck-at.you { padding: 1px 5px; margin: 0 -1px; border-radius: 6px; background: var(--accent); color: var(--on-accent, var(--on, #111)); }
 .ck-ask { position: absolute; left: 8px; bottom: calc(100% + 4px); z-index: 3; display: grid; width: min(280px, calc(100% - 16px)); max-height: 232px; overflow-y: auto; overscroll-behavior: contain; padding: 4px; border-radius: 14px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 12px 32px rgba(0, 0, 0, 0.45); }
 .ck-ask[hidden] { display: none; }
 .ck-ask button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }

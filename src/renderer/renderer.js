@@ -2038,11 +2038,13 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
-    '2.5.1': [
+    '2.6.0': [
+      ['grid', 'Un nouveau look sur ordinateur', 'Tes discussions s’affichent côte à côte, la maison du groupe est plus grande, et les formats se choisissent plus vite.'],
+      ['image', 'L’album du groupe', 'Toutes les photos et vidéos envoyées dans le groupe, rangées par mois. Le bouton est en haut de la discussion.'],
+      ['chat', 'Mentionne quelqu’un', 'Écris @ dans un groupe et choisis un nom : la personne reçoit une notification spéciale.'],
+      ['retry', 'Des amis toujours à jour', 'Leur Konverto, leur niveau, leur photo et leur pseudo se mettent à jour partout. Ton profil te suit aussi sur tous tes appareils.'],
       ['download', 'Télécharge sur ton iPhone', 'Choisis « Ce téléphone » : le fichier arrive tout seul, reste dans ta bibliothèque et s’enregistre dans Photos ou Fichiers.'],
-      ['user', 'Les vraies photos de tes amis', 'Leur photo de profil s’affiche dans tes amis, tes discussions et tes groupes. Konverto reste là pour ceux qui n’en ont pas.'],
-      ['users', 'Ajoute des gens à un groupe', 'Un bouton en haut de la discussion, tu coches tes amis, et c’est fait.'],
-      ['mic', 'Les vocaux se lisent tout de suite', 'Touche, ça joue. Les sons envoyés comme fichiers s’écoutent aussi directement dans la discussion.'],
+      ['users', 'Des discussions plus agréables', 'Les vraies photos de tes amis, un bouton pour ajouter des gens au groupe, et des vocaux qui se lisent tout de suite.'],
     ],
     '2.5.0': [
       ['home', 'La maison de votre groupe', 'Chaque groupe a sa maison, avec le Konverto de tout le monde. Plus vous parlez, plus vous gagnez de meubles : 24 à décorer ensemble, sur trois pièces.'],

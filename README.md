@@ -40,7 +40,7 @@
 | --- | --- |
 | 📥 **Download** | A video or a song from YouTube, TikTok, X, Instagram, Twitch, SoundCloud and **1,000+ other sites**. Pick the format (MP4, MP3, FLAC…), the quality, only part of the video, or subtitles. On YouTube, **cut out the sponsors** or get **one file per chapter** |
 | 🔄 **Convert** | Your own files: a video to a GIF, a clip to MP3, a MOV to MP4. Presets for **Discord, WhatsApp, Instagram and TikTok**, a maximum file size, cropping, speed, rotation, or no sound. **Burn subtitles** into the picture and **steady a shaky video** |
-| 👥 **Friends** | Add your friends by their username, **chat with them** one to one or **in groups**, send **pictures, files and voice messages**, react with **Konverto's faces and dances**, start a **poll**, **🍿 watch a video** or **🎧 listen to music together** in sync, play **🎮 mini-games**, decorate your **🏠 group's house**, add someone with a **QR code**, see their profile and their Konverto, and **send them files directly**, from one computer to another |
+| 👥 **Friends** | Add your friends by their username, **chat with them** one to one or **in groups**, send **pictures, files and voice messages**, react with **Konverto's faces and dances**, start a **poll**, **🍿 watch a video** or **🎧 listen to music together** in sync, play **🎮 mini-games**, decorate your **🏠 group's house**, add someone with a **QR code**, **📣 mention someone** with @, find every photo in the **🖼️ group album**, see their profile and their Konverto, and **send them files directly**, from one computer to another |
 | 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off**. On iPhone, **download to your phone** with your computer's help, follow it around the **Dynamic Island** and get a **notification** when your file is ready |
 | 🔔 **On Discord** | The Konvert bot can write to you when a **new version** is out. You can turn it off |
 | 🧩 **In your browser** | A **Download with Konvert** button for Chrome, Edge, Brave and Opera, without copying the link |
@@ -60,6 +60,14 @@
   <tr>
     <td align="center">📥 <b>Paste a link, pick a format</b></td>
     <td align="center">👻 <b>Dress up Konverto</b></td>
+  </tr>
+  <tr>
+    <td><img src="assets/chats.png" alt="A group chat, with friends and groups on the left"></td>
+    <td><img src="assets/house.png" alt="The group house, with everyone's Konverto and the furniture they won"></td>
+  </tr>
+  <tr>
+    <td align="center">💬 <b>Chat with your friends</b></td>
+    <td align="center">🏠 <b>Decorate your group's house</b></td>
   </tr>
 </table>
 
