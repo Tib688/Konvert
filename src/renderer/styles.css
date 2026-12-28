@@ -1645,3 +1645,20 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .preview-frame .flip { transform: rotate(90deg); }
 .preview-frame .next { transform: rotate(-90deg); }
 #game-who[hidden] { display: none; }
+
+/* Photo de profil des amis */
+.fr-kv img.photo { width: 104px; height: 104px; border-radius: 50%; object-fit: cover; }
+.fr-av img.photo { border-radius: 50%; object-fit: cover; }
+.chat-who img.photo { border-radius: 50%; object-fit: cover; }
+/* Ajouter au groupe : les amis passent avant les membres */
+.adding #gr-more { order: -3; }
+.adding #gr-friends { order: -2; }
+.adding #gr-alone { order: -1; }
+.adding #gr-add { display: none; }
+#chat-add { margin-left: auto; }
+#chat-add:not([hidden]) + #chat-home { margin-left: 0; }
+/* Un son envoyé comme fichier : on l'écoute, et on peut l'enregistrer */
+.snd { display: flex; flex-direction: column; width: 264px; max-width: 100%; border-radius: 12px; background: var(--raised); overflow: hidden; }
+.chat-msg.mine .snd { background: var(--accent); }
+.snd .vc, .snd .chat-doc, .chat-msg.mine .snd .vc, .chat-msg.mine .snd .chat-doc { width: 100%; background: none; }
+.snd .chat-doc { padding: 4px 12px 12px; }

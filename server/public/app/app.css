@@ -361,7 +361,7 @@ span.thumb { visibility: visible !important; display: grid; place-items: center;
 .moods img { width: 44px; height: 44px; }
 /* Messages vocaux */
 .vc { --ink: var(--text); display: flex; align-items: center; gap: 10px; width: 252px; max-width: 100%; padding: 8px 14px 8px 8px; border-radius: 22px; background: var(--raised); color: var(--ink); }
-.mine > .vc { --ink: var(--on); background: var(--accent); }
+.mine .vc { --ink: var(--on); background: var(--accent); }
 .vc-play { display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 14%, transparent); color: inherit; }
 .vc.wait .vc-play { opacity: 0.5; }
 .vc-line { position: relative; flex: 1; height: 32px; min-width: 0; }
@@ -414,7 +414,8 @@ span.thumb { visibility: visible !important; display: grid; place-items: center;
 .watching #watching { display: none; }
 
 /* Discussions 2.5 */
-#c-home { position: relative; margin-left: auto; }
+#c-add { margin-left: auto; }
+#c-home { position: relative; }
 #c-home.new::before { background: var(--accent); inset: 6px 6px auto auto; width: 9px; height: 9px; padding: 0; border-radius: 50%; -webkit-mask: none; mask: none; }
 #c-top { position: absolute; z-index: 1; top: calc(68px + env(safe-area-inset-top)); left: 12px; right: 12px; display: grid; gap: 8px; }
 #c-tune:empty { display: none; }
@@ -445,3 +446,11 @@ span.thumb { visibility: visible !important; display: grid; place-items: center;
 .scan i { position: absolute; inset: 18%; border: 3px solid var(--accent); border-radius: 28px; }
 .sticker-big { display: block; width: 200px; height: 200px; margin: 0 auto; object-fit: contain; }
 .ck-emotes [aria-pressed="true"] { border-color: var(--accent); }
+
+/* Un son envoyé comme fichier : on l'écoute, et on peut l'enregistrer */
+.snd { display: flex; flex-direction: column; width: 252px; max-width: 100%; border-radius: 22px; background: var(--raised); overflow: hidden; }
+.mine .snd { background: var(--accent); }
+.snd .vc, .snd .doc { width: 100%; background: none; }
+.snd .doc { padding: 4px 16px 12px; border-radius: 0; }
+.snd .doc .ic { display: none; }
+#f-link .ask { margin: 4px 4px -4px; }

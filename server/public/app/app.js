@@ -187,7 +187,16 @@
     fire('show', v);
   }
   for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => show(b.dataset.v));
-  const face = (el, name, photo) => { el.textContent = photo ? '' : (name || '?')[0].toUpperCase(); el.style.backgroundImage = photo ? `url("${photo}")` : ''; };
+  // Les photos de mes amis : gardées dix minutes, puis relues en fond
+  const photos = new Map();
+  function photo(uid) {
+    if (uid === ses?.uid) return photoOf(ses.me.avatar);
+    const p = photos.get(uid) || { src: undefined, at: 0, wait: null };
+    photos.set(uid, p);
+    if (Date.now() - p.at > 6e5 && !p.wait) p.wait = get(`cards/${uid}`).then((c) => { p.src = photoOf(c?.avatar); p.at = Date.now(); }, () => { p.src ??= ''; }).finally(() => { p.wait = null; });
+    return p.src ?? p.wait.then(() => p.src);
+  }
+  const face = (el, name, photo) => { el.classList.remove('kv'); el.textContent = photo ? '' : (name || '?')[0].toUpperCase(); el.style.backgroundImage = photo ? `url("${photo}")` : ''; };
   const photoOf = (a) => (/^data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+$/.test(a || '') ? a : '');
   function row(title, sub, buttons = [], av) {
     const li = document.createElement('li');
@@ -231,7 +240,7 @@
   function pulse() {
     for (const l of links) {
       if (told.get(l.id) === 'taken' && l.state === 'done') {
-        news = { key: l.id, title: l.name || t('Ton fichier'), text: t('Prêt : touche pour le recevoir'), done: true, go: () => { closeChat(); show('dl'); if (!moving.has(l.id) && !got.has(l.id)) receive(l); } };
+        news = { key: l.id, title: l.name || t('Ton fichier'), text: t(atHome(l) ? 'Enregistré sur ton ordinateur' : 'Prêt : touche pour le recevoir'), done: true, go: () => { closeChat(); show('dl'); if (!atHome(l) && !moving.has(l.id) && !got.has(l.id)) receive(l); } };
         setTimeout(() => { news = null; pulse(); }, 6000);
       }
       told.set(l.id, l.state);
@@ -253,8 +262,22 @@
   async function loadLinks() {
     const all = await find('remote', 'uid', ses.uid);
     // Ce qui part vers l'ordinateur n'est pas encore dans la base
+    await recall();
     links = [...all.filter((l) => l.kind !== 'set'), ...links.filter((l) => l.here && !all.some((x) => x.id === l.id))].sort((a, b) => b.at - a.at);
     paintLinks();
+    // Demandé pour ce téléphone : le fichier vient tout seul, un à la fois
+    const next = links.find((l) => l.state === 'done' && optsOf(l).to === 'phone' && +l.size > 0 && +l.size < 1e9 && !got.has(l.id) && !moving.has(l.id) && !tried.has(l.id));
+    if (next && !moving.size) receive(next);
+  }
+  // Ce qui est déjà arrivé une fois est dans la bibliothèque : on le retrouve en rouvrant l'app
+  const kept = new Set();
+  const tried = new Set(); // une seule arrivée automatique par fichier
+  try { for (const id of JSON.parse(localStorage.konvertGot || '[]')) tried.add(id); } catch { /* liste illisible */ }
+  let recalled = false;
+  async function recall() {
+    if (recalled) return;
+    recalled = true;
+    for (const f of await window.shelf.all().catch(() => [])) if (f.link && !got.has(f.link)) { got.set(f.link, new File([f.blob], f.name, { type: f.type })); kept.add(f.link); }
   }
   async function dropLink(l) {
     links = links.filter((x) => x !== l);
@@ -263,9 +286,11 @@
     paintLinks();
     await commit([del(`remote/${l.id}`)]);
   }
+  const atHome = (l) => l.state === 'done' && l.size !== '0' && optsOf(l).to === 'pc'; // demandé pour l'ordinateur
   function linkMenu(l, file) {
     const acts = [];
-    if (file) acts.push(['Voir', () => window.shelf.view(file)], ['Garder dans ma bibliothèque', async () => { await window.shelf.keep(file); toast('Gardé dans ta bibliothèque'); }]);
+    if (file) acts.push(['Voir', () => window.shelf.view(file)], ...(kept.has(l.id) ? [] : [['Garder dans ma bibliothèque', async () => { await window.shelf.keep(file, l.id); kept.add(l.id); toast('Gardé dans ta bibliothèque'); }]]));
+    else if (atHome(l) && !moving.has(l.id)) acts.push(['Mettre aussi sur ce téléphone', () => receive(l)]);
     if (l.url) acts.push(['Copier le lien', async () => { await navigator.clipboard.writeText(l.url); toast('Lien copié'); }]);
     if (l.state === 'error' && l.url) acts.push(['Signaler que ça ne marche pas', () => report(l)]);
     acts.push(['Supprimer', () => dropLink(l), true]);
@@ -289,13 +314,13 @@
     const conv = l.kind === 'convert';
     const late = l.state === 'new' && Date.now() - l.at > 60000;
     const stays = l.state === 'done' && l.size === '0'; // une playlist reste sur l'ordinateur
-    const sub = m ? m.text : file ? `${t('Bien reçu')} · ${size(file.size)}`
+    const sub = m ? m.text : file ? `${t(kept.has(l.id) ? 'Sur ce téléphone' : 'Bien reçu')} · ${size(file.size)}`
       : l.state === 'error' ? t(l.error) : late ? t('Ton ordinateur ne répond pas. Vérifie que Konvert est ouvert.')
         : l.state === 'new' ? t('En attente de ton ordinateur') : l.state === 'taken' ? `${t(conv ? 'Ton ordinateur convertit' : 'Ton ordinateur télécharge')}${l.percent ? ` · ${l.percent} %` : '…'}`
-          : stays ? t('Playlist enregistrée sur ton ordinateur') : `${t('Prêt')} · ${size(+l.size)}`;
+          : stays ? t('Playlist enregistrée sur ton ordinateur') : atHome(l) ? `${t('Enregistré sur ton ordinateur')} · ${size(+l.size)}` : `${t('Prêt')} · ${size(+l.size)}`;
     const acts = [];
     if (file) acts.push(['Enregistrer', 'btn sm', () => save(file)]);
-    else if (!m && !stays && ['done', 'want', 'go'].includes(l.state)) acts.push(['Recevoir', 'btn sm', () => receive(l)]);
+    else if (!m && !stays && !atHome(l) && ['done', 'want', 'go'].includes(l.state)) acts.push(['Recevoir', 'btn sm', () => receive(l)]);
     else if (!m && l.state === 'error') acts.push(['Réessayer', 'btn sm ghost', () => again(l)]);
     if (!m && ['new', 'taken'].includes(l.state)) acts.push(['Annuler', 'x', () => dropLink(l)]);
     else if (!m) acts.push(['…', 'x more', () => linkMenu(l, file)]);
@@ -321,7 +346,7 @@
     const urls = [...new Set($('#url').value.match(/https?:\/\/\S+/g) || [])].filter((u) => u.length <= 2000).slice(0, 10);
     if (!urls.length) throw new Error('Ce n’est pas un lien');
     const { format, opts } = window.choice.dl(urls.length);
-    for (const url of urls) await sendLink(url, format, opts);
+    for (const url of urls) await sendLink(url, format, { ...opts, to: dest() });
     window.choice.reset('dl');
     $('#url').value = '';
     $('#url').blur();
@@ -333,7 +358,7 @@
   async function convertThere(file, format, opts) {
     const id = newId();
     const m = { text: t('Connexion à ton ordinateur…'), p: 0 };
-    const l = { id, uid: ses.uid, url: '', kind: 'convert', format, state: 'new', at: Date.now(), name: file.name, opts: JSON.stringify(opts), here: true };
+    const l = { id, uid: ses.uid, url: '', kind: 'convert', format, state: 'new', at: Date.now(), name: file.name, opts: JSON.stringify({ ...opts, to: 'phone' }), here: true };
     sources.set(id, file);
     moving.set(id, m);
     links.unshift(l);
@@ -381,6 +406,13 @@
     return g;
   }
   const quick = choose($('#fmt'));
+  // Sur ce téléphone ou seulement sur l'ordinateur : gardé d'une fois sur l'autre
+  const dest = () => $('#dest [aria-checked="true"]').dataset.to;
+  if (localStorage.konvertDest === 'pc') for (const b of $('#dest').children) b.setAttribute('aria-checked', b.dataset.to === 'pc');
+  const where = choose($('#dest'));
+  const sayDest = () => { $('#links-none').textContent = t(dest() === 'pc' ? 'Ton ordinateur télécharge le lien et garde le fichier. Konvert doit être ouvert dessus.' : 'Le fichier arrive tout seul sur ce téléphone. C’est ton ordinateur qui va le chercher : Konvert doit être ouvert dessus.'); };
+  $('#dest').addEventListener('click', () => { localStorage.konvertDest = dest(); sayDest(); });
+  sayDest();
   $('#fmt').addEventListener('click', () => window.choice.kind($('#fmt [aria-checked="true"]').dataset.f));
   const kinds = choose($('#cv-to'));
   $('#paste').addEventListener('click', async () => {
@@ -419,6 +451,7 @@
   });
   // Le fichier vient directement de l'ordinateur ; la base ne sert qu'à se mettre d'accord
   async function receive(l) {
+    tried.add(l.id);
     const m = { text: t('Connexion à ton ordinateur…'), p: 0 };
     moving.set(l.id, m);
     paintLinks();
@@ -441,7 +474,11 @@
         if (d?.state === 'go' && d.answer) { await pc.setRemoteDescription({ type: 'answer', sdp: d.answer }); break; }
       }
       await opened(dc, 'Connexion directe impossible. Mets les deux sur le même Wi-Fi.');
-      got.set(l.id, await done);
+      const file = await done;
+      got.set(l.id, file);
+      localStorage.konvertGot = JSON.stringify([...tried].slice(-100));
+      // Gardé tout de suite : fermer l'app ne le perd pas
+      try { await window.shelf.keep(file, l.id); kept.add(l.id); toast('C’est arrivé ! « Enregistrer » le met dans Photos ou Fichiers'); } catch (e) { toast(e.message); }
       if (news?.key === l.id) news = null;
     } catch (e) { toast(e.message); }
     await wait(300); // le temps que la confirmation parte
@@ -557,7 +594,7 @@
       who.setAttribute('aria-label', `${t('Voir son profil')} @${f.pseudo}`);
       who.addEventListener('click', () => window.people.profile(f));
       li.prepend(who);
-      window.people.paint($('.av', li), f.look);
+      window.people.portrait($('.av', li), f.uid, f.pseudo, f.look || '{}');
     });
     window.groups.draw();
     fire('friends', { friends: list, known: [...asks.map((r) => r.from), ...sent.map((r) => r.to)] });
@@ -789,10 +826,15 @@
   }
   let shown = null;
   let shownMsg = null;
+  async function heard(m, a) {
+    const f = await fileOf(m, a);
+    if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(await C.sound(f)));
+    return pictures.get(m.id);
+  }
   function bubble(m, a) {
     if (a.voice) return C.voice({ id: m.id, file: a }, {
       icon: ui.ic, words: ['Écouter', 'Mettre en pause', 'Avancer dans le message'].map(t), fail: (e) => toast(e.message || 'Ce message vocal n’a pas pu être lu'),
-      load: async () => { const f = await fileOf(m, a); if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(f.type.startsWith('audio/') ? f : new Blob([f], { type: 'audio/mp4' }))); return pictures.get(m.id); },
+      load: () => heard(m, a), early: m.up === undefined,
     });
     const b = document.createElement('button');
     b.type = 'button';
@@ -824,6 +866,15 @@
       say('Réception…');
       try { await fileOf(m, a); say('Enregistrer'); } catch (e) { say('Recevoir'); toast(e.message); }
     });
+    // Un son s'écoute sur place, comme un message vocal
+    if (C.isSound(a.name) && m.up === undefined) {
+      const box = ui.el('div', 'snd');
+      box.append(C.voice({ id: m.id, file: { l: '3'.repeat(40) } }, {
+        icon: ui.ic, words: ['Écouter', 'Mettre en pause', 'Avancer dans le son'].map(t), fail: (e) => toast(e.message || 'Ton téléphone ne sait pas lire ce son'),
+        load: async () => { const url = await heard(m, a); say('Enregistrer'); return url; }, early: a.size < 3e6,
+      }), b);
+      return box;
+    }
     return b;
   }
   $('#look-x').addEventListener('click', () => { $('#look').hidden = true; });
@@ -1078,7 +1129,7 @@
     song = null;
     pinBar.set('');
     window.play.dock();
-    $('#c-home').hidden = !f.group;
+    $('#c-home').hidden = $('#c-add').hidden = !f.group;
     $('#c-home').classList.remove('new');
     $('#c-who').textContent = f.group ? f.pseudo : `@${f.pseudo}`;
     $('#c-bio').textContent = f.group ? window.groups.names(f.uid) : '';
@@ -1090,7 +1141,10 @@
     document.body.classList.add('chatting');
     slide($('#chat'), [{ transform: 'translateX(100%)' }, { transform: 'none' }], 420);
     if (f.group) $('#c-av').innerHTML = ui.ic('users');
-    else get(`cards/${f.uid}`).then((c) => { if (who === f && c) { $('#c-bio').textContent = c.bio || c.name; face($('#c-av'), f.pseudo, photoOf(c.avatar)); } }, () => {});
+    else {
+      window.people.portrait($('#c-av'), f.uid, f.pseudo, f.look || '{}');
+      get(`cards/${f.uid}`).then((c) => { if (who === f && c) $('#c-bio').textContent = c.bio || c.name; }, () => {});
+    }
     loadChat(true);
   }
   async function loadChat(first) {
@@ -1286,6 +1340,7 @@
     if (v.short || !v.blob.size) return toast('Trop court : parle un peu plus longtemps');
     attach(f, new File([v.blob], `${t('Message vocal')}.m4a`, { type: v.blob.type }), { d: v.d, l: v.l });
   });
+  $('#c-add').addEventListener('click', () => { if (who?.group) window.groups.invite(who.uid, true); });
   $('#chat .who').addEventListener('click', () => { if (who?.group) window.groups.page(who.uid); });
   $('#send').addEventListener('mousedown', (e) => e.preventDefault()); // le clavier reste ouvert quand on envoie
   busy($('#f-msg'), async () => {
@@ -1419,7 +1474,7 @@
   }
   $('#tell-yes').addEventListener('click', () => { $('#tell').hidden = true; ringMe(true); });
   $('#tell-no').addEventListener('click', () => { $('#tell').hidden = true; localStorage.konvertLater = '1'; });
-  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, accept, attach, attached, say, peek, swapText, live, paintBanner, leaveWatch, soundOf, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, get ses() { return ses; }, get pals() { return pals; }, get asks() { return wanted; }, get song() { return song; }, get view() { return view; }, looks };
+  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photo, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, accept, attach, attached, say, peek, swapText, live, paintBanner, leaveWatch, soundOf, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, where, get ses() { return ses; }, get pals() { return pals; }, get asks() { return wanted; }, get song() { return song; }, get view() { return view; }, looks };
   // Les autres fichiers sont chargés après celui-ci : on démarre quand tout est là
   addEventListener('DOMContentLoaded', () => {
     const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;

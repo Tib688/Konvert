@@ -28,6 +28,14 @@ window.people = (() => {
     } catch { /* la lettre reste */ }
   }
 
+  // La photo de profil quand il y en a une, sinon le Konverto
+  async function portrait(node, uid, name, look) {
+    const p = K.photo(uid);
+    const src = typeof p === 'string' ? p : await p;
+    if (src) K.face(node, name, src);
+    else if (look) await paint(node, look);
+  }
+
   function profile(f) {
     let viewer = null;
     let over = false;
@@ -139,5 +147,5 @@ window.people = (() => {
     }
   }
   K.on('friends', (x) => { last = x; refresh(); });
-  return { profile, paint, three, lookOf };
+  return { profile, paint, portrait, three, lookOf };
 })();

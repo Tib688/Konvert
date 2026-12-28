@@ -136,6 +136,7 @@ window.choice = (() => {
     const video = FORMATS[f].kind === 'video';
     for (const b of document.querySelectorAll('#fmt button')) b.setAttribute('aria-checked', (b.dataset.f === 'mp4') === video);
     K.quick.sync();
+    K.where.sync();
   }
   paint();
   return {

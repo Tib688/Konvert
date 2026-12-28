@@ -22,8 +22,8 @@ window.shelf = (() => {
   };
   const all = async () => (await act('readonly', (s) => s.getAll())).filter((f) => f.uid === K.ses?.uid).sort((a, b) => b.at - a.at);
   const write = (f) => act('readwrite', (s) => s.put(f));
-  async function keep(file) {
-    await write({ id: newId(), uid: K.ses.uid, name: file.name, size: file.size, type: file.type || typeOf(file.name), at: Date.now(), fav: false, blob: file });
+  async function keep(file, link) {
+    await write({ id: newId(), uid: K.ses.uid, name: file.name, size: file.size, type: file.type || typeOf(file.name), at: Date.now(), fav: false, blob: file, ...(link && { link }) });
     navigator.storage?.persist?.();
     K.fire('kept');
   }
@@ -108,7 +108,7 @@ window.shelf = (() => {
         return li;
       }));
       body.append(chips, ...(names.length ? [dirs] : []), ul);
-      if (!shown.length) body.append(ui.note(list.length ? 'Rien ici pour l’instant' : 'Touche « … » à côté d’un fichier reçu, puis « Garder dans ma bibliothèque ». Il reste sur ce téléphone.'));
+      if (!shown.length) body.append(ui.note(list.length ? 'Rien ici pour l’instant' : 'Les fichiers que tu télécharges sur ce téléphone arrivent ici.'));
       else body.append(ui.note('Ces fichiers sont gardés sur ce téléphone. Enregistre les plus importants dans Photos ou Fichiers.'));
     });
     const load = async () => { try { list = await all(); } catch (e) { toast(e.message); } if (p.open) p.draw(); };

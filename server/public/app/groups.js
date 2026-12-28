@@ -99,27 +99,66 @@ window.groups = (() => {
     box.replaceChildren(ui.head('Groupes'), ul, ui.group(ui.line('Nouveau groupe', 'Écris à plusieurs amis en même temps', make, { icon: 'plus' })));
     if (shown && !one(shown.id)) shown.page.close(); else shown?.page.draw();
   }
-  const pal = (f) => { const li = row(`@${f.pseudo}`, `${t('Niveau')} ${K.looks.get(f.uid)?.level || 1}`, [], true); window.people.paint($('.av', li), K.looks.get(f.uid)?.look); return li; };
+  const pal = (f) => { const li = row(`@${f.pseudo}`, `${t('Niveau')} ${K.looks.get(f.uid)?.level || 1}`, [], true); window.people.portrait($('.av', li), f.uid, f.pseudo, K.looks.get(f.uid)?.look || '{}'); return li; };
+
+  // Une liste d'amis à cocher
+  function picker(people) {
+    const who = new Set();
+    const ul = el('ul', 'list pickers');
+    ul.append(...people.map((x) => {
+      const li = pal(x);
+      const b = el('button', 'open');
+      b.type = 'button';
+      b.setAttribute('role', 'checkbox');
+      b.setAttribute('aria-checked', 'false');
+      b.setAttribute('aria-label', `@${x.pseudo}`);
+      b.addEventListener('click', () => { const on = !who.has(x.uid); who[on ? 'add' : 'delete'](x.uid); b.setAttribute('aria-checked', on); });
+      li.prepend(b);
+      li.insertAdjacentHTML('beforeend', `<i class="tick">${ui.ic('check')}</i>`);
+      return li;
+    }));
+    return { ul, who };
+  }
+
+  // Ajouter des gens : ses amis à cocher, ou un pseudo à demander en ami. Ouvert depuis la discussion, on y revient.
+  async function invite(id, back) {
+    if (K.who) await K.closeChat();
+    if (!one(id)) return;
+    let g = one(id);
+    const p = open('Ajouter au groupe', (body) => {
+      g = one(id) || g;
+      const left = MAX - g.members.length;
+      const others = K.pals.filter((f) => !g.members.includes(f.uid));
+      if (left < 1) return body.append(ui.note('Ce groupe est complet : 20 personnes au maximum'));
+      if (others.length) {
+        const { ul, who } = picker(others);
+        body.append(ui.head('Choisis tes amis'), ul, ui.button('btn wide', t('Ajouter au groupe'), async () => {
+          if (!who.size) return toast('Choisis au moins un ami');
+          if (who.size > left) return toast('Un groupe peut réunir 20 personnes au maximum');
+          let why = null;
+          let n = 0;
+          for (const f of others.filter((x) => who.has(x.uid))) await add(id, f).then(() => { n++; }, (e) => { why = e; });
+          await K.loadFriends();
+          if (why) { toast(why.message); return p.draw(); }
+          toast(n > 1 ? t(`${n} personnes ajoutées au groupe`) : 'Ajouté au groupe');
+          await p.close();
+        }));
+      } else body.append(ui.note(K.pals.length ? 'Tous tes amis sont déjà dans ce groupe' : 'Tu n’as pas encore d’ami à ajouter'));
+      const f = el('form', 'fields');
+      const i = Object.assign(el('input'), { maxLength: 25, placeholder: '@pseudo', autocapitalize: 'off', spellcheck: false });
+      i.setAttribute('aria-label', t('Pseudo'));
+      f.append(i, el('button', 'btn ghost wide', t('Demander en ami')));
+      K.busy(f, async () => { await K.addFriend(i.value); i.value = ''; });
+      body.append(ui.head('Pas encore ton ami ?'), ui.note('Demande-le en ami. Dès qu’il accepte, tu peux l’ajouter ici.'), f);
+    }, () => { if (back && one(id) && !K.who) K.openChat(room(id)); });
+  }
 
   function make() {
-    const who = new Set();
     const p = open('Nouveau groupe', (body) => {
       const f = el('form', 'fields');
       const i = Object.assign(el('input'), { maxLength: 40, placeholder: t('Nom du groupe') });
       i.setAttribute('aria-label', t('Nom du groupe'));
-      const ul = el('ul', 'list pickers');
-      ul.append(...K.pals.map((x) => {
-        const li = pal(x);
-        const b = el('button', 'open');
-        b.type = 'button';
-        b.setAttribute('role', 'checkbox');
-        b.setAttribute('aria-checked', 'false');
-        b.setAttribute('aria-label', `@${x.pseudo}`);
-        b.addEventListener('click', () => { const on = !who.has(x.uid); who[on ? 'add' : 'delete'](x.uid); b.setAttribute('aria-checked', on); });
-        li.prepend(b);
-        li.insertAdjacentHTML('beforeend', `<i class="tick">${ui.ic('check')}</i>`);
-        return li;
-      }));
+      const { ul, who } = picker(K.pals);
       const go = el('button', 'btn wide', t('Créer le groupe'));
       f.append(i, ui.head('Choisis tes amis'), ul, go);
       if (!K.pals.length) f.append(ui.note('Ajoute d’abord des amis pour créer un groupe'));
@@ -166,14 +205,10 @@ window.groups = (() => {
         if (u !== me && !f) acts.push(['Ajouter', 'btn sm ghost', () => K.addFriend(g.names[u])]);
         if (mine && u !== me) acts.push(['Retirer', 'x', () => menu(`@${g.names[u]}`, [['Retirer du groupe', () => again(() => remove(id, u), t(`@${g.names[u]} n’est plus dans le groupe`)), true]])]);
         const li = row(`@${g.names[u]}`, t(u === g.owner ? 'A créé le groupe' : u === me ? 'Toi' : f ? 'Ton ami' : 'Pas encore ton ami'), acts, true);
-        if (f) window.people.paint($('.av', li), K.looks.get(u)?.look);
+        if (f || u === me) window.people.portrait($('.av', li), u, g.names[u], (u === me ? window.grow.look : K.looks.get(u)?.look) || '{}');
         return li;
       }));
-      const others = K.pals.filter((f) => !g.members.includes(f.uid));
-      const more = el('ul', 'list');
-      more.append(...others.map((f) => { const li = pal(f); li.append(ui.button('btn sm ghost', t('Ajouter'), () => again(() => add(id, f), t(`@${f.pseudo} est dans le groupe`)))); return li; }));
-      body.append(ui.button('btn wide', t('Écrire au groupe'), async () => { await p.close(); K.openChat(room(id)); }), ui.group(ui.line('La maison du groupe', 'Plus vous parlez, plus vous gagnez de meubles', () => window.play.openHome(id), { icon: 'home' })), ui.head('Dans le groupe'), ul);
-      if (others.length) body.append(ui.head('Ajouter des amis'), more);
+      body.append(ui.button('btn wide', t('Écrire au groupe'), async () => { await p.close(); K.openChat(room(id)); }), ui.group(ui.line('Ajouter des gens', 'Tes amis, jusqu’à 20 personnes', () => invite(id), { icon: 'user-plus' }), ui.line('La maison du groupe', 'Plus vous parlez, plus vous gagnez de meubles', () => window.play.openHome(id), { icon: 'home' })), ui.head('Dans le groupe'), ul);
       if (mine) body.append(ui.button('btn ghost wide', t('Renommer le groupe'), async () => {
         const name = (await input('Nom du groupe', g.name))?.replace(/\s+/g, ' ').slice(0, 40);
         if (name && name !== g.name) await again(() => change(id, () => ({ name })), t('Groupe renommé'));
@@ -182,5 +217,5 @@ window.groups = (() => {
     }, () => { if (shown?.page === p) shown = null; });
     shown = { id, page: p };
   }
-  return { load, draw, page, room, names, get: one, seen, deliver };
+  return { load, draw, page, invite, room, names, get: one, seen, deliver };
 })();

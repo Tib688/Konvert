@@ -2017,6 +2017,12 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.5.1': [
+      ['download', 'Télécharge sur ton iPhone', 'Choisis « Ce téléphone » : le fichier arrive tout seul, reste dans ta bibliothèque et s’enregistre dans Photos ou Fichiers.'],
+      ['user', 'Les vraies photos de tes amis', 'Leur photo de profil s’affiche dans tes amis, tes discussions et tes groupes. Konverto reste là pour ceux qui n’en ont pas.'],
+      ['users', 'Ajoute des gens à un groupe', 'Un bouton en haut de la discussion, tu coches tes amis, et c’est fait.'],
+      ['mic', 'Les vocaux se lisent tout de suite', 'Touche, ça joue. Les sons envoyés comme fichiers s’écoutent aussi directement dans la discussion.'],
+    ],
     '2.5.0': [
       ['home', 'La maison de votre groupe', 'Chaque groupe a sa maison, avec le Konverto de tout le monde. Plus vous parlez, plus vous gagnez de meubles : 24 à décorer ensemble, sur trois pièces.'],
       ['music', 'Écoutez de la musique ensemble', 'Dans une discussion, touche + puis « Écouter ensemble » : tout le monde entend le même son au même moment, et chacun ajoute les siens à la suite.'],
@@ -3695,6 +3701,22 @@
   window.addEventListener('focus', () => syncSoon(3000));
 
   /* --- Le profil d'un ami --- */
+  // Leur photo : gardée dix minutes, puis relue en fond. '' quand ils n'en ont pas.
+  const photos = new Map();
+  function photoOf(uid) {
+    if (uid === account.user?.uid) return profile.avatar || '';
+    const p = photos.get(uid) || { src: undefined, at: 0, wait: null };
+    photos.set(uid, p);
+    if (Date.now() - p.at > 6e5 && !p.wait) p.wait = k.friendsProfile(uid).then((r) => { if (r && !r.error) { p.src = r.avatar || ''; p.at = Date.now(); } else p.src ??= ''; }, () => { p.src ??= ''; }).finally(() => { p.wait = null; });
+    return p.src ?? p.wait.then(() => p.src);
+  }
+  // Remplit une image avec la photo de profil, ou le Konverto pour ceux qui n'en ont pas
+  async function portrait(img, uid, look, px) {
+    const p = photoOf(uid);
+    const src = typeof p === 'string' ? p : await p;
+    img.classList.toggle('photo', !!src);
+    img.src = src || await whenK3D().then((K) => K.renderLook({ body: 'white', accent: 'orange', ...(look || {}) }, px));
+  }
   let otherViewer = null;
   let shown = null;
   async function showProfile(f) {
@@ -3843,10 +3865,9 @@
     renderMoves();
     renderGroups();
 
-    // Amis, avec leur Konverto en petit
+    // Amis, avec leur photo ou leur Konverto
     $('#fr-count').textContent = friends.friends.length || '';
     $('#fr-empty').hidden = !!friends.friends.length;
-    const K = friends.friends.length ? await whenK3D() : null;
     $('#fr-list').replaceChildren(...friends.friends.map((f) => {
       const li = document.createElement('li');
       li.className = 'fr-card';
@@ -3862,7 +3883,7 @@
       const unread = f.unread && f.uid !== chat?.uid;
       $('.fr-dot', li).hidden = !unread;
       $('.fr-info span', li).textContent = unread ? 'Nouveau message' : f.look ? `Niveau ${f.level} · ${f.trophies} succès` : 'Konverto pas encore habillé';
-      K.renderLook({ body: 'white', accent: 'orange', ...(f.look || {}) }, 160).then((src) => { $('img', li).src = src; }, () => { /* sans image */ });
+      portrait($('img', li), f.uid, f.look, 160).catch(() => { /* sans image */ });
       $('.fr-kv', li).addEventListener('click', () => showProfile(f));
       $('.fr-look', li).addEventListener('click', () => showProfile(f));
       $('.fr-chat', li).addEventListener('click', () => openChat(f));
@@ -4008,7 +4029,7 @@
     chatFixed = '';
     chatTune = null;
     pinBar.set('');
-    $('#chat-home').hidden = !f.group;
+    $('#chat-home').hidden = $('#chat-add').hidden = !f.group;
     dockTune();
     follow = C.follower();
     setReply(null);
@@ -4034,7 +4055,12 @@
     m.hidden = false;
     m.classList.remove('leaving');
     if (!document.body.classList.contains('platform-android')) $('#chat-text').focus();
-    if (!f.group) whenK3D().then((K) => K.renderLook({ body: 'white', accent: 'orange', ...(f.look || {}) }, 96)).then((src) => { if (chat === f) $('#chat-who img').src = src; }, () => { /* sans image */ });
+    if (!f.group) {
+      const i = new Image();
+      i.alt = '';
+      $('#chat-who img').replaceWith(i); // une image neuve : celle de l'ami d'avant ne reste pas
+      portrait(i, f.uid, f.look, 96).catch(() => { /* sans image */ });
+    }
     await loadChat(true);
     renderFriends();
   }
@@ -4251,11 +4277,11 @@
   const soundOf = async (m) => {
     if (!pics.has(m.id)) pics.set(m.id, k.chatGet(m.id, m.file.name, m.file.size, m.file.parts, false).then((r) => {
       if (!r?.data) { pics.delete(m.id); throw new Error(r?.error || 'Ce message vocal n’est plus disponible'); }
-      return URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))], { type: 'audio/mp4' }));
+      return C.sound(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))])).then((b) => URL.createObjectURL(b));
     }));
     return pics.get(m.id);
   };
-  const spoken = (m) => C.voice(m, { icon: (n) => icon(n), load: () => soundOf(m), words: ['Écouter', 'Mettre en pause', 'Avancer dans le message'].map(KV.t), fail: (e) => toast(e.message || 'Ce message vocal n’a pas pu être lu', 'err') });
+  const spoken = (m) => C.voice(m, { icon: (n) => icon(n), load: () => soundOf(m), early: !m.sending, words: ['Écouter', 'Mettre en pause', 'Avancer dans le message'].map(KV.t), fail: (e) => toast(e.message || 'Ce message vocal n’a pas pu être lu', 'err') });
   let rec = null;
   function recShow(on) {
     $('#chat-form').hidden = on;
@@ -4358,6 +4384,13 @@
       b.disabled = false;
       say(m.saved ? 'Afficher' : 'Enregistrer');
     });
+    // Un son s'écoute sur place, comme un message vocal
+    if (C.isSound(f.name) && !m.sending) {
+      const box = document.createElement('div');
+      box.className = 'snd';
+      box.append(C.voice({ id: m.id, file: { l: '3'.repeat(40) } }, { icon: (n) => icon(n), load: () => soundOf(m), early: f.size < 3e6, words: ['Écouter', 'Mettre en pause', 'Avancer dans le son'].map(KV.t), fail: (e) => toast(e.message || 'Cet appareil ne sait pas lire ce son', 'err') }), b);
+      return box;
+    }
     return b;
   }
   $('#pic-close').addEventListener('click', () => closeModal('#pic-modal'));
@@ -4824,6 +4857,7 @@
       const unread = g.unread && g.id !== chat?.uid;
       const li = personRow('', unread ? 'Nouveau message' : g.members.map((m) => (m.uid === account.user?.uid ? KV.t('Toi') : `@${m.pseudo}`)).join(', '), [
         ['Écrire', 'primary', () => openChat(roomOf(g))],
+        ['Ajouter', 'ghost', () => openGroup(g, true)],
         ['Voir', 'ghost', () => openGroup(g)],
       ]);
       $('b', li).textContent = g.name;
@@ -4838,9 +4872,11 @@
       if (!g) closeGroup(); else if (JSON.stringify(g.members) !== JSON.stringify(group.members)) { group = g; paintGroup(); }
     }
   }
-  const smallKv = (li, look) => whenK3D().then((K) => K.renderLook({ body: 'white', accent: 'orange', ...(look || {}) }, 96)).then((src) => { const i = new Image(); i.alt = ''; i.src = src; $('.fr-av', li).replaceChildren(i); }, () => { /* sans image */ });
-  function openGroup(g) {
+  const smallFace = (li, uid, look) => { const i = new Image(); i.alt = ''; portrait(i, uid, look, 96).then(() => $('.fr-av', li).replaceChildren(i), () => { /* sans image */ }); };
+  // adding : les amis à ajouter passent en premier
+  function openGroup(g, adding = false) {
     group = g;
+    $('#group-modal').classList.toggle('adding', adding);
     $('#gr-name').value = g.name || '';
     for (const b of [$('#gr-leave')]) if (b.dataset.armed) { delete b.dataset.armed; b.textContent = 'Quitter le groupe'; }
     paintGroup();
@@ -4862,7 +4898,7 @@
     $('#gr-rename').hidden = fresh;
     $('#gr-in').hidden = fresh;
     $('#gr-leave').hidden = fresh;
-    $('#gr-home').hidden = fresh;
+    $('#gr-home').hidden = $('#gr-add').hidden = fresh;
     $('#gr-make').hidden = !fresh;
     const inside = new Set((g.members || []).map((m) => m.uid));
     $('#gr-members').replaceChildren(...(g.members || []).map((m) => {
@@ -4878,13 +4914,14 @@
         confirmClick(b, 'Retirer ?', act(() => k.groupRemove(g.id, m.uid), `@${m.pseudo} n’est plus dans le groupe`));
         $('.fr-acts', li).append(b);
       }
-      if (pal) smallKv(li, pal.look);
+      if (pal) smallFace(li, m.uid, pal.look);
+      else if (m.uid === me) smallFace(li, me, kvLook);
       return li;
     }));
     const others = friends.friends.filter((f) => !inside.has(f.uid));
-    $('#gr-more').hidden = !others.length;
-    $('#gr-alone').hidden = !fresh || !!others.length;
-    $('#gr-alone').textContent = 'Ajoute d’abord des amis pour créer un groupe';
+    $('#gr-more').hidden = fresh && !others.length;
+    $('#gr-alone').hidden = !!others.length;
+    $('#gr-alone').textContent = fresh ? 'Ajoute d’abord des amis pour créer un groupe' : friends.friends.length ? 'Tous tes amis sont déjà dans ce groupe. Pour quelqu’un d’autre, demande-le d’abord en ami.' : 'Tu n’as pas encore d’ami à ajouter';
     $('#gr-make').disabled = fresh && !others.length;
     $('#gr-friends').replaceChildren(...others.map((f) => {
       const li = personRow(f.pseudo, f.look ? `Niveau ${f.level}` : 'Ton ami', fresh ? [] : [['Ajouter', 'ghost', act(() => k.groupAdd(g.id, f.uid), `@${f.pseudo} est dans le groupe`)]]);
@@ -4898,10 +4935,12 @@
         li.classList.add('gr-pick');
         li.addEventListener('click', (e) => { if (e.target !== c) c.click(); });
       }
-      smallKv(li, f.look);
+      smallFace(li, f.uid, f.look);
       return li;
     }));
   }
+  $('#gr-add').addEventListener('click', () => { $('#group-modal').classList.add('adding'); $('.gr-scroll').scrollTop = 0; $('#gr-friends button')?.focus(); });
+  $('#chat-add').addEventListener('click', () => { const g = friends.groups.find((x) => x.id === chat?.uid); if (!g) return; closeChat(); openGroup(g, true); });
   $('#gr-new').addEventListener('click', () => openGroup({}));
   $('#gr-close').addEventListener('click', closeGroup);
   $('#gr-form').addEventListener('submit', async (e) => {

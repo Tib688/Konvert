@@ -41,7 +41,7 @@
 | 📥 **Download** | A video or a song from YouTube, TikTok, X, Instagram, Twitch, SoundCloud and **1,000+ other sites**. Pick the format (MP4, MP3, FLAC…), the quality, only part of the video, or subtitles. On YouTube, **cut out the sponsors** or get **one file per chapter** |
 | 🔄 **Convert** | Your own files: a video to a GIF, a clip to MP3, a MOV to MP4. Presets for **Discord, WhatsApp, Instagram and TikTok**, a maximum file size, cropping, speed, rotation, or no sound. **Burn subtitles** into the picture and **steady a shaky video** |
 | 👥 **Friends** | Add your friends by their username, **chat with them** one to one or **in groups**, send **pictures, files and voice messages**, react with **Konverto's faces and dances**, start a **poll**, **🍿 watch a video** or **🎧 listen to music together** in sync, play **🎮 mini-games**, decorate your **🏠 group's house**, add someone with a **QR code**, see their profile and their Konverto, and **send them files directly**, from one computer to another |
-| 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off**. On iPhone, **send a link to your computer**, follow it around the **Dynamic Island** and get a **notification** when your file is ready |
+| 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off**. On iPhone, **download to your phone** with your computer's help, follow it around the **Dynamic Island** and get a **notification** when your file is ready |
 | 🔔 **On Discord** | The Konvert bot can write to you when a **new version** is out. You can turn it off |
 | 🧩 **In your browser** | A **Download with Konvert** button for Chrome, Edge, Brave and Opera, without copying the link |
 | 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with the outfits and skins you win: **achievements, weekly challenges, 🔥 day streaks and 🎁 surprise chests** |
@@ -225,7 +225,7 @@ On a computer, in your **Downloads** folder, inside a **Konvert** subfolder. You
 <details>
 <summary>📱 <b>Is there an iPhone version?</b></summary>
 
-Yes, as a web app you add to your Home Screen. It converts files, chats with your friends and sends links to your computer, which downloads them. See **[Add to iPhone](#8-add-to-iphone)**.
+Yes, as a web app you add to your Home Screen. It downloads videos and music onto your iPhone, converts files and chats with your friends. Your computer fetches the links, so Konvert has to be open on it. See **[Add to iPhone](#8-add-to-iphone)**.
 
 </details>
 

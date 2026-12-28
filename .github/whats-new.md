@@ -1,29 +1,20 @@
-## What's new in Konvert 2.5
+## What's new in Konvert 2.5.1
 
-### 🏠 Your group has a house
-- Every group gets its own house, with **everybody's Konverto** in it
-- The more you talk, the more you win: **24 pieces of furniture** for a living room, a bedroom and a garden
-- Anyone in the group can move things around and repaint the walls
+### 📲 Download onto your iPhone
+- Paste a link and choose **This phone**: the file **arrives on its own** and stays in your library
+- One tap on **Save** puts it in **Photos** or **Files**
+- You can still choose **My computer** to keep it there
+- Your computer fetches the link, so Konvert has to be open on it
 
-### 🎧 Listen together
-- In a chat, press **+**, then **Listen together**: everyone hears **the same music at the same moment**
-- Anyone can add a song to the queue, and the music goes on when you close the chat
+### 🖼️ Your friends' real photos
+- Their **profile picture** shows up in your friends, chats and groups
+- Konverto stays for those who don't have one
 
-### 🎮 Mini-games
-- **Tic-tac-toe**, **four in a row** and **rock paper scissors**, right in the chat
+### 👥 Add people to a group
+- A new **button at the top of the chat**: tick your friends, and they're in
 
-### 💬 Better chats
-- **Pin** the messages that matter at the top
-- **Edit** a message after sending it
+### 🎤 Voice messages play right away
+- Tap, and it plays: nothing to download first
+- Sounds sent as files can be **played right in the chat** too
 
-### 📱 Add a friend with a QR code
-- Show your code in **Friends**: your friend points their phone at it, and that's it
-
-### 👻 Konverto stickers
-- Your Konverto, with its outfit, ready to paste into **WhatsApp, Discord** or anywhere else
-
-### ✂️ For your videos
-- **Save the exact frame** you want from a video, in full quality
-- Go **vertical without cropping**: the whole picture stays, with blurred edges
-
-Your friends need Konvert 2.5 for the games, the music and the house.
+New in 2.5: a house for every group, music together, mini-games, pinned messages and friend QR codes.

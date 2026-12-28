@@ -79,6 +79,21 @@
   const QUIET = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=';
   const audio = new Audio();
   const shown = new Map(); // message : son dessin à l'écran
+  const ready = new Map(); // message : son adresse, déjà là avant qu'on touche « Écouter »
+  const lasts = new Map(); // durée des sons qui ne la disent pas d'avance
+  const isSound = (name) => /\.(m4a|mp3|wav|ogg|oga|opus|aac|flac|weba)$/i.test(name || '');
+  // Le vrai type du son, d'après ses premiers octets : le nom du fichier ne suffit pas
+  async function sound(blob) {
+    const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    const s = String.fromCharCode(...b);
+    const type = b[0] === 0x1a && b[1] === 0x45 ? 'audio/webm' : s.slice(4, 8) === 'ftyp' ? 'audio/mp4' : s.startsWith('OggS') ? 'audio/ogg' : s.startsWith('RIFF') ? 'audio/wav' : s.startsWith('fLaC') ? 'audio/flac'
+      : s.startsWith('ID3') || (b[0] === 0xff && (b[1] & 0xe6) === 0xe2) ? 'audio/mpeg' : b[0] === 0xff && (b[1] & 0xf6) === 0xf0 ? 'audio/aac' : blob.type || 'audio/mp4';
+    return new Blob([blob], { type });
+  }
+  // Un message vocal qui apparaît à l'écran se prépare tout seul
+  const eyes = window.IntersectionObserver && new IntersectionObserver((l) => {
+    for (const e of l) if (e.isIntersecting) { eyes.unobserve(e.target); e.target.early(); }
+  }, { rootMargin: '200px' });
   let now = null; // message en cours
   let beat = 0;
   function draw(id) {
@@ -89,7 +104,7 @@
     const go = on && !audio.paused && !s.wait;
     s.box.style.setProperty('--p', Math.min(1, at / s.d));
     s.box.classList.toggle('on', go);
-    s.time.textContent = clock(on && at ? at : s.d);
+    s.time.textContent = on && at ? clock(at) : s.known ? clock(s.d) : '';
     s.seek.value = on ? at : 0;
     s.play.innerHTML = s.icon(go ? 'pause' : 'play');
     s.play.setAttribute('aria-label', go ? s.words[1] : s.words[0]);
@@ -98,45 +113,62 @@
   }
   const end = () => { clearInterval(beat); const id = now; now = null; if (id) draw(id); };
   audio.addEventListener('ended', () => { if (audio.src !== QUIET) end(); });
+  audio.addEventListener('durationchange', () => {
+    const s = shown.get(now);
+    if (!s || s.known || s.wait || !Number.isFinite(audio.duration)) return;
+    s.d = s.seek.max = Math.max(0.5, audio.duration);
+    s.known = true;
+    lasts.set(now, s.d);
+    draw(now);
+  });
   audio.addEventListener('pause', () => { clearInterval(beat); if (now) draw(now); });
   audio.addEventListener('playing', () => { clearInterval(beat); beat = setInterval(() => draw(now), 80); });
   function quiet() { audio.pause(); end(); }
-  // m : { id, file: { d, l } } ; load() donne l'adresse du son ; words : écouter, mettre en pause, avancer ; fail(erreur)
-  function voice(m, { icon, load, words, fail }) {
+  // m : { id, file: { d, l } } ; load() donne l'adresse du son ; words : écouter, mettre en pause, avancer ; fail(erreur) ; early : le préparer dès qu'il se voit
+  function voice(m, { icon, load, words, fail, early }) {
     const box = document.createElement('div');
     box.className = 'vc';
     box.innerHTML = '<button class="vc-play" type="button"></button><span class="vc-line"><span class="vc-bars" aria-hidden="true"></span><input type="range" min="0" step="0.1" value="0"></span><time translate="no"></time>';
     const [play, line, time] = box.children;
     const [bars, seek] = line.children;
-    const d = Math.max(1, m.file.d || 1);
+    const known = !!m.file.d || lasts.has(m.id);
+    const d = Math.max(1, m.file.d || lasts.get(m.id) || 1);
     const l = (m.file.l || '').padEnd(BARS, '1').slice(0, BARS);
     for (const c of l) { const b = document.createElement('i'); b.style.height = `${14 + Number(c) * 9.5}%`; bars.append(b); }
     seek.max = d;
     seek.setAttribute('aria-label', words[2]);
-    const s = { box, play, bars, seek, time, d, icon, words, wait: false };
+    const s = { box, play, bars, seek, time, d, known, icon, words, wait: false };
     shown.set(m.id, s);
     async function start(at) {
       if (now !== m.id) {
         quiet();
         now = m.id;
-        // Le téléphone n'accepte de jouer que ce qui part tout de suite après le toucher
-        audio.src = QUIET;
-        audio.play().catch(() => {});
-        s.wait = true;
-        box.classList.add('wait');
-        try {
-          const url = await load();
-          if (now !== m.id) return;
-          audio.src = url;
-        } catch (e) { if (now === m.id) { now = null; fail(e); } return; } finally { s.wait = false; box.classList.remove('wait'); draw(m.id); }
+        if (ready.has(m.id)) audio.src = ready.get(m.id);
+        else {
+          // Le téléphone n'accepte de jouer que ce qui part tout de suite après le toucher
+          audio.src = QUIET;
+          audio.play().catch(() => {});
+          s.wait = true;
+          box.classList.add('wait');
+          try {
+            const url = await load();
+            if (now !== m.id) return;
+            ready.set(m.id, url);
+            audio.src = url;
+          } catch (e) { if (now === m.id) { now = null; fail(e); } return; } finally { s.wait = false; box.classList.remove('wait'); draw(m.id); }
+        }
       }
       if (at !== undefined) audio.currentTime = at;
-      await audio.play().catch((e) => { if (e.name !== 'AbortError') { end(); fail(e); } });
+      await audio.play().catch((e) => { if (e.name !== 'AbortError') { ready.delete(m.id); end(); fail({}); } });
       draw(m.id);
     }
     play.addEventListener('click', () => { if (now === m.id && !audio.paused && !s.wait) audio.pause(); else if (!s.wait) start(); });
     seek.addEventListener('change', () => { if (!s.wait) start(Number(seek.value)); });
     draw(m.id);
+    if (early && eyes && !ready.has(m.id)) {
+      box.early = () => load().then((url) => ready.set(m.id, url), () => { /* on réessaiera au toucher */ });
+      eyes.observe(box);
+    }
     return box;
   }
 
@@ -351,5 +383,5 @@
       },
     };
   }
-  window.KChat = { REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, swap, sticker };
+  window.KChat = { REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, sound, isSound, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, swap, sticker };
 })();

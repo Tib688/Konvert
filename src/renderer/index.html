@@ -55,6 +55,7 @@
     <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol>
     <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M15.5 5.5l3 3M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5z"/></symbol>
     <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4.5h11v15L12 15.5l-5.5 4z"/></symbol>
+    <symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="9.5" cy="8.5" r="3.5"/><path d="M3 19.5c1-3.3 3.4-5 6.5-5s5.5 1.7 6.5 5M19 8v6M16 11h6"/></symbol>
     <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 19.5c1.2-3.3 3.8-5 7-5s5.8 1.7 7 5"/></symbol>
     <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
     <symbol id="i-admin" viewBox="0 0 24 24"><path d="M12 3.5 5 6v5.5c0 4.3 2.9 7.4 7 9 4.1-1.6 7-4.7 7-9V6z"/><path d="m9 12 2.2 2.2L15.2 10"/></symbol>
@@ -1124,7 +1125,7 @@
   </div>
   <div class="modal" id="chat-modal" hidden>
     <div class="modal-card chat-card" id="chat-card" role="dialog" aria-modal="true" aria-labelledby="chat-title">
-      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-home" type="button" title="Maison du groupe" hidden><svg class="ic"><use href="#i-home"/></svg></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <div class="modal-head"><button class="chat-who" id="chat-who" type="button" title="Voir son profil"><img alt="" /><span class="fr-av" id="chat-group" hidden><svg class="ic sm"><use href="#i-users"/></svg></span><h2 id="chat-title" translate="no"></h2></button><button class="icon-btn" id="chat-add" type="button" title="Ajouter des amis au groupe" hidden><svg class="ic"><use href="#i-user-plus"/></svg></button><button class="icon-btn" id="chat-home" type="button" title="Maison du groupe" hidden><svg class="ic"><use href="#i-home"/></svg></button><button class="icon-btn" id="chat-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
       <div id="chat-together" hidden></div>
       <div id="chat-pins" hidden></div>
       <div id="chat-tune"></div>
@@ -1218,7 +1219,7 @@
         <ul class="fr-list" id="gr-friends"></ul>
         <p class="fr-meet-none" id="gr-alone" hidden></p>
       </div>
-      <div class="gr-end"><button class="btn ghost sm" id="gr-leave" type="button">Quitter le groupe</button><button class="btn ghost sm" id="gr-home" type="button"><svg class="ic sm"><use href="#i-home"/></svg>Maison</button><button class="btn primary sm" id="gr-make" type="button">Créer le groupe</button></div>
+      <div class="gr-end"><button class="btn ghost sm" id="gr-leave" type="button">Quitter le groupe</button><button class="btn ghost sm" id="gr-add" type="button"><svg class="ic sm"><use href="#i-user-plus"/></svg>Ajouter</button><button class="btn ghost sm" id="gr-home" type="button"><svg class="ic sm"><use href="#i-home"/></svg>Maison</button><button class="btn primary sm" id="gr-make" type="button">Créer le groupe</button></div>
     </div>
   </div>
   <div class="modal" id="pic-modal" hidden>
