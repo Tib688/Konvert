@@ -6,9 +6,10 @@
 //   DISCORD_BOT_TOKEN, CRON_SECRET, FIREBASE_SERVICE_ACCOUNT
 const crypto = require('crypto');
 const { openStore } = require('../lib/firebase');
-const { wait, write } = require('../lib/discord');
+const { wait, write, call } = require('../lib/discord');
+const { newsMessage } = require('../lib/guild');
+const { changelog, latest } = require('../lib/release');
 
-const GITHUB = process.env.GITHUB_API || 'https://api.github.com';
 const PAUSE = Number(process.env.NEWS_PAUSE ?? 1500); // entre deux personnes
 const TIME = 240000; // le reste attend le lendemain
 const FRESH = 7 * 864e5; // une version plus vieille n'est plus une nouveauté
@@ -20,13 +21,6 @@ function allowed(req) {
   return secret.length >= 16 && got.length === want.length && crypto.timingSafeEqual(got, want);
 }
 
-// Les nouveautés, sans la partie téléchargements : le lien suffit
-function changelog(body) {
-  const text = String(body || '').replace(/\r/g, '').split(/\n(?:-{3,}|## [^\n]*Download[^\n]*)(?=\n|$)/i)[0].replace(/^## .*\n+/, '').replace(/<!--[\s\S]*?-->/g, '').trim();
-  if (text.length <= 3500) return text;
-  return `${text.slice(0, text.lastIndexOf('\n', 3500))}\n…`;
-}
-
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!allowed(req)) return res.status(401).json({ error: 'Réservé à Konvert' });
@@ -34,14 +28,18 @@ module.exports = async (req, res) => {
   const start = Date.now();
   const count = { sent: 0, closed: 0, left: false };
   try {
-    const g = await fetch(`${GITHUB}/repos/Tib688/Konvert/releases/latest`, { headers: { 'User-Agent': 'Konvert', Accept: 'application/vnd.github+json' } });
-    if (!g.ok) throw new Error(`GitHub : ${g.status}`);
-    const rel = await g.json();
+    const rel = await latest();
     const version = String(rel.tag_name || '').replace(/^v/, '');
     const out = Date.parse(rel.published_at);
     if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('version illisible');
 
     const db = await openStore();
+    // Le serveur Discord de Konvert, s'il est installé : un message par version, sans gêner les messages privés
+    const home = await db.get('bot/server');
+    if (home?.news && home.said !== version && Date.now() - out < FRESH) {
+      await db.set('bot/server', { ...home, said: version });
+      await call('POST', `/channels/${home.news}/messages`, newsMessage(rel, changelog(rel.body), home.role)).catch((e) => console.error('annonce', e.message));
+    }
     const state = await db.get('bot/news');
     // Premier passage : rien ne part. Une version sortie depuis moins d'un jour attend le passage suivant
     if (!state) {

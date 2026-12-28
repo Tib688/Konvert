@@ -43,4 +43,16 @@ async function write(id, message) {
   return Boolean(dm && (await bot(`/channels/${dm.id}/messages`, message)));
 }
 
-module.exports = { REDIRECT, wait, whoIs, write };
+// Une demande au nom du bot, pour le serveur Discord de Konvert (lib/guild.js). Attend quand Discord freine.
+async function call(method, path, body) {
+  for (let i = 0; i < 6; i++) {
+    const r = await fetch(`${API}${path}`, { method, headers: { Authorization: `Bot ${process.env.DISCORD_BOT_TOKEN}`, 'Content-Type': 'application/json' }, ...(body && { body: JSON.stringify(body) }) });
+    const d = r.status === 204 ? {} : await r.json().catch(() => ({}));
+    if (r.ok) return d;
+    if (r.status === 429 && d.retry_after < 60) { await wait(d.retry_after * 1000 + 250); continue; }
+    throw new Error(`Discord : ${r.status} ${d.code || ''} ${JSON.stringify(d.errors || d.message || '').slice(0, 300)}`);
+  }
+  throw new Error('Discord : trop de demandes');
+}
+
+module.exports = { REDIRECT, wait, whoIs, write, call };
