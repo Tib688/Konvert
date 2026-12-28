@@ -8,6 +8,8 @@
   const saved = (k, def) => { try { return localStorage[k] ?? def; } catch { return def; } };
   const native = !!window.webkit?.messageHandlers?.island; // l'app iPhone ne reçoit pas les notifications d'une page web
 
+  const join = (opts) => ui.line('Discord de Konvert', 'Demande de l’aide, propose tes idées et montre ton Konverto', () => { window.open('https://discord.gg/FjZ4kPPBxm', '_blank', 'noopener'); }, opts);
+
   /* ---------- Onglet Profil ---------- */
   function mine() {
     if (!K.ses) return;
@@ -23,6 +25,7 @@
         ui.line('Statistiques', '', numbers, { icon: 'chart' }),
         ui.line('Réglages', '', settings, { icon: 'gear' }),
         ui.line('Aide', '', help, { icon: 'help' }),
+        join({ icon: 'discord' }),
         G.role && ui.line('Équipe Konvert', '', crew, { icon: 'user', value: G.role === 'owner' ? 'Owner' : 'Admin' }),
       ),
     );
@@ -199,6 +202,7 @@
         ui.head('Version'),
         ui.group(
           ui.line(`Konvert ${window.VERSION}`, 'Se met à jour toute seule à l’ouverture', whatsNew, { value: t('Nouveautés') }),
+          join(),
           ui.line('Confidentialité', '', () => { window.open('/privacy', '_blank', 'noopener'); }),
         ),
         ui.note('Konvert ne contient ni pub ni traqueur. Télécharge uniquement des contenus que tu as le droit d’utiliser.'),

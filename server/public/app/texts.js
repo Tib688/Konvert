@@ -172,6 +172,8 @@ window.TEXTS = {
   "Ajoute Konvert à ton écran d’accueil pour les recevoir (iOS 16.4 ou plus)": ["Add Konvert to your Home Screen to get them (iOS 16.4 or later)", "Füge Konvert zum Home-Bildschirm hinzu, um sie zu erhalten (ab iOS 16.4)"],
   "Il sort de temps en temps du bas de l’écran pour donner un conseil": ["He pops up now and then with a tip", "Er taucht ab und zu mit einem Tipp auf"],
   "Le bot Konvert t’écrit quand une nouvelle version sort": ["The Konvert bot messages you when a new version is out", "Der Konvert-Bot schreibt dir, wenn eine neue Version da ist"],
+  "Discord de Konvert": ["Konvert on Discord", "Konvert auf Discord"],
+  "Demande de l’aide, propose tes idées et montre ton Konverto": ["Get help, share your ideas and show off your Konverto", "Hol dir Hilfe, teile deine Ideen und zeig deinen Konverto"],
   "Ajouter le bot Discord": ["Add the Discord bot", "Discord-Bot hinzufügen"],
   "Il faut l’ajouter une fois pour qu’il puisse t’écrire": ["Add it once so it can message you", "Einmal hinzufügen, damit er dir schreiben kann"],
   "Ton ordinateur": ["Your computer", "Dein Computer"],

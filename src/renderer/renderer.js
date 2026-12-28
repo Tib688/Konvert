@@ -2685,6 +2685,7 @@
   });
   window.addEventListener('resize', () => touring() && tourGo(tourAt, { instant: true }));
   $('#help-tour').addEventListener('click', startTour);
+  document.querySelectorAll('.join-discord').forEach((b) => b.addEventListener('click', () => k.openLink('https://discord.gg/FjZ4kPPBxm')));
   window.__startTour = startTour; // pour les tests
 
 
