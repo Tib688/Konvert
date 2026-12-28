@@ -3643,12 +3643,35 @@
   });
 
   // Ton Konverto, visible des autres (si tu as un compte)
-  let publishTimer = 0;
   function publishLookSoon(delay = 4000) {
-    clearTimeout(publishTimer);
-    if (!profile.handle) return;
-    syncSoon();
-    publishTimer = setTimeout(() => k.konvertoPublish({ look: kvLook, level: fame.level.level, trophies: fame.done.length }), delay);
+    if (profile.handle) syncSoon(delay);
+  }
+  // Toujours après la synchro : sinon la tenue de cet ordinateur remplaçait celle choisie depuis sur le téléphone
+  let shownLook = '';
+  async function publishLook() {
+    const me = account.user?.uid;
+    if (!me || !profile.handle) return;
+    const d = { look: kvLook, level: fame.level.level, trophies: fame.done.length };
+    const text = JSON.stringify([me, profile.handle, d]);
+    if (text !== shownLook) {
+      const r = await k.konvertoPublish(d);
+      if (!r?.ok) return; // à la prochaine synchro
+      shownLook = text;
+    }
+    dressGroups();
+  }
+  // Dans un groupe, tout le monde n'est pas ami : ma tenue y est notée aussi
+  const dressed = new Map();
+  function dressGroups() {
+    const me = account.user?.uid;
+    if (!me || !shownLook) return;
+    const look = JSON.stringify(kvLook);
+    for (const g of friends.groups) {
+      const id = `${me}/${g.id}`;
+      if (dressed.get(id) === look) continue;
+      dressed.set(id, look);
+      if (g.looks?.[me] !== look) k.groupLook(g.id, look).then((r) => { if (r?.error) dressed.delete(id); });
+    }
   }
 
   /* --- La même progression sur le téléphone et l'ordinateur --- */
@@ -3703,7 +3726,7 @@
         for (const f of Object.keys(m.stats.formats)) if (m.stats.formats[f] > (now.formats?.[f] || 0)) more.formats[f] = m.stats.formats[f] - (now.formats?.[f] || 0);
         const had = new Set([...kvOwned(), ...kvSkins()]);
         const { stats, look, ...rest } = m;
-        if (!settingsCache.konvertoLook || (m.lookAt || 0) > (settingsCache.lookAt || 0)) { if (look) { rest.konvertoLook = look; kvLook = look; } }
+        if (!settingsCache.konvertoLook || (m.lookAt || 0) > (settingsCache.lookAt || 0)) { if (look) { rest.konvertoLook = look; kvLook = cleanLook(look); } }
         fameEarned = { ...m.trophies };
         settingsCache = { ...settingsCache, ...rest };
         const fresh = [...kvOwned(), ...kvSkins()].filter((id) => !had.has(id) && [...m.chestItems, ...m.weeklyItems, ...m.streakItems, ...m.extraSkins].includes(id));
@@ -3715,28 +3738,57 @@
         if (rest.konvertoLook && kvViewer) { kvLook = cleanLook(look); kvViewer.setLook(kvLook, { celebrate: false }); renderWardrobe(); }
       },
     });
+    await publishLook();
     if (last && last.pc !== pc && last.data) { const g = await k.saveGet(); if (!g.error && g.data) await k.savePut(g.data, pc, g.time); }
   }
   setTimeout(syncNow, 9000);
   setInterval(syncNow, 10 * 60e3);
-  window.addEventListener('focus', () => syncSoon(3000));
+  window.addEventListener('focus', () => { syncSoon(3000); refreshMe(); });
 
   /* --- Le profil d'un ami --- */
-  // Leur photo : gardée dix minutes, puis relue en fond. '' quand ils n'en ont pas.
+  // Ses amis sont à l'écran : on redemande plus souvent s'ils ont changé
+  const near = () => currentView === 'friends' && !document.hidden;
+  // Leur photo : gardée une minute (dix en arrière-plan), puis relue en fond. '' quand ils n'en ont pas.
   const photos = new Map();
   function photoOf(uid) {
     if (uid === account.user?.uid) return profile.avatar || '';
     const p = photos.get(uid) || { src: undefined, at: 0, wait: null };
     photos.set(uid, p);
-    if (Date.now() - p.at > 6e5 && !p.wait) p.wait = k.friendsProfile(uid).then((r) => { if (r && !r.error) { p.src = r.avatar || ''; p.at = Date.now(); } else p.src ??= ''; }, () => { p.src ??= ''; }).finally(() => { p.wait = null; });
+    if (Date.now() - p.at > (near() ? 6e4 : 6e5) && !p.wait) p.wait = k.friendsProfile(uid).then((r) => {
+      const was = p.src;
+      if (r && !r.error) p.src = r.avatar || '';
+      else p.src ??= '';
+      if (was !== undefined && was !== p.src) setTimeout(() => repaint(uid));
+    }, () => { p.src ??= ''; }).finally(() => { p.at = Date.now(); p.wait = null; });
     return p.src ?? p.wait.then(() => p.src);
   }
   // Remplit une image avec la photo de profil, ou le Konverto pour ceux qui n'en ont pas
   async function portrait(img, uid, look, px) {
+    img.face = { uid, look, px };
     const p = photoOf(uid);
     const src = typeof p === 'string' ? p : await p;
     img.classList.toggle('photo', !!src);
     img.src = src || await whenK3D().then((K) => K.renderLook({ body: 'white', accent: 'orange', ...(look || {}) }, px));
+  }
+  // Quelqu'un a changé de photo ou de tenue : partout où on le voit, sans attendre
+  function repaint(uid) {
+    faces.delete(uid);
+    for (const i of document.images) if (i.face?.uid === uid) portrait(i, uid, lookOf(uid) || i.face.look, i.face.px).catch(() => { /* sans image */ });
+  }
+  // Mon profil, s'il a changé sur un autre appareil
+  let meAt = 0;
+  async function refreshMe() {
+    if (!signedIn() || Date.now() - meAt < 6e4) return;
+    meAt = Date.now();
+    const was = profile;
+    const r = await k.accountRefresh();
+    if (!r || r.error || !r.user || r.needsProfile || profile !== was) return;
+    account = r;
+    const next = { ...profile, ...r.profile };
+    if (JSON.stringify(next) === JSON.stringify(profile)) return;
+    profile = next;
+    renderProfile();
+    repaint(account.user.uid);
   }
   let otherViewer = null;
   let shown = null;
@@ -3804,9 +3856,13 @@
   async function refreshFriends({ quiet = true } = {}) {
     clearTimeout(friendsTimer);
     if (signedIn()) {
-      const r = await k.friendsState();
+      if (near()) refreshMe();
+      const r = await k.friendsState(near());
       if (r && !r.error) {
+        const was = new Map(friends.friends.map((f) => [f.uid, JSON.stringify(f.look)]));
         friends = { ...r, groups: r.groups || [] };
+        for (const f of friends.friends) if (was.has(f.uid) && was.get(f.uid) !== JSON.stringify(f.look)) repaint(f.uid);
+        dressGroups();
         noticeNew();
       } else if (!quiet && r?.error) toast(r.error, 'err');
     }
@@ -3917,7 +3973,9 @@
   /* --- La liste des discussions, à gauche (ordinateur) --- */
   let chatLooks = {}; // tenues des membres du groupe ouvert, amis ou pas
   const faces = new Map(); // dernière image connue de chacun : pas de clignotement quand une liste est refaite
-  const lookOf = (uid) => (uid === account.user?.uid ? kvLook : friends.friends.find((f) => f.uid === uid)?.look || (chatLooks[uid] && window.KHome.look(chatLooks[uid])));
+  const lookOf = (uid) => (uid === account.user?.uid ? kvLook : friends.friends.find((f) => f.uid === uid)?.look || dressOf(uid));
+  // Pas un ami : la tenue notée dans un de nos groupes
+  const dressOf = (uid) => { const l = chatLooks[uid] || friends.groups.find((g) => g.looks?.[uid])?.looks[uid]; return l && window.KHome.look(l); };
   function faceOf(uid, px = 96) {
     const i = new Image();
     i.alt = '';
@@ -4880,7 +4938,7 @@
       kit3d: async () => { await whenK3D(); return import('./home3d.js'); },
       people: () => members().map((m) => ({
         uid: m.uid, name: m.uid === kit.me ? KV.t('Toi') : `@${m.pseudo}`,
-        look: window.KHome.look(m.uid === kit.me ? kvLook : last.looks?.[m.uid] || friends.friends.find((f) => f.uid === m.uid)?.look),
+        look: window.KHome.look(m.uid === kit.me ? kvLook : friends.friends.find((f) => f.uid === m.uid)?.look || last.looks?.[m.uid]),
         // Pas vu depuis un jour : il dort
         away: m.uid !== kit.me && !!last.live?.seen?.[m.uid] && Date.now() - Date.parse(last.live.seen[m.uid]) > DAY,
       })),

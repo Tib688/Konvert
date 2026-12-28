@@ -187,13 +187,40 @@
     fire('show', v);
   }
   for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => show(b.dataset.v));
-  // Les photos de mes amis : gardées dix minutes, puis relues en fond
+  // Mon profil, s'il a changé sur un autre appareil. Sa date d'abord : la photo est lourde.
+  const dateOf = (p) => token().then((k) => ask(`${BASE}/${enc(p)}?mask.fieldPaths=pseudo`, null, 'GET', k)).then((d) => d.updateTime, (e) => { if (e.status === 404) return ''; throw e; });
+  let meAt = 0;
+  let meWas = '';
+  async function refreshMe() {
+    if (!ses || Date.now() - meAt < 6e4) return;
+    meAt = Date.now();
+    const { uid, me } = ses;
+    try {
+      const at = await dateOf(`users/${uid}`);
+      if (!at || at === meWas) return;
+      const [p, card] = await Promise.all([get(`users/${uid}`), get(`cards/${uid}`)]);
+      if (ses?.uid !== uid || ses.me !== me || !p?.pseudo) return; // je viens de le modifier ici
+      delete p.birthdate;
+      ses.me = p;
+      keep();
+      paintMe();
+      const KEPT = ['pseudo', 'name', 'bio', 'avatar'];
+      const next = Object.fromEntries(KEPT.map((f) => [f, p[f] || '']));
+      if (KEPT.some((f) => next[f] !== (card?.[f] ?? null))) await commit([put(`cards/${uid}`, next)]); // ce que voient mes amis
+      meWas = at;
+    } catch { /* la prochaine fois */ }
+  }
+  // Les photos de mes amis : gardées une minute, puis relues en fond si elles ont changé
   const photos = new Map();
   function photo(uid) {
     if (uid === ses?.uid) return photoOf(ses.me.avatar);
-    const p = photos.get(uid) || { src: undefined, at: 0, wait: null };
+    const p = photos.get(uid) || { src: undefined, at: 0, wait: null, date: null };
     photos.set(uid, p);
-    if (Date.now() - p.at > 6e5 && !p.wait) p.wait = get(`cards/${uid}`).then((c) => { p.src = photoOf(c?.avatar); p.at = Date.now(); }, () => { p.src ??= ''; }).finally(() => { p.wait = null; });
+    if (Date.now() - p.at > 6e4 && !p.wait) p.wait = dateOf(`cards/${uid}`).then(async (date) => {
+      if (date === p.date) return;
+      p.src = date ? photoOf((await get(`cards/${uid}`))?.avatar) : '';
+      p.date = date;
+    }).catch(() => { p.src ??= ''; }).finally(() => { p.at = Date.now(); p.wait = null; });
     return p.src ?? p.wait.then(() => p.src);
   }
   const face = (el, name, photo) => { el.classList.remove('kv'); el.textContent = photo ? '' : (name || '?')[0].toUpperCase(); el.style.backgroundImage = photo ? `url("${photo}")` : ''; };
@@ -221,6 +248,7 @@
     const mine = ++turn;
     if (!ses) return;
     if (now || !document.hidden || window.webkit?.messageHandlers?.island) {
+      refreshMe();
       try {
         if (view === 'dl' || working()) await loadLinks();
         if (view === 'fr' && !who) await loadFriends();
@@ -564,6 +592,7 @@
 
   /* ---------- Amis et messages ---------- */
   const looks = new Map();
+  const looksAt = new Map(); // une tenue est relue au bout de 45 secondes
   let pals = [];
   let wanted = []; // les demandes d'amis reçues
   async function loadFriends() {
@@ -575,7 +604,13 @@
     paintMoves();
     $('#tell').hidden = !window.pings.can() || window.pings.on() || Notification.permission === 'denied' || !!localStorage.konvertLater;
     const list = pals = [...a.map((d) => ({ uid: d.b, pseudo: d.pb })), ...b.map((d) => ({ uid: d.a, pseudo: d.pa }))].sort((x, y) => x.pseudo.localeCompare(y.pseudo));
-    await Promise.all(list.filter((f) => !looks.has(f.uid)).map(async (f) => looks.set(f.uid, (await get(`looks/${f.uid}`).catch(() => null)) || {})));
+    await Promise.all(list.filter((f) => Date.now() - (looksAt.get(f.uid) || 0) > 45e3).map(async (f) => {
+      const l = await get(`looks/${f.uid}`).catch(() => undefined);
+      if (l === undefined && looks.has(f.uid)) return; // hors ligne : on garde l'ancienne
+      looks.set(f.uid, l || {});
+      looksAt.set(f.uid, Date.now());
+    }));
+    for (const f of list) f.pseudo = looks.get(f.uid).pseudo || f.pseudo; // celui d'aujourd'hui
     const wrote = new Set(unread.map((c) => (c.a === me ? c.b : c.a)));
     $('#dot').hidden = !wrote.size && !asks.length && !offers.length && !rooms.some((g) => g.unread);
     $('#fr-none').hidden = list.length + asks.length > 0;

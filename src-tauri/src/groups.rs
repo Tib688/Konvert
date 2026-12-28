@@ -44,7 +44,7 @@ pub(super) async fn mine(me: &str, tok: &str) -> Vec<Value> {
         .iter()
         .map(|(id, d)| {
             let who: Vec<Value> = people(d).iter().map(|u| json!({ "uid": u, "pseudo": js_str(d.get("names").and_then(|n| n.get(u))) })).collect();
-            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")) })
+            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")), "looks": d.get("looks").cloned().unwrap_or(json!({})) })
         })
         .collect();
     let when = |g: &Value| chrono::DateTime::parse_from_rfc3339(g["last"].as_str().unwrap_or("")).map(|t| t.timestamp_millis()).unwrap_or(0);
@@ -94,7 +94,7 @@ pub async fn add(id: &str, who: &str) -> R<()> {
     check_id(who)?;
     let tok = token().await?;
     // Their pseudo of today: the one kept with the friendship may be old
-    let pseudo = match social::look_cached(who, &tok).await.map(|d| js_str(d.get("pseudo"))).filter(|p| !p.is_empty()) {
+    let pseudo = match social::look_cached(who, &tok, true).await.map(|d| js_str(d.get("pseudo"))).filter(|p| !p.is_empty()) {
         Some(p) => p,
         None => js_str(get_doc(&format!("cards/{who}"), Some(&tok)).await.ok().flatten().unwrap_or_default().get("pseudo")),
     };
@@ -143,6 +143,19 @@ pub async fn remove(id: &str, who: &str) -> R<()> {
         Ok(json!({ "members": list(&l), "names": named(names(d, &l)), "unread": list(&unread), "owner": sv(if owner == who { first.clone() } else { owner }) }))
     })
     .await
+}
+/// My new pseudo, in the groups that still show the old one
+pub(super) async fn rename_me(groups: &[Value], tok: &str) {
+    let (me, pseudo) = (uid(), me_pseudo());
+    if pseudo.is_empty() || !TRUE_PROFILE.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    for g in groups {
+        if g["members"].as_array().into_iter().flatten().any(|m| m["uid"] == me.as_str() && m["pseudo"] != pseudo.as_str()) {
+            let w = json!([{ "update": { "name": path(&js_str(g.get("id"))), "fields": { "names": named([(me.clone(), sv(&pseudo))].into_iter().collect()) } }, "updateMask": { "fieldPaths": [format!("names.`{me}`")] }, "currentDocument": { "exists": true } }]);
+            let _ = commit(w, tok).await;
+        }
+    }
 }
 pub async fn rename(id: &str, name: &str) -> R<()> {
     check(id)?;

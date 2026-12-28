@@ -150,9 +150,23 @@ window.grow = (() => {
   async function publish() {
     const doc = { pseudo: K.ses.me.pseudo, look: JSON.stringify(look), level: fame.level.level, trophies: fame.done.length };
     const text = JSON.stringify(doc);
-    if (text === shown) return;
-    try { await commit([put(`looks/${K.ses.uid}`, doc)]); shown = text; } catch { /* la prochaine fois */ }
+    if (text !== shown) try { await commit([put(`looks/${K.ses.uid}`, doc)]); shown = text; } catch { return; /* la prochaine fois */ }
+    dressGroups();
   }
+  // Dans un groupe, tout le monde n'est pas ami : ma tenue y est notée aussi
+  const dressed = new Map();
+  function dressGroups() {
+    if (!K.ses || !shown) return;
+    const me = K.ses.uid;
+    const text = JSON.stringify(look);
+    for (const g of window.groups.all) {
+      const id = `${me}/${g.id}`;
+      if (dressed.get(id) === text) continue;
+      dressed.set(id, text);
+      if (g.looks?.[me] !== text) commit([{ update: { name: `${K.NAME}/groups/${g.id}`, fields: { looks: { mapValue: { fields: { [me]: { stringValue: text } } } } } }, updateMask: { fieldPaths: [`looks.\`${me}\``] }, currentDocument: { exists: true } }]).catch(() => dressed.delete(id));
+    }
+  }
+  K.on('friends', () => dressGroups());
 
   /* ---------- Coffres ---------- */
   const have = () => new Set([...(d.chestItems || []), ...skins()]);

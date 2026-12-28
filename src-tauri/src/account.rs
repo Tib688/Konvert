@@ -192,7 +192,12 @@ fn use_tokens(r: &Value) {
 fn session_get(key: &str) -> Value {
     ST.lock().unwrap().session.as_ref().and_then(|s| s.get(key).cloned()).unwrap_or(Value::Null)
 }
+/// Whether the profile comes from the server since the launch. The one kept on disk may be older than a change made on the phone.
+static TRUE_PROFILE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 fn session_set(key: &str, v: Value) {
+    if key == "profile" {
+        TRUE_PROFILE.store(!v.is_null(), std::sync::atomic::Ordering::Relaxed);
+    }
     if let Some(s) = ST.lock().unwrap().session.as_mut() {
         s.insert(key.into(), v);
     }
@@ -786,7 +791,8 @@ fn look_of(d: &Map<String, Value>) -> Value {
 }
 
 /// Friends, requests and files waiting, in one go
-pub async fn friends_state() -> R<Value> {
+/// `near`: the friends are on screen, so their Konverto is asked again more often
+pub async fn friends_state(near: bool) -> R<Value> {
     let tok = token().await?;
     let me = uid();
     let _ = social::publish_card(&tok).await; // friends see my profile
@@ -799,20 +805,23 @@ pub async fn friends_state() -> R<Value> {
         social::unread(&me, &tok),
         groups::mine(&me, &tok),
     );
+    groups::rename_me(&groups, &tok).await;
     let mut friends = vec![];
     for (_, d) in fa?.into_iter().chain(fb?) {
         let (other, pseudo) = if js_str(d.get("a")) == me { (js_str(d.get("b")), js_str(d.get("pb"))) } else { (js_str(d.get("a")), js_str(d.get("pa"))) };
         friends.push((other, pseudo, js_str(d.get("at"))));
     }
     // Their Konverto, all at once
-    let looks = futures_util::future::join_all(friends.iter().map(|(u, _, _)| social::look_cached(u, &tok))).await;
+    let looks = futures_util::future::join_all(friends.iter().map(|(u, _, _)| social::look_cached(u, &tok, near))).await;
     let friends: Vec<Value> = friends
         .into_iter()
         .zip(looks)
         .map(|((u, p, at), l)| {
+            // The pseudo kept with the friendship may be old
+            let today = l.as_ref().map(|d| js_str(d.get("pseudo"))).filter(|x| PSEUDO.is_match(x));
             let mut v = l.map(|d| look_of(&d)).unwrap_or(json!({ "look": null, "level": 1, "trophies": 0 }));
             v["uid"] = json!(&u);
-            v["pseudo"] = json!(p);
+            v["pseudo"] = json!(today.unwrap_or(p));
             v["since"] = json!(at.parse::<i64>().unwrap_or(0));
             v["unread"] = json!(unread.contains(&u));
             v

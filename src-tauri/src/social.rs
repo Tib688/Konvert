@@ -11,21 +11,24 @@ use base64::engine::general_purpose::STANDARD as B64;
 
 const MAX_TEXT: usize = 1000;
 const LOOKS_FOR: i64 = 5 * 60_000;
+const LOOKS_NEAR: i64 = 45_000;
 
 /// What was already sent for this account, so nothing is written twice
 static SENT: Lazy<Mutex<HashMap<String, String>>> = Lazy::new(Default::default);
 type Looks = HashMap<String, (i64, Option<Map<String, Value>>)>;
 static LOOKS: Lazy<Mutex<Looks>> = Lazy::new(Default::default);
+/// Friends' profiles, with the date of the version kept
+static CARDS: Lazy<Mutex<HashMap<String, (String, Value)>>> = Lazy::new(Default::default);
 
 /// « : » (Discord accounts) would be read as a command at the end of an address
 fn enc(p: &str) -> String {
     p.replace(':', "%3A")
 }
 
-/// A friend's Konverto, asked again every 5 minutes only
-pub(super) async fn look_cached(u: &str, tok: &str) -> Option<Map<String, Value>> {
+/// A friend's Konverto, asked again every 5 minutes, or 45 seconds when it is on screen
+pub(super) async fn look_cached(u: &str, tok: &str, near: bool) -> Option<Map<String, Value>> {
     if let Some((at, d)) = LOOKS.lock().unwrap().get(u) {
-        if now_ms() - at < LOOKS_FOR {
+        if now_ms() - at < if near { LOOKS_NEAR } else { LOOKS_FOR } {
             return d.clone();
         }
     }
@@ -48,7 +51,7 @@ async fn send_once(path: &str, fields: Value, tok: &str) -> R<()> {
 pub(super) async fn publish_card(tok: &str) -> R<()> {
     let p = session_get("profile");
     let g = |k: &str| sv(js_str(p.get(k)));
-    if js_str(p.get("pseudo")).is_empty() {
+    if js_str(p.get("pseudo")).is_empty() || !TRUE_PROFILE.load(std::sync::atomic::Ordering::Relaxed) {
         return Ok(());
     }
     send_once(&format!("cards/{}", uid()), json!({ "pseudo": g("pseudo"), "name": g("name"), "bio": g("bio"), "avatar": g("avatar") }), tok).await
@@ -58,10 +61,25 @@ pub(super) async fn publish_card(tok: &str) -> R<()> {
 pub async fn friend_profile(other: &str) -> R<Value> {
     check_id(other)?;
     let tok = token().await?;
-    let c = get_doc(&format!("cards/{other}"), Some(&tok)).await?.unwrap_or_default();
+    let key = format!("{}/{other}", uid());
+    // Its date first: the picture is heavy, and only downloaded again when the profile has changed
+    let url = format!("{}/{}", store_url(), doc_path(&format!("cards/{other}")));
+    let at = match call(reqwest::Method::GET, &format!("{url}?mask.fieldPaths=pseudo"), Body::None, Some(&tok)).await {
+        Ok(d) => js_str(d.get("updateTime")),
+        Err(e) if e.code == "404" || e.code == "NOT_FOUND" => String::new(),
+        Err(e) => return Err(e),
+    };
+    if let Some((was, v)) = CARDS.lock().unwrap().get(&key) {
+        if *was == at {
+            return Ok(v.clone());
+        }
+    }
+    let c = if at.is_empty() { Default::default() } else { get_doc(&format!("cards/{other}"), Some(&tok)).await?.unwrap_or_default() };
     let avatar = js_str(c.get("avatar"));
     let photo = if avatar.starts_with("data:image/") { avatar } else { String::new() };
-    Ok(json!({ "name": js_str(c.get("name")), "bio": js_str(c.get("bio")), "avatar": photo }))
+    let v = json!({ "name": js_str(c.get("name")), "bio": js_str(c.get("bio")), "avatar": photo });
+    CARDS.lock().unwrap().insert(key, (at, v.clone()));
+    Ok(v)
 }
 
 /* ---------- Friends of friends ---------- */
@@ -810,6 +828,7 @@ mod tests {
         st.session = json!({ "uid": u, "refreshToken": "x", "profile": { "pseudo": pseudo, "name": pseudo, "bio": "salut", "avatar": "" } }).as_object().cloned();
         st.id_token = Some(tok);
         st.id_expires = now_ms() + 3_000_000;
+        TRUE_PROFILE.store(true, std::sync::atomic::Ordering::Relaxed);
         LOOKS.lock().unwrap().clear();
     }
     async fn join(u: &str, pseudo: &str) {
@@ -860,11 +879,11 @@ mod tests {
 
         // Profile: friends only
         be(b.0, b.1);
-        friends_state().await.unwrap();
+        friends_state(true).await.unwrap();
         be(a.0, a.1);
         assert_eq!(friend_profile(b.0).await.unwrap()["bio"], "salut");
         be(c.0, c.1);
-        friends_state().await.unwrap();
+        friends_state(true).await.unwrap();
         be(a.0, a.1);
         assert!(friend_profile(c.0).await.is_err());
 
@@ -919,7 +938,7 @@ mod tests {
         chat_send(b.0, "Ça va ?", &Value::Null).await.unwrap();
         assert!(chat_send(c.0, "on se connaît ?", &Value::Null).await.is_err(), "not friends");
         be(b.0, b.1);
-        assert_eq!(friends_state().await.unwrap()["friends"].as_array().unwrap().iter().filter(|f| f["unread"] == true).count(), 1);
+        assert_eq!(friends_state(true).await.unwrap()["friends"].as_array().unwrap().iter().filter(|f| f["unread"] == true).count(), 1);
         let l = said(a.0, "").await;
         assert_eq!((l.as_array().unwrap().len(), l[0]["text"].clone(), l[0]["mine"].clone()), (2, json!("Coucou !"), json!(false)));
         be(a.0, a.1);
@@ -1038,7 +1057,7 @@ mod tests {
         assert!(chat_list(&g, "", "", "").await.is_err(), "not in it");
         assert!(chat_send(&g, "je m'invite", &Value::Null).await.is_err());
         be(b.0, b.1);
-        let st = friends_state().await.unwrap();
+        let st = friends_state(true).await.unwrap();
         assert_eq!((st["groups"][0]["name"].clone(), st["groups"][0]["unread"].clone(), st["groups"][0]["members"].as_array().unwrap().len()), (json!("Vacances"), json!(true), 2));
         groups::add(&g, c.0).await.unwrap();
         assert!(groups::rename(&g, "Pirates").await.is_err(), "owner only");
@@ -1047,7 +1066,7 @@ mod tests {
         let l = said(&g, "").await;
         assert_eq!((l[0]["by"].clone(), l[0]["text"].clone()), (json!("ana"), json!("Salut le groupe")));
         let gm = l[0]["id"].as_str().unwrap().to_string();
-        assert_eq!(friends_state().await.unwrap()["groups"][0]["unread"], false);
+        assert_eq!(friends_state(true).await.unwrap()["groups"][0]["unread"], false);
         chat_react(&g, &gm, "party").await.unwrap();
         let p = chat_send(&g, "📊 On regarde quoi ?", &json!({ "poll": { "q": "On regarde quoi ?", "o": ["Film", "Série"] } })).await.unwrap();
         chat_react(&g, p["id"].as_str().unwrap(), "v1").await.unwrap();
@@ -1092,10 +1111,10 @@ mod tests {
         be(a.0, a.1);
         groups::remove(&g, a.0).await.unwrap(); // the owner leaves
         be(b.0, b.1);
-        assert_eq!(friends_state().await.unwrap()["groups"][0]["owner"], b.0);
+        assert_eq!(friends_state(true).await.unwrap()["groups"][0]["owner"], b.0);
         groups::rename(&g, "Seul").await.unwrap();
         groups::remove(&g, b.0).await.unwrap();
-        assert_eq!(friends_state().await.unwrap()["groups"], json!([]));
+        assert_eq!(friends_state(true).await.unwrap()["groups"], json!([]));
         assert_eq!(chat_list(&g, "", "", "").await.unwrap_err().code, "GONE");
         be(a.0, a.1);
 
@@ -1132,6 +1151,54 @@ mod tests {
         assert_eq!((v["voice"].clone(), v["d"].clone(), v["l"].clone()), (json!(true), json!(180), json!("123")));
     }
     /// KONVERT_FFMPEG=binaries/ffmpeg-… cargo test --lib -- --ignored voice
+    #[tokio::test]
+    #[ignore]
+    async fn social_profiles_follow_everywhere() {
+        assert!(std::env::var("KONVERT_STORE_URL").unwrap().contains("127.0.0.1"));
+        let (a, b, c) = (("sync01", "dora"), ("discord:777777", "emil"), ("sync03", "fred"));
+        for x in [a, b, c] {
+            join(x.0, x.1).await;
+        }
+        befriend(a, b).await;
+        befriend(b, c).await;
+        // b makes a group with a and c, who are not friends
+        be(b.0, b.1);
+        friends_state(true).await.unwrap();
+        let g = groups::create("Sync", &json!([a.0, c.0])).await.unwrap()["id"].as_str().unwrap().to_string();
+        publish_look(&json!({ "look": { "body": "mint" }, "level": 4, "trophies": 2 })).await.unwrap();
+        be(c.0, c.1);
+        groups::look(&g, "{\"body\":\"pink\"}").await.unwrap();
+        be(a.0, a.1);
+        let st = friends_state(true).await.unwrap();
+        assert_eq!((st["friends"][0]["look"]["body"].clone(), st["friends"][0]["level"].clone()), (json!("mint"), json!(4)));
+        assert_eq!(st["groups"][0]["looks"][c.0], "{\"body\":\"pink\"}", "seen without being friends");
+        assert_eq!(friend_profile(b.0).await.unwrap()["bio"], "salut");
+        // b changes everything on another device: bio, picture, pseudo
+        be(b.0, b.1);
+        let t = token().await.unwrap();
+        let new = json!({ "pseudo": sv("emil2"), "name": sv("Emil"), "bio": sv("neuf"), "avatar": sv("data:image/png;base64,AAAA") });
+        let mask = json!({ "fieldPaths": ["pseudo", "name", "bio", "avatar"] });
+        commit(json!([{ "update": { "name": doc_path("usernames/emil2"), "fields": { "uid": sv(b.0) } } }]), &t).await.unwrap();
+        commit(json!([{ "update": { "name": doc_path(&format!("cards/{}", b.0)), "fields": new }, "updateMask": mask }]), &t).await.unwrap();
+        // This computer still has the old profile on disk: it must not send it back
+        TRUE_PROFILE.store(false, std::sync::atomic::Ordering::Relaxed);
+        SENT.lock().unwrap().clear();
+        friends_state(true).await.unwrap();
+        be(a.0, a.1);
+        let p = friend_profile(b.0).await.unwrap();
+        assert_eq!((p["bio"].clone(), p["avatar"].clone()), (json!("neuf"), json!("data:image/png;base64,AAAA")));
+        // Once it knows the new one, friends and groups follow
+        be(b.0, "emil2");
+        publish_look(&json!({ "look": { "body": "blue" }, "level": 5, "trophies": 2 })).await.unwrap();
+        friends_state(true).await.unwrap();
+        be(a.0, a.1);
+        let st = friends_state(true).await.unwrap();
+        assert_eq!((st["friends"][0]["pseudo"].clone(), st["friends"][0]["look"]["body"].clone()), (json!("emil2"), json!("blue")));
+        assert!(st["groups"][0]["members"].as_array().unwrap().iter().any(|m| m["pseudo"] == "emil2"), "{st}");
+        // Still private: someone who is not a friend cannot read the picture
+        assert!(friend_profile(c.0).await.is_err());
+    }
+
     #[tokio::test]
     #[ignore]
     async fn a_voice_becomes_a_small_m4a() {

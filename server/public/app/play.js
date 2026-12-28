@@ -99,7 +99,7 @@ window.play = (() => {
         t, icon: ui.ic,
         kit3d: async () => { await window.people.three(); return import('/app/k/home3d.js'); },
         people: () => (window.groups.get(id) || g).members.map((u) => ({
-          uid: u, name: nameOf(u, { uid: id }), look: window.KHome.look(u === me ? mine : last.looks?.[u] || K.looks.get(u)?.look),
+          uid: u, name: nameOf(u, { uid: id }), look: window.KHome.look(u === me ? mine : K.looks.get(u)?.look || last.looks?.[u]),
           // Pas vu depuis un jour : il dort
           away: u !== me && !!last.seen?.[u] && Date.now() - Date.parse(last.seen[u]) > 864e5,
         })),

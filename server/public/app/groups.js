@@ -8,11 +8,18 @@ window.groups = (() => {
   const path = (id) => `groups/${id}`;
   const gone = () => new Error('Ce groupe n’existe plus');
   let list = [];
+  const named = new Map();
 
   async function load() {
     const me = K.ses.uid;
     // Vide tant que la base ne connaît pas les groupes
     const l = await find('groups', 'members', me, 'ARRAY_CONTAINS').catch((e) => { if (e.status === 403) return []; throw e; });
+    // Mon nouveau pseudo, dans les groupes qui montrent encore l'ancien
+    const by = K.ses.me.pseudo;
+    for (const g of l) if (g.names[me] !== by && named.get(g.id) !== by) {
+      named.set(g.id, by);
+      commit([{ update: { name: `${NAME}/${path(g.id)}`, fields: { names: { mapValue: { fields: { [me]: { stringValue: by } } } } } }, updateMask: { fieldPaths: [`names.\`${me}\``] }, currentDocument: { exists: true } }]).catch(() => {});
+    }
     list = l.map((g) => ({ ...g, unread: g.unread.includes(me) })).sort((a, b) => Date.parse(b.last) - Date.parse(a.last));
     return list;
   }
@@ -206,6 +213,7 @@ window.groups = (() => {
         if (mine && u !== me) acts.push(['Retirer', 'x', () => menu(`@${g.names[u]}`, [['Retirer du groupe', () => again(() => remove(id, u), t(`@${g.names[u]} n’est plus dans le groupe`)), true]])]);
         const li = row(`@${g.names[u]}`, t(u === g.owner ? 'A créé le groupe' : u === me ? 'Toi' : f ? 'Ton ami' : 'Pas encore ton ami'), acts, true);
         if (f || u === me) window.people.portrait($('.av', li), u, g.names[u], (u === me ? window.grow.look : K.looks.get(u)?.look) || '{}');
+        else if (g.looks?.[u]) window.people.paint($('.av', li), g.looks[u]);
         return li;
       }));
       body.append(ui.button('btn wide', t('Écrire au groupe'), async () => { await p.close(); K.openChat(room(id)); }), ui.group(ui.line('Ajouter des gens', 'Tes amis, jusqu’à 20 personnes', () => invite(id), { icon: 'user-plus' }), ui.line('La maison du groupe', 'Plus vous parlez, plus vous gagnez de meubles', () => window.play.openHome(id), { icon: 'home' })), ui.head('Dans le groupe'), ul);
@@ -217,5 +225,5 @@ window.groups = (() => {
     }, () => { if (shown?.page === p) shown = null; });
     shown = { id, page: p };
   }
-  return { load, draw, page, invite, room, names, get: one, seen, deliver };
+  return { get all() { return list; }, load, draw, page, invite, room, names, get: one, seen, deliver };
 })();
