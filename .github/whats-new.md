@@ -12,4 +12,7 @@
 ### ✨ A sharper icon on Mac
 - Konvert's logo in the **menu bar** is redrawn for Retina screens
 
+### 🎁 Also new since this morning, with 2.7
+- **Record your screen** on Windows and Mac, **parties** with your group, a **new home** on your phone and a **New Year outfit** to win until January 6
+
 **Already using the extension?** Remove the old one, then add the new file below. The part to keep and the quality need **Konvert 2.8** on your computer.
