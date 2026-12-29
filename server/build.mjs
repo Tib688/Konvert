@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync, inflateSync, crc32 } from 'node:zlib';
 
-const REF = process.env.KONVERT_REF || 'v2.8.0';
+const REF = process.env.KONVERT_REF || 'v2.9.0';
 const TO = 'public/app/';
 async function home() {
   if (existsSync('../src/renderer/wardrobe.js')) return '..';

@@ -1,18 +1,24 @@
-## What's new in Konvert 2.8
+## What's new in Konvert 2.9
 
-### 🧩 Konvert, right inside YouTube, TikTok, Instagram and X
-- The **new browser extension** puts a **Konvert button next to Share**, drawn to match each site
-- It is also in the **⋯ menu** of YouTube and TikTok videos
-- On **Reddit, Vimeo, Dailymotion, Twitch, Facebook and Pinterest**, move your mouse over the video and the button appears
+### 🪟 A real Windows app
+- Konvert has its **own title bar and buttons** on Windows
+- **Right-click** opens Konvert's own menu: copy, paste, rename, reply and more
 
-### ✂️ Keep only the part you want
-- Pick the **start and the end** without leaving the video, by dragging, by typing the time, or with one click on "Here"
-- Choose **video or sound only**, and the **quality** or the **sound format**, in the same small menu
+### 👥 Groups that look like your friends
+- Give your group a **photo** (whoever created the group picks it)
+- Every message shows **who is talking**, with their picture and name
+- **Reactions wear your Konverto's look**: its colour, its hat, its outfit
 
-### ✨ A sharper icon on Mac
-- Konvert's logo in the **menu bar** is redrawn for Retina screens
+### 🎙️ Voice messages, in sync
+- The bar now **follows the voice** all the way to the end, even on messages you already sent
 
-### 🎁 Also new since this morning, with 2.7
-- **Record your screen** on Windows and Mac, **parties** with your group, a **new home** on your phone and a **New Year outfit** to win until January 6
+### ✏️ Rename while it downloads
+- Pick the file name **as soon as the download starts**, also for videos sent from the browser
 
-**Already using the extension?** Remove the old one, then add the new file below. The part to keep and the quality need **Konvert 2.8** on your computer.
+### 🧩 A Konvert button you can't miss on YouTube
+- The button now **shows its name** next to Share, and appears in tabs that were already open
+
+### 🎁 Also new today, with 2.8
+- The **browser extension** inside YouTube, TikTok, Instagram and X, with the part and the quality to keep
+
+**Already using the extension?** Remove the old one, then add the new file below.

@@ -2056,6 +2056,13 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.9.0': [
+      ['home', 'Une vraie appli sur Windows', 'Konvert a sa propre barre en haut de la fenêtre, et le clic droit ouvre un menu Konvert : copier, coller, renommer, répondre…'],
+      ['image', 'Une photo pour ton groupe', 'Celui qui a créé le groupe choisit sa photo. Et chaque message montre qui parle, avec sa photo et son nom.'],
+      ['ghost', 'Des réactions à ton image', 'Tes réactions portent la couleur, le chapeau et la tenue de ton Konverto.'],
+      ['mic', 'Des vocaux bien calés', 'La barre suit la voix jusqu’au bout, même sur les messages déjà envoyés.'],
+      ['pencil', 'Renomme sans attendre', 'Touche le crayon dès que le téléchargement démarre : le fichier prend ce nom à la fin.'],
+    ],
     '2.8.0': [
       ['download', 'Konvert dans YouTube, TikTok et Insta', 'Sur ordinateur, la nouvelle extension ajoute un bouton Konvert à côté de Partager, sur X, Reddit et d’autres sites aussi.'],
       ['scissors', 'Choisis le passage sur la page', 'Vidéo ou son, qualité, début et fin : tout se règle sans quitter la vidéo que tu regardes.'],

@@ -1,6 +1,16 @@
 // Konvert's interface in English and German. Keys are the French texts of the interface.
 // Patterns: {1}, {2}… stand for the parts that change (numbers, names).
-window.KV_LANG_DATA = {"words":{"Réduire":["Minimize","Minimieren"],"Agrandir":["Maximize","Maximieren"],"Couper":["Cut","Ausschneiden"],"Copier le texte":["Copy the text","Text kopieren"],
+window.KV_LANG_DATA = {"words":{"Une vraie appli sur Windows":["A real app on Windows","Eine echte App unter Windows"],
+"Konvert a sa propre barre en haut de la fenêtre, et le clic droit ouvre un menu Konvert : copier, coller, renommer, répondre…":["Konvert has its own bar at the top of the window, and right-click opens a Konvert menu: copy, paste, rename, reply…","Konvert hat oben im Fenster eine eigene Leiste, und ein Rechtsklick öffnet ein Konvert-Menü: kopieren, einfügen, umbenennen, antworten…"],
+"Une photo pour ton groupe":["A photo for your group","Ein Foto für deine Gruppe"],
+"Celui qui a créé le groupe choisit sa photo. Et chaque message montre qui parle, avec sa photo et son nom.":["Whoever created the group picks its photo. And every message shows who is talking, with their picture and name.","Wer die Gruppe erstellt hat, wählt ihr Foto. Und jede Nachricht zeigt mit Bild und Name, wer schreibt."],
+"Des réactions à ton image":["Reactions that look like you","Reaktionen in deinem Look"],
+"Tes réactions portent la couleur, le chapeau et la tenue de ton Konverto.":["Your reactions wear your Konverto’s colour, hat and outfit.","Deine Reaktionen tragen die Farbe, den Hut und das Outfit deines Konvertos."],
+"Des vocaux bien calés":["Voice messages in sync","Sprachnachrichten im Takt"],
+"La barre suit la voix jusqu’au bout, même sur les messages déjà envoyés.":["The bar follows the voice to the very end, even on messages already sent.","Der Balken folgt der Stimme bis zum Schluss, auch bei schon gesendeten Nachrichten."],
+"Renomme sans attendre":["Rename without waiting","Umbenennen ohne Warten"],
+"Touche le crayon dès que le téléchargement démarre : le fichier prend ce nom à la fin.":["Tap the pencil as soon as the download starts: the file gets that name at the end.","Tippe auf den Stift, sobald der Download startet: Die Datei bekommt am Ende diesen Namen."],
+"Réduire":["Minimize","Minimieren"],"Agrandir":["Maximize","Maximieren"],"Couper":["Cut","Ausschneiden"],"Copier le texte":["Copy the text","Text kopieren"],
 "La photo de groupe n’est pas encore ouverte. Réessaie un peu plus tard.":["Group photos aren’t open yet. Try again a little later.","Gruppenfotos sind noch nicht freigeschaltet. Versuch es etwas später noch mal."],
 "Changer la photo du groupe":["Change the group photo","Gruppenfoto ändern"],
 "Photo du groupe changée":["Group photo changed","Gruppenfoto geändert"],
