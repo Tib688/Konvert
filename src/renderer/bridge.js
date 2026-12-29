@@ -24,7 +24,8 @@
     resume: 'job:resume', playlist: 'playlist:list', libraryFav: 'library:fav', libraryFolder: 'library:folder', chooseSubs: 'dialog:subs', statBump: 'stats:bump',
     konvertoSave: 'konverto:save', konvertoPublish: 'konverto:publish', konvertoFace: 'konverto:face',
     announceGet: 'announce:get', announceSet: 'announce:set', report: 'report:send', reports: 'reports:list',
-    reportDelete: 'reports:delete', openFilesReady: 'open-files:ready', linkReady: 'link:ready', compact: 'window:compact',
+    reportDelete: 'reports:delete', openFilesReady: 'open-files:ready', linkReady: 'link:ready', compact: 'window:compact', minimize: 'window:minimize',
+    recordOptions: 'record:options', recordStart: 'record:start', recordOpen: 'record:open', recordStop: 'record:stop',
     stats: 'stats:get', showWindow: 'window:show', ytdlpStatus: 'ytdlp:status', ytdlpUpdate: 'ytdlp:update',
     allowMedia: 'media:allow', thumb: 'media:thumb', mediaUrl: 'media:url', mediaStrip: 'media:strip', mediaFrame: 'media:frame',
     rename: 'file:rename', startDrag: 'file:drag', libraryList: 'library:list', libraryAdd: 'library:add',
@@ -52,6 +53,7 @@
   api.onOpenFiles = on('open-files');
   api.onStats = on('stats');
   api.onTrayDownload = on('tray:download');
+  api.onTrayRecord = on('tray:record');
   api.onBackup = on('backup');
   api.onJob = on('job');
   api.onSetup = on('setup');

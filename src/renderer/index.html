@@ -30,7 +30,8 @@
     <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v2.5"/></symbol>
     <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M9 10v.01M15 10v.01M8.5 14a4.2 4.2 0 0 0 7 0"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4.5" y="6" width="15" height="13.5" rx="3"/><path d="M4.5 10.5h15M8.5 3.8v4M15.5 3.8v4"/></symbol>
+    <symbol id="i-record" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><circle cx="12" cy="10.5" r="2.5"/><path d="M8 21h8"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="4.5" y="6" width="15" height="13.5" rx="3"/><path d="M4.5 10.5h15M8.5 3.8v4M15.5 3.8v4"/></symbol>
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
     <symbol id="i-share" viewBox="0 0 24 24"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M6 12v6.5A1.5 1.5 0 0 0 7.5 20h9a1.5 1.5 0 0 0 1.5-1.5V12"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></symbol>
@@ -260,10 +261,16 @@
           <h1>Changer le format d’un fichier</h1><p>Une vidéo en GIF, un clip en MP3, un MOV en MP4. Tout se fait sur cet appareil</p>
         </header>
 
+        <div class="cv-from">
         <button id="dropzone" class="dropzone" type="button">
           <span class="drop-icon"><svg class="ic lg"><use href="#i-upload"/></svg></span>
           <span class="drop-text"><b>Dépose des vidéos ou des sons</b><span>ou clique pour les choisir</span></span>
         </button>
+        <button id="record-open" class="dropzone rec-open" type="button" hidden>
+          <span class="drop-icon"><svg class="ic lg"><use href="#i-record"/></svg></span>
+          <span class="drop-text"><b>Enregistre ton écran</b><span>puis coupe ou convertis la vidéo</span></span>
+        </button>
+        </div>
         <ul id="file-list" class="file-list"></ul>
 
         <div class="cols">
@@ -1189,6 +1196,17 @@
       <div class="modal-foot"><button class="btn primary" type="submit">Prévoir la soirée</button></div>
     </form>
   </div>
+  <div class="modal" id="record-modal" hidden>
+    <form class="modal-card poll-card" id="record-card" role="dialog" aria-modal="true" aria-labelledby="record-title">
+      <div class="modal-head"><h2 id="record-title">Enregistrer l’écran</h2><button class="icon-btn" id="record-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
+      <label class="field" id="rec-screen-row"><span>Écran</span><div class="select"><select id="rec-screen"></select><svg class="ic sm"><use href="#i-chevron"/></svg></div></label>
+      <label class="rec-row" id="rec-sound-row"><span><b>Son de l’ordinateur</b><small>La musique, le jeu ou la vidéo que tu montres</small></span><input type="checkbox" class="switch" id="rec-sound" /></label>
+      <label class="rec-row"><span><b>Micro</b><small>Ta voix pendant que tu montres</small></span><input type="checkbox" class="switch" id="rec-mic" /></label>
+      <p class="fr-meet-none" id="rec-hint"></p>
+      <div class="modal-foot"><button class="btn primary" type="submit">Commencer</button></div>
+    </form>
+  </div>
+  <div class="rec-bar" id="rec-bar" role="status" hidden><i class="rec-dot" aria-hidden="true"></i><span id="rec-text"></span><button class="btn ghost sm" id="rec-stop" type="button">Arrêter</button></div>
   <div class="modal" id="watch-modal" hidden>
     <div class="modal-card watch-card" id="watch-card" role="dialog" aria-modal="true" aria-labelledby="watch-title">
       <div class="modal-head"><h2 id="watch-title">Regarder ensemble</h2><button class="icon-btn" id="watch-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
@@ -1389,6 +1407,7 @@
   <script src="tune.js"></script>
   <script src="home.js"></script>
   <script src="qr.js"></script>
+  <script src="record.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

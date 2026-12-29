@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Konvert records your voice messages for your friends.</string>
+	<string>Konvert records your voice messages, and your voice in screen recordings if you turn it on.</string>
 </dict>
 </plist>

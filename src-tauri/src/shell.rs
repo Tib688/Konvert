@@ -111,12 +111,14 @@ fn tray_menu() -> tauri::Result<Menu<tauri::Wry>> {
     let a = app();
     let (line, _) = tray_status();
     let link = clipboard_link();
+    let recording = crate::record::running();
     let dl_label = crate::i18n::t(if link.is_empty() { "Télécharger le lien copié (aucun lien copié)" } else { "Télécharger le lien copié" });
     Menu::with_items(
         a,
         &[
             &MenuItem::with_id(a, "status", line, false, None::<&str>)?,
             &PredefinedMenuItem::separator(a)?,
+            &MenuItem::with_id(a, "record", crate::i18n::t(if recording { "Arrêter l’enregistrement" } else { "Enregistrer l’écran" }), true, None::<&str>)?,
             &MenuItem::with_id(a, "open", crate::i18n::t("Ouvrir Konvert"), true, None::<&str>)?,
             &MenuItem::with_id(a, "download", dl_label, !link.is_empty(), None::<&str>)?,
             &MenuItem::with_id(a, "folder", crate::i18n::t("Ouvrir le dossier Konvert"), true, None::<&str>)?,
@@ -145,8 +147,16 @@ pub fn create_tray() {
                 show_window();
                 let _ = app.emit("tray:download", link);
             }
+            "record" => {
+                // Stopping stays out of the way: the window would be in the last seconds of the video
+                if !crate::record::running() {
+                    show_window();
+                }
+                let _ = app.emit("tray:record", crate::record::running());
+            }
             "folder" => open_output(),
             "quit" => {
+                crate::record::leave();
                 crate::jobs::kill_all();
                 app.exit(0);
             }
@@ -177,10 +187,12 @@ pub fn update_tray() {
     let (line, pct) = tray_status();
     let _ = t.set_tooltip(Some(format!("Konvert · {line}")));
     // Mac: the percentage shows next to the icon while working
-    if IS_MAC {
+    if IS_MAC && crate::record::running() {
+        let _ = t.set_title(Some(" REC"));
+    } else if IS_MAC {
         let _ = t.set_title(if pct.is_some() && !active_jobs().is_empty() { Some(format!(" {} %", pct.unwrap())) } else { None });
     }
-    let key = format!("{line}|{}", clipboard_link().is_empty());
+    let key = format!("{line}|{}|{}", clipboard_link().is_empty(), crate::record::running());
     let mut last = TRAY_LINE.lock().unwrap();
     if *last != key {
         *last = key;

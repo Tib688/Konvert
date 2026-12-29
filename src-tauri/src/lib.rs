@@ -15,6 +15,7 @@ mod jobs;
 mod links;
 mod media;
 mod oauth;
+mod record;
 mod secret;
 mod shell;
 mod tools;
@@ -54,7 +55,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())
         .register_uri_scheme_protocol("kfile", |_ctx, req| shell::kfile(req))
-        .invoke_handler(tauri::generate_handler![commands::call, transfer::send_chunk, transfer::recv_chunk])
+        .invoke_handler(tauri::generate_handler![commands::call, transfer::send_chunk, transfer::recv_chunk, record::record_chunk])
         .on_page_load(|webview, payload| {
             if payload.event() == PageLoadEvent::Finished {
                 let _ = webview.window().show();
@@ -147,6 +148,7 @@ pub fn run() {
                     let _ = w.hide();
                 }
             } else {
+                record::leave();
                 jobs::kill_all();
             }
         }

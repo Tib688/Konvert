@@ -82,6 +82,17 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             shell::show_window();
             Value::Null
         }
+        "window:minimize" => {
+            #[cfg(desktop)]
+            if let Some(w) = shell::window() {
+                let _ = w.minimize();
+            }
+            Value::Null
+        }
+        "record:options" => crate::record::options().await,
+        "record:start" => attempt(crate::record::start(a(0)).await),
+        "record:open" => attempt(crate::record::open(&s0)),
+        "record:stop" => attempt(crate::record::stop().await),
         "window:compact" => json!(shell::compact(truthy(args.first()))),
         "open-files:ready" => media::open_files_ready(),
         "link:ready" => crate::links::ready(),

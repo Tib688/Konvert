@@ -14,6 +14,9 @@ pub fn lang() -> &'static str {
 const TEXTS: &[(&str, &str, &str)] = &[
     ("Ouvrir Konvert", "Open Konvert", "Konvert öffnen"),
     ("Ouvrir le dossier Konvert", "Open the Konvert folder", "Konvert-Ordner öffnen"),
+    ("Enregistrer l’écran", "Record the screen", "Bildschirm aufnehmen"),
+    ("Arrêter l’enregistrement", "Stop recording", "Aufnahme beenden"),
+    ("Enregistrement", "Recording", "Aufnahme"),
     ("Quitter Konvert", "Quit Konvert", "Konvert beenden"),
     ("Télécharger le lien copié", "Download the copied link", "Kopierten Link herunterladen"),
     ("Télécharger le lien copié (aucun lien copié)", "Download the copied link (no link copied)", "Kopierten Link herunterladen (kein Link kopiert)"),

@@ -711,6 +711,7 @@
     updateConvertOptions();
   }
 
+  const recorder = window.KRecord({ k, $, toast, show: (id) => show(id), close: (id) => closeModal(id), done: (path) => { if (document.body.classList.contains('compact')) toggleCompact(false); addFiles([path]); } });
   $('#dropzone').addEventListener('click', async () => addFiles(await k.chooseFiles()));
 
   // Fichiers lâchés sur l'icône de Konvert : direction Convertir
@@ -2715,6 +2716,7 @@
     return [
       { group: 'Faire', label: 'Télécharger le lien copié', ic: 'clipboard', words: 'coller presse-papiers', run: async () => { showView('download'); $('#paste').click(); setTimeout(() => urlInput.value.trim() && startDownloads(), 120); } },
       { group: 'Faire', label: 'Choisir des fichiers à convertir', ic: 'upload', words: 'ouvrir fichier', run: () => { showView('convert'); $('#dropzone').click(); } },
+      ...(recorder.can ? [{ group: 'Faire', label: 'Enregistrer l’écran', ic: 'record', words: 'capture filmer video ecran', run: () => recorder.ask() }] : []),
       { group: 'Faire', label: 'Ouvrir le dossier Konvert', ic: 'folder', words: 'téléchargements finder explorateur', run: () => run(k.openOutput()) },
       go('download', 'Télécharger', 'download', `${mod}1`),
       go('convert', 'Convertir', 'convert', `${mod}2`),
@@ -5382,7 +5384,7 @@
   $('#chat-close').addEventListener('click', closeChat);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || document.fullscreenElement) return;
-    const top = ['#emote-modal', '#poll-modal', '#party-modal', '#watch-modal', '#tune-modal', '#game-modal', '#add-modal', '#sticker-modal', '#qr-modal'].find((id) => !$(id).hidden);
+    const top = ['#record-modal', '#emote-modal', '#poll-modal', '#party-modal', '#watch-modal', '#tune-modal', '#game-modal', '#add-modal', '#sticker-modal', '#qr-modal'].find((id) => !$(id).hidden);
     if (top) closeModal(top); else if (house) closeHome(); else if (!$('#pic-modal').hidden) closePic(); else if (!$('#album-modal').hidden) closeAlbum(); else if (moods) closeMoods(); else if (rec) recDrop(); else if (editing || replyTo) { setReply(null); growChat(); } else if (group) closeGroup(); else if (chat) closeChat(); else if (shown) closeProfile();
   });
 
