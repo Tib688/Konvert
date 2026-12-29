@@ -27,13 +27,15 @@ async function bot(path, body) {
     if (r.status === 429 && d.retry_after < 20 && !d.global) { await wait(d.retry_after * 1000 + 250); continue; }
     // Messages fermés, bot bloqué ou pas ajouté : on passe à la personne suivante
     if ([50007, 50278].includes(d.code)) return null;
-    // Tout le reste (jeton faux, Discord qui freine) arrête l'envoi du jour
+    // Tout le reste (jeton faux, Discord qui freine) arrête l'envoi
     const e = new Error(`Discord : ${r.status} ${d.code || ''}`);
     e.stop = true;
+    e.again = [401, 429].includes(r.status); // pas la faute de cette personne : on lui écrira plus tard
     throw e;
   }
   const e = new Error('Discord : trop de demandes');
   e.stop = true;
+  e.again = true;
   throw e;
 }
 

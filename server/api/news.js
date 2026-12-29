@@ -1,5 +1,5 @@
 // Le bot Konvert écrit sur Discord aux personnes connectées avec Discord, ou qui l'ont relié dans les réglages, quand une nouvelle version sort.
-// Vercel appelle cette adresse une fois par jour (vercel.json). Rien ne part :
+// Vercel appelle cette adresse toutes les dix minutes (vercel.json). Rien ne part :
 //   - si la personne a coupé « Nouveautés sur Discord » dans les réglages de Konvert ;
 //   - si elle a déjà reçu cette version, ou si elle a créé son compte après la sortie.
 // Variables d'environnement de Vercel, jamais dans ce fichier :
@@ -11,7 +11,7 @@ const { newsMessage } = require('../lib/guild');
 const { changelog, latest } = require('../lib/release');
 
 const PAUSE = Number(process.env.NEWS_PAUSE ?? 1500); // entre deux personnes
-const TIME = 240000; // le reste attend le lendemain
+const TIME = 240000; // le reste attend le passage suivant ; moins que l'écart entre deux passages
 const FRESH = 7 * 864e5; // une version plus vieille n'est plus une nouveauté
 
 function allowed(req) {
@@ -57,16 +57,27 @@ module.exports = async (req, res) => {
       components: [{ type: 1, components: [{ type: 2, style: 5, label: 'Get the update', url: rel.html_url }] }],
       allowed_mentions: { parse: [] },
     };
-    // Rend faux quand le temps est écoulé : la suite partira le lendemain
+    // Rend faux quand le temps est écoulé : la suite partira au passage suivant
     const tell = async (id, since, mark, wants) => {
       if (Date.now() - start > TIME) { count.left = true; return false; }
       // La trace est au nom du compte Discord : une seule fois, même relié à deux comptes Konvert
       const seen = `botsent/discord:${id}`;
-      if (!/^\d{5,25}$/.test(id) || since > out || (await db.get(seen))?.version === version || !(await wants())) return true;
+      if (!/^\d{5,25}$/.test(id) || since > out) return true;
+      const old = (await db.get(seen))?.version || '';
+      if (old === version || !(await wants())) return true;
       // Noté avant l'envoi : mieux vaut un message manqué qu'un message en double
       await db.set(seen, { version });
       await db.set('bot/news', { version, done: '0', after: mark });
-      (await write(id, message)) ? count.sent++ : count.closed++;
+      try {
+        (await write(id, message)) ? count.sent++ : count.closed++;
+      } catch (e) {
+        // Discord a refusé le bot lui-même : rien n'est arrivé, cette personne sera la première au passage suivant
+        if (e.again) {
+          await db.set(seen, { version: old });
+          await db.set('bot/news', { version, done: '0', after });
+        }
+        throw e;
+      }
       await wait(PAUSE);
       return true;
     };
