@@ -208,6 +208,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "account:reset" => attempt(acc(account::reset_password(&s0).await)),
         "account:pseudo" => attempt(acc(account::check_pseudo_free(&s0).await)),
         "konverto:publish" => attempt(acc(account::publish_look(&a(0)).await).map(|ok| json!({ "ok": ok }))),
+        "konverto:face" => attempt(acc(account::social::face(args.first().and_then(|v| v.as_str())).await)),
         "friends:state" => attempt(acc(account::friends_state(truthy(args.first())).await)),
         "friends:add" => attempt(acc(account::friend_add(&s0).await)),
         "friends:accept" => attempt(acc(account::friend_accept(&s0).await).map(|_| json!(true))),

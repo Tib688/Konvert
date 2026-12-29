@@ -785,6 +785,20 @@ pub async fn save_put(owner: &str, data: &str, pc: &str, time: Option<&str>) -> 
 
 /* ---------- News on Discord ---------- */
 
+/// My Konverto for the /konverto command on Discord. Without an image: only asks whether this
+/// account is linked to a Discord account, so that nothing is sent otherwise.
+pub async fn face(image: Option<&str>) -> R<Value> {
+    load();
+    if uid().is_empty() {
+        return Ok(json!({ "linked": false }));
+    }
+    let mut body = json!({ "idToken": token().await? });
+    if let Some(image) = image {
+        body["image"] = json!(image);
+    }
+    Ok(crate::oauth::ask_server(&format!("{}/api/face", CONFIG.auth_server), body, "Konvert").await?)
+}
+
 /// Does the Konvert bot write to me on Discord at each new version? On until turned off.
 /// `on`: the new choice, or None to read it. Null for accounts that did not come from Discord.
 pub async fn discord_news(on: Option<bool>) -> R<Value> {

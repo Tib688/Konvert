@@ -22,7 +22,7 @@
     showItem: 'shell:showItem', openPath: 'shell:openPath', openOutput: 'shell:openOutput',
     download: 'download:start', convert: 'convert:start', cancel: 'job:cancel', pause: 'job:pause',
     resume: 'job:resume', playlist: 'playlist:list', libraryFav: 'library:fav', libraryFolder: 'library:folder', chooseSubs: 'dialog:subs', statBump: 'stats:bump',
-    konvertoSave: 'konverto:save', konvertoPublish: 'konverto:publish',
+    konvertoSave: 'konverto:save', konvertoPublish: 'konverto:publish', konvertoFace: 'konverto:face',
     announceGet: 'announce:get', announceSet: 'announce:set', report: 'report:send', reports: 'reports:list',
     reportDelete: 'reports:delete', openFilesReady: 'open-files:ready', linkReady: 'link:ready', compact: 'window:compact',
     stats: 'stats:get', showWindow: 'window:show', ytdlpStatus: 'ytdlp:status', ytdlpUpdate: 'ytdlp:update',

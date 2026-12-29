@@ -156,6 +156,22 @@ window.grow = (() => {
     const text = JSON.stringify(doc);
     if (text !== shown) try { await commit([put(`looks/${K.ses.uid}`, doc)]); shown = text; } catch { return; /* la prochaine fois */ }
     dressGroups();
+    sendFace(text);
+  }
+  // Pour /konverto sur Discord : l'image de mon Konverto, seulement si mon compte est relié à Discord
+  let linked = null;
+  let sending = false;
+  async function sendFace(doc) {
+    const text = JSON.stringify([K.ses.uid, doc, new Date().toDateString()]);
+    if (sending || linked === false || localStorage.konvertFace === text) return;
+    sending = true;
+    try {
+      const idToken = await K.token();
+      linked ??= (await K.ask('/api/face', { idToken })).linked;
+      if (!linked) return;
+      const image = await three().then((D) => D.renderLook(look, 480));
+      if ((await K.ask('/api/face', { idToken, image })).linked) localStorage.konvertFace = text;
+    } catch { /* la prochaine fois */ } finally { sending = false; }
   }
   // Dans un groupe, tout le monde n'est pas ami : ma tenue y est notée aussi
   const dressed = new Map();

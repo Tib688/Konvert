@@ -1699,7 +1699,7 @@
   $('#open-out-2').addEventListener('click', () => run(k.openOutput()));
   // Nouveautés envoyées par le bot Discord : un interrupteur pour les comptes Discord,
   // un bouton pour relier Discord avec les autres comptes
-  const DISCORD_SUB = 'Le bot Konvert t’écrit quand une nouvelle version sort, avec ce qui change';
+  const DISCORD_SUB = 'Le bot Konvert t’écrit quand une nouvelle version sort. Sur notre serveur, ton niveau te donne un rôle et /konverto montre ton Konverto';
   let discordWait = false;
   let discordOn = false;
   function paintDiscordLink(d) {
@@ -1732,6 +1732,7 @@
     if (discordOn) {
       const r = await k.discordLink('off');
       if (r?.error) return toast(r.error, 'err');
+      newFace();
       return paintDiscordLink(r);
     }
     discordWait = true;
@@ -1740,6 +1741,7 @@
     discordWait = false;
     paintDiscordLink(r);
     if (r?.error) { if (r.error !== KV.t('Connexion annulée') && r.error !== 'Connexion annulée') toast(r.error, 'err'); return; }
+    newFace();
     toast(r.open === false ? 'Discord est relié. Ajoute le bot pour qu’il puisse t’écrire.' : 'Discord est relié : regarde tes messages privés', 'ok');
   });
   $('#set-discord').addEventListener('change', async (e) => {
@@ -3696,6 +3698,32 @@
       shownLook = text;
     }
     dressGroups();
+    sendFace(me, d);
+  }
+  // Pour /konverto sur Discord : l'image de mon Konverto, seulement si mon compte est relié à Discord.
+  // Une fois par jour, ou dès qu'il change : le bot met aussi mon rôle de niveau à jour à ce moment-là
+  let faceLinked = null;
+  let faceBusy = false;
+  async function sendFace(me, d) {
+    const text = JSON.stringify([me, d, new Date().toDateString()]);
+    if (faceBusy || faceLinked === false || localStorage.konvertFace === text) return;
+    faceBusy = true;
+    try {
+      if (faceLinked === null) {
+        const r = await k.konvertoFace();
+        if (typeof r?.linked !== 'boolean') return; // à la prochaine synchro
+        faceLinked = r.linked;
+      }
+      if (!faceLinked) return;
+      const r = await k.konvertoFace(await whenK3D().then((K) => K.renderLook(d.look, 480)));
+      if (r?.linked) localStorage.konvertFace = text;
+    } catch { /* à la prochaine synchro */ } finally { faceBusy = false; }
+  }
+  // Discord vient d'être relié ou retiré
+  function newFace() {
+    faceLinked = null;
+    localStorage.removeItem('konvertFace');
+    publishLookSoon(500);
   }
   // Dans un groupe, tout le monde n'est pas ami : ma tenue y est notée aussi
   const dressed = new Map();

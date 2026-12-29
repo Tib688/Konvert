@@ -6,6 +6,7 @@
 //   DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_BOT_TOKEN, FIREBASE_SERVICE_ACCOUNT (le fichier JSON de la clé, en entier)
 const { customToken, openStore } = require('../lib/firebase');
 const { REDIRECT, whoIs, write } = require('../lib/discord');
+const { give } = require('../lib/levels');
 
 const AUTH = process.env.AUTH_URL || 'https://identitytoolkit.googleapis.com/v1';
 const KEY = 'AIzaSyAmxn3CwAJI51TSnSxEA2w5ZMeD8gaj4bI'; // clé publique du projet, la même que dans l'app
@@ -23,14 +24,22 @@ async function link({ idToken, code, off, lang }, res) {
   const db = await openStore();
   const had = await db.find('botlinks', 'uid', me);
   if (off) {
-    for (const l of had) await db.take(`botlinks/${l.id}`);
+    const home = had.length && (await db.get('bot/server'));
+    for (const l of had) {
+      await db.take(`botlinks/${l.id}`);
+      await give(home, l.id, 0).catch((e) => console.error('rôle de niveau', e.message));
+    }
+    await db.take(`botfaces/${me}`); // l'image de /konverto part avec
     return res.status(200).json({ linked: false });
   }
   if (!code) return res.status(200).json({ linked: had.length > 0, name: had[0]?.name || '' });
   const { user, status, error } = await whoIs(code);
   if (!user) return res.status(status).json({ error });
   if (!/^\d{5,25}$/.test(user.id)) return res.status(502).json({ error: 'Discord ne répond pas pour le moment. Réessaie dans un moment.' });
-  for (const l of had) if (l.id !== user.id) await db.take(`botlinks/${l.id}`);
+  for (const l of had) if (l.id !== user.id) {
+    await db.take(`botlinks/${l.id}`);
+    await give(await db.get('bot/server'), l.id, 0).catch((e) => console.error('rôle de niveau', e.message));
+  }
   const name = String(user.username || '').slice(0, 60);
   await db.set(`botlinks/${user.id}`, { uid: me, name, since: had.find((l) => l.id === user.id)?.since || String(Date.now()) });
   // Un premier message : la personne voit tout de suite si le bot peut lui écrire
