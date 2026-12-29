@@ -2056,7 +2056,7 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
-    '2.9.0': [
+    '2.8.1': [
       ['home', 'Une vraie appli sur Windows', 'Konvert a sa propre barre en haut de la fenêtre, et le clic droit ouvre un menu Konvert : copier, coller, renommer, répondre…'],
       ['image', 'Une photo pour ton groupe', 'Celui qui a créé le groupe choisit sa photo. Et chaque message montre qui parle, avec sa photo et son nom.'],
       ['ghost', 'Des réactions à ton image', 'Tes réactions portent la couleur, le chapeau et la tenue de ton Konverto.'],

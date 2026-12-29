@@ -1,4 +1,4 @@
-## What's new in Konvert 2.9
+## What's new in Konvert 2.8.1
 
 ### 🪟 A real Windows app
 - Konvert has its **own title bar and buttons** on Windows
