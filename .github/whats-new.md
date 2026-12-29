@@ -1,31 +1,15 @@
-## What's new in Konvert 2.7
+## What's new in Konvert 2.8
 
-### 🎥 Record your screen
-- On **Windows and Mac**, open **Convert** and choose **Record your screen**
-- Add the **sound of your computer** and **your voice** if you want them
-- When you stop, the video is **ready to cut or convert**
+### 🧩 Konvert, right inside YouTube, TikTok, Instagram and X
+- The **new browser extension** puts a **Konvert button next to Share**, drawn to match each site
+- It is also in the **⋯ menu** of YouTube and TikTok videos
+- On **Reddit, Vimeo, Dailymotion, Twitch, Facebook and Pinterest**, move your mouse over the video and the button appears
 
-### 📱 A new home on your phone
-- Open Konvert and **your own Konverto** is there, in its outfit, with everything you need to paste a link
-- On Android, **the app icon takes your color**: pick one in **Settings**, and the icon changes when you leave Konvert
-- On iPhone, the **liquid glass** is brand new and stays smooth even when you slide slowly, and you can **pick the color of the icon** when you add Konvert to your Home Screen
+### ✂️ Keep only the part you want
+- Pick the **start and the end** without leaving the video, by dragging, by typing the time, or with one click on "Here"
+- Choose **video or sound only**, and the **quality** or the **sound format**, in the same small menu
 
-### 🍿 Plan a party with your group
-- "Movie on Saturday, 9 pm": pick a name, a day and a time in any group
-- Everyone answers, the **countdown** starts, and the group gets a **reminder** just before and when it begins
+### ✨ A sharper icon on Mac
+- Konvert's logo in the **menu bar** is redrawn for Retina screens
 
-### 🎆 Seasonal outfits
-- A few times a year, a **special outfit** can be won for only a few days
-- **New Year is on right now**, until January 6: open Konvert on 3 different days to win it
-
-### 🏅 Your level on Discord
-- Link your Discord in **Settings** and your Konvert level gives you **a role on our server**
-- Type **/konverto** there to show **your Konverto and your level**
-
-### 💬 Join us
-- A new button in **Help** and **Settings** takes you straight to the **Konvert Discord**
-
-### 🔒 Stronger security
-- This is an **important security update**: we recommend that everyone installs it
-
-To plan a party together, **everyone in the group needs Konvert 2.7**.
+**Already using the extension?** Remove the old one, then add the new file below. The part to keep and the quality need **Konvert 2.8** on your computer.

@@ -2046,6 +2046,11 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.8.0': [
+      ['download', 'Konvert dans YouTube, TikTok et Insta', 'Sur ordinateur, la nouvelle extension ajoute un bouton Konvert à côté de Partager, sur X, Reddit et d’autres sites aussi.'],
+      ['scissors', 'Choisis le passage sur la page', 'Vidéo ou son, qualité, début et fin : tout se règle sans quitter la vidéo que tu regardes.'],
+      ['spark', 'Une icône plus nette sur Mac', 'Le logo de Konvert dans la barre des menus est redessiné pour les écrans Retina.'],
+    ],
     '2.7.0': [
       ['film', 'Enregistre ton écran', 'Sur ordinateur, dans Convertir : filme l’écran avec le son et ta voix, puis coupe ou convertis la vidéo aussitôt.'],
       ['ghost', 'Un nouvel accueil sur téléphone', 'Ton Konverto t’attend avec sa tenue, et l’icône de l’app prend la couleur choisie dans les réglages. Sur Android, elle change quand tu quittes Konvert.'],
