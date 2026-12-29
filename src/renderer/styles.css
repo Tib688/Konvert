@@ -1794,3 +1794,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .chat-mark { height: 28px; border-radius: 14px; }
 .chat-mark img { width: 24px; height: 24px; }
 .chat-msg.named:has(.chat-marks) > .chat-face { margin-bottom: 24px; }
+/* Un nom ou un bouton long n'élargit pas la fenêtre du groupe */
+#group-modal { grid-template-columns: minmax(0, 1fr); }
+#group-modal .group-card { justify-self: center; min-width: 0; box-sizing: border-box; }
+@media (max-width: 480px) { #group-modal { padding: 16px; } .group-card .gr-end .btn { flex: 1 1 auto; justify-content: center; } }
