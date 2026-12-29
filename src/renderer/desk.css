@@ -1,7 +1,7 @@
 /* ============ Konvert sur ordinateur ============ */
 /* body.desk : fenêtre large d'un ordinateur (posé par renderer.js). Le téléphone et la petite fenêtre gardent styles.css. */
 
-.ms-rail, .ms-dock, .chat-face, #chat-sub { display: none; }
+.ms-rail, .ms-dock, #chat-sub { display: none; }
 .chat-names { display: flex; flex-direction: column; min-width: 0; text-align: left; }
 
 /* ---------- La page Amis : la liste à gauche, la discussion à côté ---------- */
