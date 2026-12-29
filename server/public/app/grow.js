@@ -62,8 +62,10 @@ window.grow = (() => {
     const won = levelled();
     const now = Date.now();
     for (const x of won) { d.trophies[x.id] = now; if (W.ITEMS[x.reward]) fresh.push(x.reward); }
-    const season = Object.keys(W.ITEMS).filter((id) => W.ITEMS[id].season === new Date().getMonth());
-    d.seasonal = [...new Set([...(d.seasonal || []), ...season])];
+    // L'habit du mois, et celui de l'événement en cours : une fois gagnés, ils restent
+    const season = W.seasonal(d.stats.days).filter((id) => !(d.seasonal || []).includes(id));
+    d.seasonal = [...(d.seasonal || []), ...season];
+    fresh.push(...season);
 
     const { wk, ws } = week();
     const did = wk.challenges.filter((c) => !ws.done[c.id] && c.value(d.stats, ws.base, wk.start) >= c.goal);
@@ -88,6 +90,8 @@ window.grow = (() => {
       const says = won.length > 2 ? [t(`${won.length} succès débloqués grâce à ce que tu as déjà fait !`)] : won.map((x) => `${t('Succès débloqué')} : ${t(x.name)}`);
       if (all) says.push(t('Semaine réussie !'));
       else says.push(...did.map((c) => t(`Défi de la semaine réussi : ${c.desc} · +${W.WEEKLY_XP} XP`)));
+      const party = season.find((id) => W.ITEMS[id].event);
+      if (party) says.push(`${t('Habit de saison gagné')} : ${t(W.ITEMS[party].name)}`);
       if (fire.length) says.push(t(`${run.n} jours d’affilée : Konverto a un nouvel habit de feu`));
       if (left() > had) says.push(t(left() === 1 ? 'Un coffre surprise t’attend dans le Hall of Fame' : `${left()} coffres surprises t’attendent dans le Hall of Fame`));
       says.forEach((s, i) => setTimeout(() => toast(s), i * 2600));
@@ -279,6 +283,24 @@ window.grow = (() => {
       }));
       fire.append(flame, fw, dots);
 
+      const ev = W.event();
+      const got = items().has(ev.item);
+      const season = el('div', 'card season');
+      const prize1 = el('span', 'season-prize', got ? undefined : '?');
+      if (got) three().then((D) => D.itemThumb(ev.item, W.slotOf(ev.item), look.accent)).then((src) => { const i = el('img'); i.alt = ''; i.src = src; prize1.append(i); }, () => {});
+      const sw = el('div');
+      const wait1 = Math.ceil((ev.starts - Date.now()) / 864e5);
+      const h1 = Math.max(0, Math.floor((ev.ends - Date.now()) / 36e5));
+      sw.append(el('b', '', t(ev.on ? ev.name : 'Habit de saison')), el('span', 'small', !ev.on ? `${t(ev.name)} : ${t(wait1 > 1 ? `dans ${wait1} jours` : 'demain')}`
+        : got ? t('Gagné ! Il est dans ta garde-robe') : t(`Ouvre Konvert ${ev.days} jours différents pour gagner l’habit. Fin dans ${h1 >= 24 ? `${Math.floor(h1 / 24)} j ${h1 % 24} h` : h1 ? `${h1} h` : 'moins d’une heure'}`)));
+      season.append(prize1, sw);
+      if (ev.on) {
+        const n1 = W.eventDays(d.stats.days, ev);
+        const ol = el('ol');
+        ol.append(...Array.from({ length: ev.days }, (_, i) => { const li = el('li', i < n1 || got ? 'on' : '', i < n1 || got ? undefined : String(i + 1)); if (i < n1 || got) li.innerHTML = ic('check'); return li; }));
+        season.append(ol);
+      }
+
       const { wk, ws } = week();
       const hours = Math.max(0, Math.floor((wk.ends - Date.now()) / 36e5));
       const time = hours >= 24 ? `${Math.floor(hours / 24)} j ${hours % 24} h` : hours ? `${hours} h` : 'moins d’une heure';
@@ -317,7 +339,7 @@ window.grow = (() => {
         li.append(w);
         return li;
       }));
-      body.append(top, chest, fire, ui.head('Défis de la semaine'), ui.note(`Nouveaux défis dans ${time}`), list, prize, ui.head(`${t('Succès')} · ${fame.done.length} / ${W.TROPHIES.length}`), chips, grid);
+      body.append(top, chest, fire, season, ui.head('Défis de la semaine'), ui.note(`Nouveaux défis dans ${time}`), list, prize, ui.head(`${t('Succès')} · ${fame.done.length} / ${W.TROPHIES.length}`), chips, grid);
     }, () => { page = null; });
     syncNow();
   }

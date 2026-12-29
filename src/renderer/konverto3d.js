@@ -82,7 +82,7 @@ const onBody = (y, ang = 0, out = 0) => {
 };
 /* ---------- Les habits ----------
    Chaque habit va dans une case : tête, visage, cou, dos, oreilles ou effet. */
-const HIDES_ANTENNA = ['party', 'wizard', 'santa', 'witch', 'nightcap', 'tophat', 'propeller'];
+const HIDES_ANTENNA = ['party', 'wizard', 'santa', 'witch', 'nightcap', 'tophat', 'propeller', 'strawhat'];
 function bentCone(color, { r = 0.5, h = 1, bend = 0.5, tex = null } = {}) {
   // Un bonnet qui retombe : un cône lisse dont la pointe se courbe sur le côté
   const g = new THREE.Group();
@@ -390,6 +390,103 @@ const BUILDERS = {
     g.add(front);
     return g;
   },
+  // Habits des événements de l'année
+  fireworks() {
+    const g = new THREE.Group();
+    const cols = ['#c6f542', '#ffd23f', '#5cc8ff', '#ff5f6d', '#ffffff'];
+    [[-1.02, 2.02, -0.15, 0.4], [0.98, 2.2, -0.25, 0.46], [-0.62, 2.72, -0.35, 0.34], [1.12, 1.32, 0.1, 0.27], [-1.14, 1.12, 0.15, 0.25]].forEach(([x, y, z, r], i) => {
+      const b = new THREE.Group();
+      const m = new THREE.MeshBasicMaterial({ color: cols[i], transparent: true, toneMapped: false });
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * TAU;
+        const [near, far] = k % 2 ? [0.3, 0.72] : [0.38, 1];
+        const mid = ((near + far) / 2) * r;
+        b.add(mesh(new THREE.CapsuleGeometry(0.014, (far - near) * r, 3, 8), m, [Math.cos(a) * mid, Math.sin(a) * mid, 0], [0, 0, a - Math.PI / 2]));
+        b.add(mesh(new THREE.SphereGeometry(0.026, 10, 8), m, [Math.cos(a) * far * r, Math.sin(a) * far * r, 0]));
+      }
+      b.position.set(x, y, z);
+      b.userData.burst = i * 0.23;
+      g.add(b);
+    });
+    return g;
+  },
+  loveballs() {
+    const geo = new THREE.ExtrudeGeometry(heartShape(), { depth: 0.05, bevelEnabled: true, bevelSize: 0.025, bevelThickness: 0.03, bevelSegments: 5, curveSegments: 16 });
+    geo.center();
+    const m = [mat(0xe5383b, { roughness: 0.25 }), mat(0xff6b6b, { roughness: 0.25 }), mat(0xffffff, { roughness: 0.3 })];
+    return flock(9, 1.1, (i) => mesh(geo, m[i % 3], [0, 0, 0], null, 0.75 + (i % 3) * 0.2));
+  },
+  bats() {
+    const s = new THREE.Shape();
+    s.moveTo(0, 0.05);
+    s.quadraticCurveTo(0.1, 0.16, 0.3, 0.13);
+    s.quadraticCurveTo(0.24, 0.05, 0.25, -0.04);
+    s.quadraticCurveTo(0.17, 0.02, 0.13, -0.07);
+    s.quadraticCurveTo(0.07, 0, 0, -0.06);
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 0.012, bevelEnabled: true, bevelSize: 0.006, bevelThickness: 0.006, bevelSegments: 2 });
+    const m = mat(0x5b3f9e, { roughness: 0.5, side: THREE.DoubleSide });
+    const eye = new THREE.MeshBasicMaterial({ color: 0xffd23f });
+    return flock(7, 1.1, (i) => {
+      const b = new THREE.Group();
+      for (const side of [-1, 1]) { const w = mesh(geo, m, [0, 0, 0], null, [side, 1, 1]); w.userData.beat = side; b.add(w); }
+      b.add(mesh(new THREE.SphereGeometry(0.055, 16, 12), m, [0, 0, 0.01], null, [0.9, 1.25, 0.9]));
+      for (const side of [-1, 1]) { b.add(mesh(new THREE.ConeGeometry(0.02, 0.06, 8), m, [side * 0.028, 0.08, 0.01])); b.add(mesh(new THREE.SphereGeometry(0.011, 8, 6), eye, [side * 0.02, 0.022, 0.057])); }
+      b.scale.setScalar(0.95 + (i % 3) * 0.2);
+      return b;
+    });
+  },
+  bunny() {
+    const g = new THREE.Group();
+    const fur = mat(0xf4f1ec, { roughness: 0.9, clearcoat: 0 });
+    const inside = mat(0xe8b9a6, { roughness: 0.9, clearcoat: 0 });
+    for (const s of [-1, 1]) {
+      const ear = new THREE.Group();
+      ear.add(mesh(new THREE.SphereGeometry(0.16, 28, 24), fur, [0, 0.42, 0], null, [0.85, 2.9, 0.5]));
+      ear.add(mesh(new THREE.SphereGeometry(0.11, 24, 20), inside, [0, 0.4, 0.05], null, [0.75, 3, 0.4]));
+      ear.position.set(s * 0.27, 0.05, 0);
+      ear.rotation.set(-0.08, 0, s > 0 ? -0.38 : 0.12);
+      g.add(ear);
+    }
+    g.add(mesh(new THREE.TorusGeometry(0.5, 0.045, 14, 56), mat(0x2a2d36), [0, 0, 0], [Math.PI / 2, 0, 0]));
+    g.position.y = 1.77;
+    return g;
+  },
+  strawhat(acc) {
+    const g = new THREE.Group();
+    const weave = canvasTex(256, 256, (c, w, h) => {
+      c.fillStyle = '#e6c477';
+      c.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) {
+        c.fillStyle = ((x + y) / 16) % 2 ? '#d9b260' : '#f0d391';
+        c.fillRect(x + 1, y + 1, 14, 14);
+      }
+    });
+    weave.wrapS = weave.wrapT = THREE.RepeatWrapping;
+    weave.repeat.set(6, 2);
+    const straw = mat(0xffffff, { map: weave, roughness: 0.95, clearcoat: 0, side: THREE.DoubleSide });
+    // Le bord descend un peu, puis la calotte s'arrondit
+    const line = [[1.02, -0.09], [0.98, -0.06], [0.78, -0.01], [0.56, 0.02], [0.52, 0.05], [0.5, 0.2], [0.46, 0.34], [0.36, 0.42], [0.18, 0.45], [0.001, 0.455]];
+    g.add(mesh(new THREE.LatheGeometry(line.map(([x, y]) => new THREE.Vector2(x, y)), 72), straw));
+    g.add(mesh(new THREE.CylinderGeometry(0.507, 0.53, 0.11, 56, 1, true), mat(acc, { roughness: 0.7, clearcoat: 0, side: THREE.DoubleSide }), [0, 0.105, 0]));
+    g.position.y = 1.8;
+    g.rotation.set(-0.06, 0, -0.07);
+    return g;
+  },
+  lights() {
+    const g = new THREE.Group();
+    const wire = mat(0x1f4d33, { roughness: 0.7, clearcoat: 0 });
+    const cols = [0xff4d4d, 0xffd23f, 0x4dd97a, 0x4db8ff];
+    const at = (a) => onBody(0.76 + 0.055 * Math.sin(a * 6), a, 0.045);
+    g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 72 }, (_, i) => at((i / 72) * TAU)), true), 180, 0.014, 8, true), wire));
+    for (let i = 0; i < 18; i++) {
+      const p = at((i / 18) * TAU);
+      const c = cols[i % 4];
+      const b = mesh(new THREE.SphereGeometry(0.043, 16, 12), new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.9, roughness: 0.3 }), [p.x, p.y - 0.065, p.z], null, [1, 1.35, 1]);
+      b.userData.glow = i;
+      g.add(b, mesh(new THREE.CylinderGeometry(0.02, 0.024, 0.035, 10), wire, [p.x, p.y - 0.012, p.z]));
+    }
+    return g;
+  },
   snow() { return particles(['#ffffff', '#dff3ff', '#bfe3ff'], 40, 1.0, 0.07); },
   embers() { return particles(['#ff6a00', '#ffa31a', '#ff3b1f', '#ffd24a'], 46, 1.0, 0.13); },
   firecrown() {
@@ -447,6 +544,18 @@ function particles(colors, n, radius, size) {
     s.scale.setScalar(size * (0.7 + Math.random() * 0.8));
     s.userData.orbit = { a: Math.random() * TAU, y: 0.15 + Math.random() * 1.9, r: radius + Math.random() * 0.25, v: 0.35 + Math.random() * 0.5, p: Math.random() * TAU };
     g.add(s);
+  }
+  g.userData.particles = true;
+  return g;
+}
+
+// Des objets qui tournent autour de Konverto, tournés vers nous
+function flock(n, radius, make) {
+  const g = new THREE.Group();
+  for (let i = 0; i < n; i++) {
+    const o = make(i);
+    o.userData.orbit = { a: (i / n) * TAU + 0.35, y: 0.45 + ((i * 0.618) % 1) * 1.75, r: radius + (i % 3) * 0.09, v: 0.22 + (i % 4) * 0.03, p: i * 1.3 };
+    g.add(o);
   }
   g.userData.particles = true;
   return g;
@@ -834,13 +943,16 @@ export function createKonverto(canvas, { look = {}, interactive = true, zoom = 1
 
     // Habits animés
     k.worn.forEach((w) => w.traverse((o) => {
+      if (o.userData.burst !== undefined) { const q = (t * 0.45 + o.userData.burst) % 1; o.scale.setScalar(0.25 + 0.85 * (1 - (1 - q) ** 3)); o.children[0].material.opacity = Math.min(1, (1 - q) * 2.2); }
+      if (o.userData.beat) o.rotation.y = o.userData.beat * 0.55 * Math.sin(t * 11 + o.parent.userData.orbit.p);
+      if (o.userData.glow !== undefined) o.material.emissiveIntensity = 0.35 + 0.95 * (Math.floor(t * 1.6 + o.userData.glow) % 2);
       if (o.userData.spin) o.rotation.y += o.userData.spin * dt;
       if (o.userData.flap) o.rotation.y = o.userData.flap * (0.35 + 0.25 * Math.sin(t * (happy ? 12 : 3)));
       if (o.userData.particles) o.children.forEach((s) => {
         const q = s.userData.orbit;
         q.a += q.v * dt;
         s.position.set(Math.sin(q.a) * q.r, q.y + 0.1 * Math.sin(t * 2 + q.p), Math.cos(q.a) * q.r);
-        s.material.opacity = 0.55 + 0.45 * Math.sin(t * 3 + q.p);
+        if (s.isSprite) s.material.opacity = 0.55 + 0.45 * Math.sin(t * 3 + q.p);
       });
     }));
     renderer.render(scene, camera);
@@ -935,15 +1047,15 @@ export async function itemThumb(id, slot, accent = 'orange') {
     attach(files.get(`outfit:${id}`), slot, parts);
   }
   scene.add(item);
+  placeParticles(item);
   item.updateMatrixWorld(true);
   // Cadrage sur l'habit lui-même, pour qu'il ne soit jamais coupé
-  placeParticles(item);
   const box = new THREE.Box3();
   item.traverseVisible((o) => { if (o.isMesh || o.isSprite) box.expandByObject(o, true); });
   const ball = box.getBoundingSphere(new THREE.Sphere());
   const cam = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
   const dir = slot === 'back' ? new THREE.Vector3(-0.55, 0.3, -0.8) : new THREE.Vector3(0.35, 0.2, 1);
-  cam.position.copy(ball.center).add(dir.setLength(Math.max(0.6, ball.radius * (slot === 'fx' ? 2.6 : 3.5))));
+  cam.position.copy(ball.center).add(dir.setLength(Math.max(0.6, ball.radius * (slot === 'fx' ? (items()[id]?.event ? 3.4 : 2.6) : 3.5))));
   cam.lookAt(ball.center);
   thumbRenderer.render(scene, cam);
   const url = thumbRenderer.domElement.toDataURL('image/png');

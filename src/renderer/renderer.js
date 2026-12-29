@@ -3059,10 +3059,8 @@
       r.fresh.forEach((t) => (fameEarned[t.id] = now));
       const items = r.fresh.map((t) => t.reward).filter((id) => W.ITEMS[id]);
       kvNew = [...new Set([...kvNew, ...items])];
-      // Les habits de saison gagnés restent gagnés
-      const seasonal = [...new Set([...(settingsCache.seasonal || []), ...Object.keys(W.ITEMS).filter((id) => W.ITEMS[id].season === new Date().getMonth())])];
-      settingsCache = { ...settingsCache, trophies: fameEarned, kvNew, seasonal, trophiesSeen: true };
-      k.setSettings({ trophies: fameEarned, kvNew, seasonal, trophiesSeen: true });
+      settingsCache = { ...settingsCache, trophies: fameEarned, kvNew, trophiesSeen: true };
+      k.setSettings({ trophies: fameEarned, kvNew, trophiesSeen: true });
       if (first) toast(`${r.fresh.length} succès débloqués grâce à ce que tu as déjà fait !`, 'ok');
       else r.fresh.forEach((t, i) => setTimeout(() => celebrate(t), i * 1800));
     }
@@ -3277,6 +3275,7 @@
     clearTimeout(streakTimer);
     streakTimer = setTimeout(() => {
       markToday();
+      handleSeason();
       const s = W.streakOf(fameStats.days);
       const today = W.isoDay(new Date());
       if (!s.today) return;
@@ -3297,6 +3296,40 @@
       }
       if (currentView === 'fame') renderStreak();
     }, 1500);
+  }
+  /* --- Saisons : l'habit du mois, et celui de l'événement en cours. Une fois gagnés, ils restent. --- */
+  function handleSeason() {
+    const had = settingsCache.seasonal || [];
+    const got = W.seasonal(fameStats.days).filter((id) => !had.includes(id));
+    if (!got.length) return;
+    const seasonal = [...had, ...got];
+    kvNew = [...new Set([...kvNew, ...got])];
+    settingsCache = { ...settingsCache, seasonal };
+    k.setSettings({ seasonal, kvNew });
+    const won = got.find((id) => W.ITEMS[id].event);
+    if (won) celebrate({ name: W.event().name, rarity: W.ITEMS[won].rarity, reward: won }, 'Habit de saison gagné');
+    updateFameBadges();
+    syncSoon();
+    if (currentView === 'fame') renderSeason();
+  }
+  function renderSeason() {
+    const e = W.event();
+    const known = kvOwned().has(e.item);
+    const n = e.on ? W.eventDays(fameStats.days, e) : 0;
+    const wait = Math.ceil((e.starts - Date.now()) / 864e5);
+    $('#season-title').textContent = e.on ? e.name : 'Habit de saison';
+    $('#season-sub').textContent = !e.on ? `${KV.t(e.name)} : ${KV.t(wait > 1 ? `dans ${wait} jours` : 'demain')}`
+      : known ? 'Gagné ! Il est dans ta garde-robe'
+        : `Ouvre Konvert ${e.days} jours différents pour gagner l’habit. Fin dans ${timeLeft(e.ends - Date.now())}`;
+    $('#season-days').hidden = !e.on;
+    $('#season-days').replaceChildren(...Array.from({ length: e.days }, (_, i) => {
+      const li = document.createElement('li');
+      if (i < n || known) { li.className = 'on'; li.innerHTML = icon('check', 'ic'); } else li.textContent = i + 1;
+      return li;
+    }));
+    $('#season-q').hidden = known;
+    $('#season-img').hidden = !known;
+    if (known) whenK3D().then((K) => K.itemThumb(e.item, W.ITEMS[e.item].slot, cleanLook(kvLook).accent)).then((src) => { $('#season-img').src = src; });
   }
   function renderStreak() {
     const s = W.streakOf(fameStats.days);
@@ -3361,6 +3394,7 @@
     renderWeekly();
     renderChests();
     renderStreak();
+    renderSeason();
     const lv = fame.level;
     $('#fame-lv').textContent = lv.level;
     $('#fame-ring').style.setProperty('--p', `${Math.round(lv.pct * 100)}%`);

@@ -51,6 +51,13 @@
     embers: { name: 'Braises', slot: 'fx', rarity: 'rare', streak: 3 },
     firecrown: { name: 'Couronne de feu', slot: 'head', rarity: 'epic', streak: 7 },
     firewings: { name: 'Ailes de feu', slot: 'back', rarity: 'mythic', streak: 30 },
+    // Les événements de l'année (EVENTS) : à gagner seulement pendant quelques jours
+    fireworks: { name: 'Feux d’artifice', slot: 'fx', rarity: 'epic', event: 'newyear' },
+    loveballs: { name: 'Cœurs volants', slot: 'fx', rarity: 'epic', event: 'valentine' },
+    bunny: { name: 'Oreilles de lapin', slot: 'head', rarity: 'epic', event: 'spring' },
+    strawhat: { name: 'Chapeau de paille', slot: 'head', rarity: 'epic', event: 'summer' },
+    bats: { name: 'Chauves-souris', slot: 'fx', rarity: 'epic', event: 'halloween' },
+    lights: { name: 'Guirlande lumineuse', slot: 'neck', rarity: 'epic', event: 'christmas' },
     // Modèles faits dans Blender (konverto/outfits)
     samurai: { name: 'Casque samouraï', slot: 'head', rarity: 'mythic', file: true, noAntenna: true },
     tricorn: { name: 'Tricorne', slot: 'head', rarity: 'epic', file: true, noAntenna: true },
@@ -230,6 +237,32 @@
     const week = Array.from({ length: 7 }, (_, i) => ({ day: back(6 - i), on: all.has(back(6 - i)) }));
     return { n, today, week, next: STREAK.find((r) => r.days > n) || null };
   }
+  // Événements : l'habit est à ceux qui ouvrent Konvert trois jours différents avant la fin. Les jours voyagent déjà entre les appareils.
+  const EVENTS = [
+    { id: 'newyear', name: 'Nouvel An', from: [12, 27], to: [1, 6] },
+    { id: 'valentine', name: 'Saint-Valentin', from: [2, 9], to: [2, 16] },
+    { id: 'spring', name: 'Printemps', from: [3, 20], to: [3, 29] },
+    { id: 'summer', name: 'Été', from: [7, 10], to: [7, 20] },
+    { id: 'halloween', name: 'Halloween', from: [10, 24], to: [11, 1] },
+    { id: 'christmas', name: 'Noël', from: [12, 17], to: [12, 26] },
+  ].map((e) => ({ ...e, days: 3, item: Object.keys(ITEMS).find((id) => ITEMS[id].event === e.id) }));
+  // L'événement en cours, ou le prochain. start et end : premier et dernier jour ; ends : minuit après le dernier
+  function event(now = new Date()) {
+    const y = now.getFullYear();
+    const all = [y - 1, y, y + 1].flatMap((year) => EVENTS.map((e) => {
+      const last = new Date(e.to[0] < e.from[0] ? year + 1 : year, e.to[0] - 1, e.to[1]);
+      const first = new Date(year, e.from[0] - 1, e.from[1]);
+      return { ...e, starts: first.getTime(), start: isoDay(first), end: isoDay(last), ends: new Date(last.getFullYear(), last.getMonth(), last.getDate() + 1).getTime() };
+    })).sort((a, b) => a.starts - b.starts);
+    const e = all.find((x) => x.ends > now.getTime());
+    return { ...e, on: e.starts <= now.getTime() };
+  }
+  const eventDays = (days = [], e) => Math.min(e.days, days.filter((d) => d >= e.start && d <= e.end).length);
+  // Ce que la saison donne aujourd'hui : l'habit du mois, et celui de l'événement s'il est gagné
+  function seasonal(days, now = new Date()) {
+    const e = event(now);
+    return [...Object.keys(ITEMS).filter((id) => ITEMS[id].season === now.getMonth()), ...(e.on && eventDays(days, e) >= e.days ? [e.item] : [])];
+  }
   // Numéro de semaine depuis un lundi de référence : le même partout
   const weekIndex = (d = new Date()) => Math.round((weekStart(d) - new Date(2024, 0, 1)) / (7 * 864e5));
   const hash = (x) => { x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); x = Math.imul(x ^ (x >>> 16), 0x45d9f3b); return (x ^ (x >>> 16)) >>> 0; };
@@ -279,11 +312,11 @@
     const xp = done.reduce((sum, id) => sum + RARITY[TROPHIES.find((t) => t.id === id).rarity].xp, 0);
     return { done, fresh, xp, level: levelOf(xp) };
   }
-  function owned(done, seasonal = []) {
+  function owned(done, kept = []) {
     const month = new Date().getMonth();
     const items = new Set();
     TROPHIES.forEach((t) => { if (done.includes(t.id) && ITEMS[t.reward]) items.add(t.reward); });
-    Object.entries(ITEMS).forEach(([id, it]) => { if (it.season === month || seasonal.includes(id)) items.add(id); });
+    Object.entries(ITEMS).forEach(([id, it]) => { if (it.season === month || kept.includes(id)) items.add(id); });
     return items;
   }
   /* Coffres surprises : un par niveau gagné, un par semaine de défis réussie, un tous les 10 fichiers.
@@ -308,5 +341,5 @@
   }
   const slotOf = (id) => ITEMS[id]?.slot || (SKINS[id] ? 'skin' : null);
   const trophyFor = (itemId) => TROPHIES.find((t) => t.reward === itemId);
-  window.KWardrobe = { STREAK, streakOf, isoDay, inChest, chestsEarned, filesToChest, openChest, slotOf, RARITY, SLOTS, ITEMS, SKINS, compatible, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
+  window.KWardrobe = { STREAK, streakOf, event, eventDays, seasonal, isoDay, inChest, chestsEarned, filesToChest, openChest, slotOf, RARITY, SLOTS, ITEMS, SKINS, compatible, TROPHIES, BODY, ACCENT, levelOf, evaluate, owned, trophyFor, weekly, baseOf, WEEKLY_XP, WEEKLY_ITEMS };
 })();

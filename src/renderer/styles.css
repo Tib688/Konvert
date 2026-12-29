@@ -1199,6 +1199,15 @@ body.compact .composer-icon { display: none; }
 .streak-week .now { color: var(--text); }
 .streak-week .ic { width: 14px; height: 14px; }
 @media (max-width: 760px) { .streak { flex-wrap: wrap; } .streak-week { width: 100%; justify-content: space-between; } }
+.season { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; padding: 12px 16px; }
+.season-prize { display: grid; place-items: center; width: 56px; height: 56px; flex: none; border-radius: 10px; background: var(--raised); overflow: hidden; }
+.season-prize i { font: 600 28px/1 var(--display); color: var(--text-3); }
+.season-prize img { width: 100%; height: 100%; object-fit: cover; }
+.season-days { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; flex: none; }
+.season-days li { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--raised); color: var(--text-3); font-size: 12px; }
+.season-days .on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #10131b); }
+.season-days .ic { width: 16px; height: 16px; }
+@media (max-width: 760px) { .season { flex-wrap: wrap; } .season-days { width: 100%; } }
 .weekly { margin-bottom: 16px; padding: 16px; border-color: color-mix(in srgb, var(--r-epic) 35%, var(--line)); background: var(--card); }
 .weekly-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
 .weekly-title h2 { margin: 0 0 2px; font-size: 16px; }
