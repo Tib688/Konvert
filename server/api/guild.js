@@ -2,13 +2,13 @@
 // Sans mot de passe, et sans danger : le bot n'agit que sur un serveur dont le nom contient « Konvert » et dont le propriétaire
 // est aussi celui du bot. Relancer ne change rien à ce qui existe déjà.
 const { openStore } = require('../lib/firebase');
-const { find, install } = require('../lib/guild');
+const { find, install, about } = require('../lib/guild');
 const { owner } = require('../lib/owner');
 const { setup } = require('../lib/levels');
 const { latest, changelog } = require('../lib/release');
 
 const BUSY = 5 * 60000;
-const DONE = '3'; // 1 : installé avant le rôle Owner. 2 : avant les rôles de niveau et /konverto
+const DONE = '4'; // 1 : installé avant le rôle Owner. 2 : avant les rôles de niveau et /konverto. 3 : avant le salon « what is konvert »
 const safe = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const page = (title, text, more = '') => `<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c0d11;color:#f4f2ec;font:16px/1.5 system-ui,sans-serif}main{max-width:440px;padding:32px}h1{margin:0 0 8px;font-size:24px;font-weight:600}p,li{color:#a9acb5}a{color:#c6f45c}button{height:44px;padding:0 20px;border:0;border-radius:10px;background:#c6f45c;color:#111;font:500 16px system-ui,sans-serif;cursor:pointer}</style><main><h1>${title}</h1><p>${text}</p>${more}</main></html>`;
 const go = (label) => `<form method="post"><button>${label}</button></form>`;
@@ -31,11 +31,13 @@ module.exports = async (req, res) => {
     const ready = (title) => say(200, title, was.invite ? `Le lien à partager : <a href="${was.invite}">${was.invite}</a>` : 'Ouvre Discord pour le voir.');
     if (known && was.done === DONE) return ready('Ton serveur est déjà prêt');
     // Déjà installé : seulement ce qui a été ajouté depuis, un salon que tu as supprimé ne revient pas
-    if (known && ['1', '2'].includes(was.done)) {
+    if (known && ['1', '2', '3'].includes(was.done)) {
+      if (!guild.channels) return say(403, 'Il manque un droit au bot', 'Donne à son rôle « Gérer les salons » et « Gérer les rôles » dans les réglages de ton serveur, puis réessaie.', go('Réessayer'));
       if (was.done === '1') await owner(guild, boss);
-      const levels = await setup(guild);
+      const levels = was.done === '3' ? {} : await setup(guild);
+      await about(guild);
       await db.set('bot/server', { ...was, ...levels, done: DONE });
-      return ready('Les rôles de niveau et /konverto sont prêts');
+      return ready('Le salon « what is konvert » est prêt');
     }
     if (!guild.admin) return say(403, 'Il manque un droit au bot', 'Il lui faut « Administrateur » pendant l’installation. Donne-le à son rôle dans les réglages de ton serveur, puis réessaie.', go('Réessayer'));
     if (known && Date.now() - Number(was.first || 0) > 864e5) return ready('Ton serveur est déjà prêt');

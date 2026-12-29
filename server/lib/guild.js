@@ -23,6 +23,7 @@ const ROLES = [
 const CHANNELS = [
   { key: 'c-start', type: 4, name: 'Start here' },
   { key: 'rules', type: 0, in: 'c-start', name: '📜・rules', topic: 'Short rules to keep this place pleasant', read: true },
+  { key: 'about', type: 0, in: 'c-start', name: '👋・what-is-konvert', topic: 'What Konvert is, and what you can do with it', read: true },
   { key: 'start', type: 0, in: 'c-start', name: '🚀・get-konvert', topic: 'Download Konvert and take your first steps', read: true },
   { key: 'news', type: 5, in: 'c-start', name: '📣・updates', topic: 'New versions of Konvert, posted by the bot', read: true },
   { key: 'c-talk', type: 4, name: 'Community', was: ['text channels', 'salons textuels', 'textkanäle'] },
@@ -67,6 +68,25 @@ const startMessage = (c) => ({
   allowed_mentions: quiet,
 });
 
+const aboutMessage = (c) => ({
+  embeds: [
+    { color: LIME, title: 'What is Konvert?', image: { url: `${RAW}/banner-3.png` }, description: 'Konvert is a free app that **saves videos and music from a link** and **changes the format of your files**.\n\nNo ads, no subscription. It works on **Windows, Mac and Android**, and you can add it to your **iPhone** too.' },
+    { color: LIME, title: 'What you can do with it', description: [
+      '📥 **Download.** Paste a link from YouTube, TikTok, Instagram, X, Twitch, SoundCloud and 1,000+ other sites. Choose video or sound, the quality, and only the part you want.',
+      '🧩 **From your browser.** On a computer, the extension puts a Konvert button right next to Share.',
+      '🔄 **Convert.** Turn a video into a GIF, a clip into an MP3, or make a file small enough for Discord.',
+      '🎥 **Record your screen.** On Windows and Mac, with the sound and your voice.',
+      '👥 **Have fun with friends.** Chat, make groups, watch a video or listen to music together, and play mini-games.',
+    ].join('\n\n') },
+    { color: LIME, title: 'And who is Konverto?', description: `Konverto 👻 is the little ghost robot who lives in the app. Use Konvert, win outfits and dress him up${c.looks ? `, then show him in <#${c.looks}>` : ''}.` },
+    { color: LIME, title: 'Is it private?', description: 'Your files are converted **on your own device**, and there are no ads following you. The code is open: anyone can read it on GitHub.\n\nOnly download what you have the right to use.' },
+    { color: 0x6aa5ff, title: 'En français', description: 'Konvert est une appli gratuite et sans pub. Tu colles un lien, elle enregistre la vidéo ou le son. Elle change aussi le format de tes fichiers, filme ton écran et te permet de discuter, regarder des vidéos et jouer avec tes amis. Konverto, le petit fantôme-robot, t’accompagne : tu gagnes des tenues pour l’habiller.' },
+    { color: 0x6aa5ff, title: 'Auf Deutsch', description: 'Konvert ist eine kostenlose App ohne Werbung. Füge einen Link ein, und sie speichert das Video oder den Ton. Sie wandelt auch deine Dateien um, nimmt deinen Bildschirm auf und lässt dich mit Freunden chatten, Videos schauen und spielen. Konverto, der kleine Geisterroboter, begleitet dich: Du gewinnst Outfits für ihn.' },
+  ],
+  components: [{ type: 1, components: [button('Download', `${SITE}/releases/latest`), button('See everything it does', `${SITE}#-what-konvert-does`)] }],
+  allowed_mentions: quiet,
+});
+
 const newsMessage = (rel, text, role) => ({
   content: role ? `<@&${role}>` : '',
   embeds: [{ title: `Konvert ${String(rel.tag_name).replace(/^v/, '')} is out`, url: rel.html_url, description: text, color: LIME }],
@@ -81,9 +101,37 @@ async function find() {
   const mine = [];
   for (const g of await call('GET', '/users/@me/guilds')) {
     const guild = await call('GET', `/guilds/${g.id}`);
-    if (boss && guild.owner_id === boss) mine.push({ ...guild, admin: Boolean(BigInt(g.permissions || 0) & 8n) });
+    if (boss && guild.owner_id === boss) mine.push({ ...guild, admin: Boolean(BigInt(g.permissions || 0) & 8n), channels: (BigInt(g.permissions || 0) & 8n) > 0n || (BigInt(g.permissions || 0) & 0x10000010n) === 0x10000010n });
   }
   return { guild: mine.find((g) => /konvert/i.test(g.name)), others: mine.length, boss };
+}
+
+// Un salon où seul le bot écrit : les autres lisent et réagissent
+const readOnly = (all, me) => [
+  { id: all, type: 0, allow: sum('view', 'history', 'react'), deny: sum(...TALK) },
+  { id: me, type: 1, allow: sum('view', 'send', 'embed', 'attach'), deny: '0' },
+];
+// Un message du bot : une seule fois par salon
+async function once(me, channel, body) {
+  const list = await call('GET', `/channels/${channel}/messages?limit=20`);
+  if (!list.some((m) => m.author.id === me && m.embeds?.length)) await call('POST', `/channels/${channel}/messages`, body);
+}
+
+// Pour un serveur installé avant ce salon : l'ajoute juste sous les règles, sans toucher au reste
+async function about(guild) {
+  const G = `/guilds/${guild.id}`;
+  const me = (await call('GET', '/users/@me')).id;
+  const seen = await call('GET', `${G}/channels`);
+  const named = (key) => { const c = CHANNELS.find((x) => x.key === key); return seen.find((x) => x.name === c.name); };
+  const c = CHANNELS.find((x) => x.key === 'about');
+  const near = named('rules') || named('start');
+  const at = named('about') || (await call('POST', `${G}/channels`, { name: c.name, type: 0, topic: c.topic, ...(near && { parent_id: near.parent_id, position: near.position }), permission_overwrites: readOnly(guild.id, me) }));
+  await once(me, at.id, aboutMessage({ looks: named('looks')?.id }));
+  // Les nouveaux venus ne voient que les salons proposés à l'arrivée : celui-ci en fait partie
+  const first = await call('GET', `${G}/onboarding`).catch(() => null);
+  if (first?.enabled && !first.default_channel_ids.includes(at.id)) {
+    await call('PUT', `${G}/onboarding`, { enabled: true, mode: first.mode, prompts: first.prompts, default_channel_ids: [...first.default_channel_ids, at.id] }).catch((e) => console.error('salon à l’arrivée', e.message));
+  }
 }
 
 async function install(guild, boss, rel, text) {
@@ -105,10 +153,7 @@ async function install(guild, boss, rel, text) {
     { id: all, type: 0, allow: '0', deny: sum('view') },
     ...[role.team, role.mod].map((id) => ({ id, type: 0, allow: sum('view'), deny: '0' })),
     { id: me.id, type: 1, allow: sum('view', 'send', 'embed'), deny: '0' },
-  ] : c.read ? [
-    { id: all, type: 0, allow: sum('view', 'history', 'react'), deny: sum(...TALK) },
-    { id: me.id, type: 1, allow: sum('view', 'send', 'embed', 'attach'), deny: '0' },
-  ] : []);
+  ] : c.read ? readOnly(all, me.id) : []);
   const seen = await call('GET', `${G}/channels`);
   const id = {};
   const make = async (c, i) => {
@@ -147,14 +192,10 @@ async function install(guild, boss, rel, text) {
     });
   }
 
-  // Messages du bot : une seule fois par salon
-  const once = async (channel, body) => {
-    const list = await call('GET', `/channels/${channel}/messages?limit=20`);
-    if (!list.some((m) => m.author.id === me.id && m.embeds?.length)) await call('POST', `/channels/${channel}/messages`, body);
-  };
-  await once(id.rules, { embeds: RULES, allowed_mentions: quiet });
-  await once(id.start, startMessage(id));
-  if (rel) await once(id.news, newsMessage(rel, text));
+  await once(me.id, id.rules, { embeds: RULES, allowed_mentions: quiet });
+  await once(me.id, id.about, aboutMessage(id));
+  await once(me.id, id.start, startMessage(id));
+  if (rel) await once(me.id, id.news, newsMessage(rel, text));
 
   const rules = await maybe('la modération automatique', () => call('GET', `${G}/auto-moderation/rules`));
   if (rules) {
@@ -179,7 +220,7 @@ async function install(guild, boss, rel, text) {
     const ask = (title, single_select, options) => ({ id: next(), type: 0, title, single_select, required: false, in_onboarding: true, options: options.map(([t, emoji_name, r, c]) => ({ id: next(), title: t, description: null, emoji_name, role_ids: [role[r]], channel_ids: c ? [id[c]] : [] })) });
     await call('PUT', `${G}/onboarding`, {
       enabled: true, mode: 0,
-      default_channel_ids: ['rules', 'start', 'news', 'chat', 'friends', 'looks', 'fr', 'de', 'help', 'bugs', 'ideas'].map((k) => id[k]),
+      default_channel_ids: ['rules', 'about', 'start', 'news', 'chat', 'friends', 'looks', 'fr', 'de', 'help', 'bugs', 'ideas'].map((k) => id[k]),
       prompts: [
         ask('Where do you use Konvert?', false, [['Windows', '🪟', 'win'], ['Mac', '🍎', 'mac'], ['Android', '🤖', 'android'], ['iPhone', '📱', 'iphone']]),
         ask('Which languages do you speak?', false, [['English', '🇬🇧', 'en', 'chat'], ['Français', '🇫🇷', 'fr', 'fr'], ['Deutsch', '🇩🇪', 'de', 'de']]),
@@ -193,4 +234,4 @@ async function install(guild, boss, rel, text) {
   return { guild: guild.id, news: id.news, role: role.news, invite: link ? `https://discord.gg/${link.code}` : '', notes };
 }
 
-module.exports = { find, install, newsMessage };
+module.exports = { find, install, about, newsMessage };
