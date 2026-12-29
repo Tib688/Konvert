@@ -1,6 +1,7 @@
 // Links sent by the browser extension: konvert://download?url=…&kind=video|audio
+// and, since its button on the sites: &res=1080 or &format=mp3, &from=12&to=63 (seconds)
 // Any website can try to open such an address, so only plain public web links get through,
-// and nothing in it can choose a folder, a file name or an option.
+// and nothing in it can choose a folder, a file name or an option outside the short lists below.
 use crate::media::RENDERER_READY;
 use crate::netguard::public_host;
 use once_cell::sync::Lazy;
@@ -33,7 +34,27 @@ pub fn parse(s: &str) -> Option<Value> {
     let link = url::Url::parse(get("url")?.trim()).ok()?;
     let clean = ["http", "https"].contains(&link.scheme()) && link.username().is_empty() && link.password().is_none() && public_host(&link) && !matches!(link.host(), Some(url::Host::Ipv6(_))) && link.as_str().len() <= 2000;
     let kind = get("kind").filter(|k| k == "video" || k == "audio").unwrap_or_default();
-    clean.then(|| json!({ "url": link.as_str(), "kind": kind }))
+    let among = |k: &str, list: &[&str]| get(k).filter(|v| list.contains(&v.as_str()));
+    let secs = |k: &str| get(k).filter(|v| (1..=6).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_digit())).and_then(|v| v.parse::<u32>().ok());
+    let mut ask = json!({ "url": link.as_str(), "kind": kind });
+    if kind == "video" {
+        if let Some(r) = among("res", &["best", "1080", "720", "480"]) {
+            ask["res"] = r.into();
+        }
+    } else if kind == "audio" {
+        if let Some(f) = among("format", &["mp3", "m4a", "flac", "wav"]) {
+            ask["format"] = f.into();
+        }
+    }
+    // A part that makes no sense is left out, and with it the whole cut
+    let (from, to) = (secs("from").unwrap_or(0), secs("to"));
+    if to.is_none_or(|t| t > from) && (from > 0 || to.is_some()) {
+        ask["from"] = from.into();
+        if let Some(t) = to {
+            ask["to"] = t.into();
+        }
+    }
+    clean.then_some(ask)
 }
 
 pub fn open(s: &str) {
@@ -79,6 +100,13 @@ mod tests {
         assert_eq!(ok["url"], "https://www.youtube.com/watch?v=abc&t=3");
         assert_eq!(ok["kind"], "audio");
         assert_eq!(parse("konvert://download/?url=https://example.com/a&kind=--exec").unwrap()["kind"], "");
+        let cut = parse("konvert://download?url=https://example.com/a&kind=video&res=1080&format=mp3&from=12&to=63").unwrap();
+        assert_eq!((&cut["res"], &cut["format"], &cut["from"], &cut["to"]), (&"1080".into(), &serde_json::Value::Null, &12.into(), &63.into()));
+        let odd = parse("konvert://download?url=https://example.com/a&kind=audio&res=9&format=exe&from=63&to=12").unwrap();
+        assert_eq!(odd, serde_json::json!({ "url": "https://example.com/a", "kind": "audio" }));
+        for bad in ["from=-5", "from=1e9", "to=0", "from=9999999", "to=inf", "from=5%20--exec"] {
+            assert!(parse(&format!("konvert://download?url=https://example.com/a&kind=video&{bad}")).unwrap().get("from").is_none(), "{bad}");
+        }
         assert_eq!(parse("konvert://add?u=lea.b").unwrap()["friend"], "lea.b");
         for bad in [
             "konvert://add?u=<b>",

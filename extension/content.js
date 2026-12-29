@@ -1,0 +1,203 @@
+// Puts Konvert's button in the page, and opens the panel next to it. Nothing is read or sent before a click.
+const NS = 'http://www.w3.org/2000/svg';
+let open = null; // { panel, near }
+
+function shut() { open?.panel.close(); open = null; }
+
+async function show(info, near, side) {
+  if (open?.near === near) return shut();
+  shut();
+  if (!info?.url) return;
+  info.title ||= document.title.replace(/^\(\d+\)\s*/, '').replace(/\s+[-|/]\s+(YouTube|TikTok|X)$/, '');
+  const mine = { near };
+  open = mine;
+  const panel = await kvPanel(info, {
+    send: (link) => { location.href = link; },
+    onClose: () => { near.removeAttribute('aria-expanded'); if (open === mine) open = null; },
+  });
+  mine.panel = panel;
+  if (open !== mine) return; // closed or replaced meanwhile
+  // In the top layer: above the site's own windows
+  panel.host.popover = 'manual';
+  document.documentElement.append(panel.host);
+  panel.host.showPopover();
+  near.setAttribute('aria-expanded', 'true');
+  const place = () => {
+    if (!near.isConnected || !near.getClientRects().length) return shut();
+    const b = near.getBoundingClientRect();
+    const w = panel.panel.offsetWidth;
+    const h = panel.panel.offsetHeight;
+    const [W, H] = [document.documentElement.clientWidth, innerHeight];
+    const fit = (x, max) => Math.max(12, Math.min(x, max - 12));
+    let x = fit(b.right - w, W - w);
+    let y;
+    let origin;
+    if (side) y = null; // a column of buttons: leave it and the video in sight
+    else if (b.bottom + 8 + h < H - 12) { y = b.bottom + 8; origin = 'top'; }
+    else if (b.top - 8 - h > 12) { y = b.top - 8 - h; origin = 'bottom'; }
+    if (y == null) { // beside it, on the free side
+      y = fit(b.top + b.height / 2 - h / 2, H - h);
+      x = b.right + 12 + w < W - 12 ? b.right + 12 : Math.max(12, b.left - w - 12);
+      origin = `${Math.round(b.top + b.height / 2 - y)}px`;
+    }
+    panel.host.style.left = `${Math.round(x)}px`;
+    panel.host.style.top = `${Math.round(y)}px`;
+    panel.panel.style.transformOrigin = `${Math.round(Math.max(0, Math.min(w, b.left + b.width / 2 - x)))}px ${origin}`;
+  };
+  panel.onPlace(place);
+  mine.place = place;
+  place();
+  requestAnimationFrame(() => requestAnimationFrame(() => panel.panel.classList.remove('off')));
+  panel.focus();
+}
+addEventListener('pointerdown', (e) => { if (open?.panel && !e.composedPath().includes(open.panel.host) && !open.near.contains(e.target)) shut(); }, true);
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) shut(); }, true);
+let moving = 0;
+const follow = () => { if (open?.place && !moving) moving = requestAnimationFrame(() => { moving = 0; open?.place?.(); }); };
+addEventListener('scroll', follow, { capture: true, passive: true });
+addEventListener('resize', follow);
+
+function mark(size) {
+  const s = document.createElementNS(NS, 'svg');
+  // The arrows fill their box more than the site's icons do: a little air around them
+  s.setAttribute('viewBox', '40 40 432 432');
+  s.setAttribute('aria-hidden', 'true');
+  s.style.cssText = `display:block;width:${size}px;height:${size}px;color:inherit;pointer-events:none`;
+  for (const [, d, stroke] of KV_MARK.matchAll(/<path d="([^"]+)"([^>]*stroke-width[^>]*)?/g)) {
+    const p = document.createElementNS(NS, 'path');
+    p.setAttribute('d', d);
+    if (stroke) { p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '40'); } else p.setAttribute('fill', 'currentColor');
+    s.append(p);
+  }
+  return s;
+}
+
+// The same element as the site's, emptied of its behaviour: classes and boxes stay, icon and text become ours
+function copyLook(like, text) {
+  let icon = false;
+  let said = false;
+  const copy = (n) => {
+    if (n.localName === 'svg') {
+      if (icon) return null;
+      icon = true;
+      return mark(Math.round(n.getBoundingClientRect().width) || 24);
+    }
+    const own = n.localName.includes('-');
+    const e = document.createElement(own || n.localName === 'a' ? 'div' : n.localName);
+    if (n.classList.length) e.className = n.className;
+    if (n.getAttribute('style')) e.style.cssText = n.style.cssText; // sizes and colours, sometimes set there
+    if (own) e.style.display = getComputedStyle(n).display;
+    if (n.hasAttribute('data-tux-color-scheme')) e.dataset.tuxColorScheme = n.dataset.tuxColorScheme;
+    if (e.localName === 'button') e.type = 'button';
+    const kids = [...n.children].map(copy).filter(Boolean);
+    if (kids.length) e.append(...kids);
+    else if (words(n)) {
+      if (!text || said) return null; // a counter, for example
+      said = true;
+      e.textContent = text;
+    }
+    return e;
+  };
+  const e = copy(like);
+  return icon ? e : null;
+}
+
+// The site changes the size of its buttons with the window: ours is then made again
+const sizeOf = (e) => `${Math.round(e.querySelector('svg')?.getBoundingClientRect().width || 0)} ${Math.round(e.offsetHeight / 12)}`;
+const madeAt = new WeakMap();
+let later = () => {};
+const resized = new ResizeObserver(() => later());
+
+function make(spot) {
+  // A tight column has no room for one more word
+  const e = copyLook(spot.like, spot.menu || spot.like.offsetHeight > 60 ? spot.text : '');
+  if (!e) return;
+  madeAt.set(e, sizeOf(spot.like));
+  resized.observe(spot.like);
+  e.dataset.konvert = '';
+  if (spot.gap) e.style.marginLeft = spot.gap;
+  const main = e.matches('button') ? e : e.querySelector('button') || e;
+  if (main.localName !== 'button') { main.setAttribute('role', spot.menu ? 'menuitem' : 'button'); main.tabIndex = 0; }
+  main.setAttribute('aria-label', kvText('button'));
+  main.setAttribute('aria-haspopup', 'dialog');
+  if (!spot.menu) e.title = kvText('button');
+  e.style.cursor = 'pointer';
+  const act = (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (!ev.isTrusted) return; // a real person only
+    const info = spot.info();
+    if (spot.menu) document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+    show(info, spot.menu ? spot.near() : main, spot.side);
+  };
+  e.addEventListener('click', act);
+  e.addEventListener('keydown', (ev) => { if (main.localName !== 'button' && (ev.key === 'Enter' || ev.key === ' ')) act(ev); else if (ev.key !== 'Escape' && ev.key !== 'Tab') ev.stopPropagation(); });
+  for (const t of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'dblclick']) e.addEventListener(t, (ev) => ev.stopPropagation(), { passive: true });
+  if (spot.after) spot.after.after(e); else spot.before.before(e);
+}
+
+if (site) {
+  const scan = () => {
+    for (const s of site.spots()) {
+      const mine = [...s.like.parentElement.children].find((c) => c.dataset.konvert !== undefined);
+      if (mine && (mine.contains(open?.near) || madeAt.get(mine) === sizeOf(s.like))) continue;
+      mine?.remove();
+      try { make(s); } catch { /* this site changed: no button rather than a broken page */ }
+    }
+  };
+  // These sites redraw all the time: at most one look every 250 ms, and none in a hidden tab
+  let due = 0;
+  later = () => { if (!due && !document.hidden) due = setTimeout(() => { due = 0; scan(); }, 250); };
+  new MutationObserver(later).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('visibilitychange', later);
+  addEventListener('resize', later);
+  if (site.press) addEventListener('click', (e) => site.press(e), true);
+  addEventListener('yt-navigate-start', shut);
+  scan();
+} else if (pageOf) {
+  // One button for the page, laid over the video under the pointer
+  let host;
+  let button;
+  let video = null;
+  let gone = 0;
+  const build = () => {
+    host = document.createElement('div');
+    const root = host.attachShadow({ mode: 'closed' });
+    const css = new CSSStyleSheet();
+    css.replaceSync(`:host{all:initial;position:fixed;z-index:2147483000}button{display:grid;place-items:center;width:36px;height:36px;margin:0;padding:0;border:0;border-radius:10px;background:rgba(12,14,19,.82);color:#f4f2eb;cursor:pointer;opacity:0;transition:opacity 150ms,color 150ms,transform 150ms cubic-bezier(.23,1,.32,1)}button.on{opacity:1}button:hover,button[aria-expanded]{color:#c6f45c}button:active{transform:scale(.97)}button:focus-visible{outline:2px solid #c6f45c;outline-offset:2px}`);
+    root.adoptedStyleSheets = [css];
+    button = document.createElement('button');
+    button.title = kvText('button');
+    button.setAttribute('aria-label', kvText('button'));
+    button.append(mark(24));
+    button.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const v = video;
+      if (e.isTrusted && v) show({ url: pageOf(v), title: document.title, video: v.localName === 'video' ? v : null }, button);
+    });
+    root.append(button);
+    document.documentElement.append(host);
+  };
+  let last = 0;
+  const over = (e) => {
+    if (e.timeStamp - last < 100 || (host && e.composedPath().includes(host))) return;
+    last = e.timeStamp;
+    // Players cover their video with buttons: look for it under the pointer, open shadows included
+    const under = (r) => { for (const n of r.elementsFromPoint(e.clientX, e.clientY)) { if (n.localName === 'video' || (n.localName === 'iframe' && n.src.startsWith('https://geo.dailymotion.com/player'))) return n; const v = n.shadowRoot && n.shadowRoot !== r && under(n.shadowRoot); if (v) return v; } return null; };
+    const v = under(document);
+    const r = v?.getBoundingClientRect();
+    if (v && r.width >= 240 && r.height >= 130 && pageOf(v)) {
+      if (!host) build();
+      video = v;
+      host.style.left = `${Math.min(r.right, innerWidth) - 48}px`;
+      host.style.top = `${Math.max(r.top, 0) + 12}px`;
+      host.style.visibility = 'visible';
+      button.classList.add('on');
+      clearTimeout(gone);
+      // A frame keeps the pointer's moves to itself: the button stays until it leaves
+      if (v.localName === 'video') gone = setTimeout(hide, 2500);
+    } else if (host) hide();
+  };
+  for (const t of ['pointermove', 'pointerover']) addEventListener(t, over, { capture: true, passive: true });
+  const hide = () => { if (!open) { button.classList.remove('on'); clearTimeout(gone); gone = setTimeout(() => { host.style.visibility = 'hidden'; }, 160); } else gone = setTimeout(hide, 1000); };
+}

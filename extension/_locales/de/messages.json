@@ -3,7 +3,7 @@
     "message": "Konvert"
   },
   "description": {
-    "message": "Schick das Video, das du gerade ansiehst, mit einem Klick an Konvert."
+    "message": "Ein Konvert-Knopf neben „Teilen“, auf YouTube, TikTok, Instagram und X."
   },
   "button": {
     "message": "Mit Konvert herunterladen"
@@ -24,7 +24,7 @@
     "message": "An Konvert geschickt"
   },
   "sentHint": {
-    "message": "Falls dein Browser fragt, erlaube das Öffnen von Konvert"
+    "message": "Falls dein Browser fragt, wähle Konvert öffnen."
   },
   "nothing": {
     "message": "Hier gibt es nichts herunterzuladen"
@@ -33,6 +33,46 @@
     "message": "Öffne ein Video auf YouTube, TikTok, Instagram oder einer anderen Seite"
   },
   "get": {
-    "message": "Konvert öffnet sich nicht? Hol dir die neueste Version"
+    "message": "Konvert öffnet sich nicht?"
+  },
+  "best": {
+    "message": "Max"
+  },
+  "start": {
+    "message": "Anfang"
+  },
+  "end": {
+    "message": "Ende"
+  },
+  "here": {
+    "message": "Hier"
+  },
+  "hereHint": {
+    "message": "Die aktuelle Stelle des Videos übernehmen"
+  },
+  "getVideo": {
+    "message": "Video herunterladen"
+  },
+  "getAudio": {
+    "message": "Ton herunterladen"
+  },
+  "getPart": {
+    "message": "$TIME$ herunterladen",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "getFrom": {
+    "message": "Ab $TIME$ herunterladen",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "whole": {
+    "message": "Ende"
   }
 }

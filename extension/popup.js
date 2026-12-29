@@ -1,18 +1,12 @@
-const $ = (id) => document.getElementById(id);
 document.documentElement.lang = chrome.i18n.getUILanguage();
 document.querySelectorAll('[data-t]').forEach((e) => { e.textContent = chrome.i18n.getMessage(e.dataset.t); });
 
-chrome.tabs.query({ active: true, currentWindow: true }).then(([tab]) => {
+chrome.tabs.query({ active: true, currentWindow: true }).then(async ([tab]) => {
   if (!isWebPage(tab?.url)) {
-    $('nothing').hidden = false;
+    document.getElementById('nothing').hidden = false;
     return;
   }
-  $('ready').hidden = false;
-  $('page').textContent = tab.title || tab.url;
-  document.querySelectorAll('[data-kind]').forEach((b) => b.addEventListener('click', () => {
-    chrome.tabs.update(tab.id, { url: konvertLink(tab.url, b.dataset.kind) });
-    $('ready').hidden = true;
-    $('sent').hidden = false;
-  }));
-  document.querySelector('.primary').focus({ focusVisible: false });
+  const panel = await kvPanel({ url: tab.url, title: tab.title }, { flat: true, send: (link) => chrome.tabs.update(tab.id, { url: link }) });
+  document.body.append(panel.host);
+  panel.focus();
 });

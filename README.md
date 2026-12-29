@@ -176,14 +176,19 @@ Put the **Konvert-Portable** file wherever you like (desktop, USB stick…) and 
 
 ## 🧩 5. Browser extension
 
-A **Download with Konvert** button in **Chrome, Edge, Brave or Opera**. It needs Konvert **2.2 or newer** on your computer.
+A **Konvert button right inside the page**, next to **Share**, in **Chrome, Edge, Brave or Opera**. It needs Konvert on your computer.
+
+- 🎬 **YouTube** and **Shorts**, 🎵 **TikTok**, 📸 **Instagram**, 🐦 **X**: the button sits with the site's own buttons, and in the **⋯** menu of YouTube and TikTok videos
+- 🌍 **Reddit, Twitch, Vimeo, Dailymotion, Facebook, Pinterest**: move your mouse over the video, the button appears in the corner
+- ✂️ Choose **video or sound**, the **quality**, and **the part you want to keep**
+- 🧩 On any other site, use the Konvert icon at the top of your browser, or a **right-click**
 
 1. Open the **[latest release page](https://github.com/Tib688/Konvert/releases/latest)**, download the **extension** file and unzip it. Keep the folder: the browser uses it.
 2. In your browser, open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and choose the **konvert-extension** folder.
-4. Open a video, click the Konvert icon, then **Video** or **Sound only**. You can also **right-click** a page or a link.
+4. Open a video and click the button with **Konvert's two arrows**.
 
-> 🔒 The extension only looks at the address and title of the page when you click it. It sends nothing online.
+> 🔒 On these sites, the extension only adds its button. It reads the address, title and length of a video when you click, hands them to Konvert on your computer, and sends nothing online.
 
 <a id="6-update"></a>
 

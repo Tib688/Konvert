@@ -3,7 +3,7 @@
     "message": "Konvert"
   },
   "description": {
-    "message": "Send the video you are watching to Konvert, in one click."
+    "message": "A Konvert button next to Share, on YouTube, TikTok, Instagram and X."
   },
   "button": {
     "message": "Download with Konvert"
@@ -24,7 +24,7 @@
     "message": "Sent to Konvert"
   },
   "sentHint": {
-    "message": "If your browser asks, choose to open Konvert"
+    "message": "If your browser asks, choose to open Konvert."
   },
   "nothing": {
     "message": "Nothing to download here"
@@ -33,6 +33,46 @@
     "message": "Open a video on YouTube, TikTok, Instagram or another site"
   },
   "get": {
-    "message": "Konvert doesn’t open? Get the latest version"
+    "message": "Konvert does not open?"
+  },
+  "best": {
+    "message": "Max"
+  },
+  "start": {
+    "message": "Start"
+  },
+  "end": {
+    "message": "End"
+  },
+  "here": {
+    "message": "Here"
+  },
+  "hereHint": {
+    "message": "Use the current point of the video"
+  },
+  "getVideo": {
+    "message": "Download the video"
+  },
+  "getAudio": {
+    "message": "Download the sound"
+  },
+  "getPart": {
+    "message": "Download $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "getFrom": {
+    "message": "Download from $TIME$",
+    "placeholders": {
+      "time": {
+        "content": "$1"
+      }
+    }
+  },
+  "whole": {
+    "message": "end"
   }
 }

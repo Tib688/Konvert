@@ -286,15 +286,19 @@
   // Lien copié puis « Télécharger » depuis l'icône de la barre des menus : la fenêtre peut rester fermée
   // Lien copié (barre des menus), partagé (Android) ou envoyé par l'extension du navigateur
   function receiveLink(ask) {
-    const { url, kind, friend } = typeof ask === 'string' ? { url: ask } : ask || {};
+    const { url, kind, friend, res, format, from, to } = typeof ask === 'string' ? { url: ask } : ask || {};
     if (friend) return askFriend(friend);
     if (!url) return;
     showView('download');
     // « Vidéo » ou « Son » demandé : ton format s'il convient, sinon le plus courant
-    const fmt = !kind || FORMATS[dlFormat].kind === kind ? dlFormat : kind === 'audio' ? 'mp3' : 'mp4';
+    const fmt = format || (!kind || FORMATS[dlFormat].kind === kind ? dlFormat : kind === 'audio' ? 'mp3' : 'mp4');
     urlInput.value = url;
     updateDownloadOptions();
-    startDownloads(fmt);
+    // Passage choisi sur la page, avec le bouton de l'extension
+    const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    $('#dl-from').value = from || to ? clock(from || 0) : '';
+    $('#dl-to').value = to ? clock(to) : '';
+    startDownloads(fmt, res ? { res } : {});
     // Si Konvert a besoin d'un choix (playlist…), on montre la fenêtre
     setTimeout(() => { if ($$('.modal').some((m) => !m.hidden)) k.showWindow(); }, 2500);
   }
@@ -384,7 +388,7 @@
   try { $('#dl-sponsors').checked = localStorage.getItem('kv-sponsors') === '1'; } catch { /* sans gravité */ }
   $('#dl-sponsors').addEventListener('change', (e) => { try { localStorage.setItem('kv-sponsors', e.target.checked ? '1' : ''); } catch { /* sans gravité */ } });
 
-  async function startDownloads(fmt = dlFormat) {
+  async function startDownloads(fmt = dlFormat, chosen = {}) {
     let urls = parseUrls(urlInput.value);
     if (!urls.length) {
       const c = $('#composer');
@@ -416,7 +420,7 @@
         clipStart: $('#dl-from').value,
         clipEnd: $('#dl-to').value,
         format: fmt,
-        options: { ...optionsOf('dl', fmt) },
+        options: { ...optionsOf('dl', fmt), ...chosen },
         noWatermark: isTikTok(url) && !!optionsOf('dl', fmt).nowm,
         metadata: $('#dl-meta').checked,
         playlist: $('#dl-playlist').checked,
