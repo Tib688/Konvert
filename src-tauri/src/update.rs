@@ -1,5 +1,8 @@
 // One-click update: downloads this device's file from the GitHub release, checks that it is
-// exactly the published one (SHA-256 given by GitHub), puts it in place and restarts Konvert.
+// exactly the published one, puts it in place and restarts Konvert.
+// The check has two levels: the SHA-256 given by GitHub, and the list signed by Konvert's own
+// key, which never touches GitHub (build/sign-release.js). Someone who got into the GitHub
+// account could change the first, not the second.
 //  - Windows, installed: runs the new installer, which reopens Konvert
 //  - Windows, portable: the new .exe takes its place next to the old one
 //  - Mac: Konvert.app is replaced by the one in the .dmg
@@ -36,6 +39,39 @@ pub fn asset_name(v: &str) -> String {
 }
 pub fn asset_url(v: &str) -> String {
     format!("https://github.com/{REPO}/releases/download/v{v}/{}", asset_name(v))
+}
+
+/// Public keys allowed to sign an update (ed25519, base64). Empty: no key exists yet, only the
+/// GitHub check applies. As soon as one is here, an update without a valid signature is refused.
+const UPDATE_KEYS: &[&str] = &[];
+const UNSIGNED: &str = "Cette mise à jour n’est pas signée par Konvert : elle n’a pas été installée.";
+
+/// The signed list: first line the signature (base64), then the text it covers:
+/// « konvert-update 1 », the version, then « sha256  name » for each file.
+/// The version is inside, so the list of an old release cannot be shown for a new one.
+fn signed_sum(list: &str, v: &str, name: &str, keys: &[&str]) -> Option<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use ed25519_dalek::{Signature, VerifyingKey};
+    let (sig, text) = list.split_once('\n')?;
+    let sig = Signature::from_slice(&STANDARD.decode(sig.trim()).ok()?).ok()?;
+    let ok = keys.iter().any(|k| {
+        let key = STANDARD.decode(k).ok().and_then(|b| <[u8; 32]>::try_from(b).ok()).and_then(|b| VerifyingKey::from_bytes(&b).ok());
+        key.is_some_and(|k| k.verify_strict(text.as_bytes(), &sig).is_ok())
+    });
+    let mut lines = text.lines();
+    if !ok || lines.next() != Some("konvert-update 1") || lines.next() != Some(v) {
+        return None;
+    }
+    lines.filter_map(|l| l.split_once("  ")).find(|(_, n)| *n == name).map(|(s, _)| s.to_lowercase()).filter(|s| s.len() == 64)
+}
+async fn check_signature(v: &str, name: &str, sum: &str) -> Result<(), String> {
+    if UPDATE_KEYS.is_empty() {
+        return Ok(());
+    }
+    let url = format!("https://github.com/{REPO}/releases/download/v{v}/Konvert-{v}-signed.txt");
+    let get = async { client().get(url).timeout(Duration::from_secs(15)).send().await?.text().await };
+    let list = get.await.map_err(|_: reqwest::Error| NO_NET.to_string())?;
+    if signed_sum(&list, v, name, UPDATE_KEYS).as_deref() == Some(sum) { Ok(()) } else { Err(UNSIGNED.into()) }
 }
 
 fn folder() -> PathBuf {
@@ -95,6 +131,7 @@ async fn published(v: &str, name: &str) -> Result<(u64, String), String> {
 async fn fetch(v: &str, dir: &Path) -> Result<PathBuf, String> {
     let name = asset_name(v);
     let (size, sum) = published(v, &name).await?;
+    check_signature(v, &name, &sum).await?;
     let _ = tokio::fs::remove_dir_all(dir).await;
     tokio::fs::create_dir_all(dir).await.map_err(|e| e.to_string())?;
     let out = dir.join(&name);
@@ -113,6 +150,9 @@ async fn fetch(v: &str, dir: &Path) -> Result<PathBuf, String> {
             Err(_) => return Err(NO_NET.into()),
         };
         got += chunk.len() as u64;
+        if got > size {
+            break; // more than announced: refused below
+        }
         hash.update(&chunk);
         f.write_all(&chunk).await.map_err(|e| e.to_string())?;
         let p = (got * 100 / size.max(1)).min(100);
@@ -246,6 +286,10 @@ pub async fn start() -> Result<Value, String> {
 }
 async fn run() -> Result<Value, String> {
     let v = crate::commands::latest_version().await.ok_or(NO_NET)?;
+    // It becomes part of an address and of a file name
+    if v.len() > 20 || !v.split('.').all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        return Err(NO_NET.into());
+    }
     if !crate::admin::is_newer(&v, &crate::core::version()) {
         return Err("Tu as la dernière version".into());
     }
@@ -271,6 +315,36 @@ async fn run() -> Result<Value, String> {
 #[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
+
+    /// The same list as build/sign-release.js, with a key made for this test
+    #[test]
+    fn only_a_signed_list_counts() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use ed25519_dalek::{Signer, SigningKey};
+        let (key, thief) = (SigningKey::from_bytes(&[7; 32]), SigningKey::from_bytes(&[8; 32]));
+        let public = STANDARD.encode(key.verifying_key().to_bytes());
+        let sum = "a".repeat(64);
+        let text = format!("konvert-update 1\n9.0.0\n{sum}  Konvert-Setup-9.0.0.exe\n");
+        let sign = |k: &SigningKey, t: &str| format!("{}\n{t}", STANDARD.encode(k.sign(t.as_bytes()).to_bytes()));
+        let read = |list: &str, v: &str, name: &str| signed_sum(list, v, name, &[&public]);
+        let good = sign(&key, &text);
+        assert_eq!(read(&good, "9.0.0", "Konvert-Setup-9.0.0.exe"), Some(sum.clone()));
+        assert_eq!(read(&good, "9.0.1", "Konvert-Setup-9.0.0.exe"), None, "an old list for a new version");
+        assert_eq!(read(&good, "9.0.0", "autre.exe"), None);
+        assert_eq!(read(&good.replace(&sum, &"b".repeat(64)), "9.0.0", "Konvert-Setup-9.0.0.exe"), None, "changed after signing");
+        assert_eq!(read(&sign(&thief, &text), "9.0.0", "Konvert-Setup-9.0.0.exe"), None, "another key");
+        assert_eq!(read(&text, "9.0.0", "Konvert-Setup-9.0.0.exe"), None, "not signed");
+        assert_eq!(signed_sum(&good, "9.0.0", "Konvert-Setup-9.0.0.exe", &[]), None);
+    }
+
+    /// A list made by build/sign-release.js: KONVERT_SIGNED=file KONVERT_SIGNED_KEY=base64
+    #[test]
+    #[ignore]
+    fn reads_the_list_of_the_script() {
+        let list = std::fs::read_to_string(std::env::var("KONVERT_SIGNED").unwrap()).unwrap();
+        let key = std::env::var("KONVERT_SIGNED_KEY").unwrap();
+        assert!(signed_sum(&list, "9.0.0", "Konvert-Setup-9.0.0.exe", &[&key]).is_some());
+    }
 
     fn fake_app(dir: &Path, text: &str) -> PathBuf {
         let app = dir.join("Konvert.app");
