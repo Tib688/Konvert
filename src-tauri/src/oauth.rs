@@ -86,7 +86,7 @@ async fn wait_for_code(port: u16, path: &str, build: impl FnOnce(&str, &str) -> 
     let (tx, mut cancelled) = oneshot::channel();
     *PENDING.lock().unwrap() = Some(tx);
     let url = build(&redirect, &state);
-    if std::env::var("KONVERT_OAUTH_FAKE").is_ok() {
+    if crate::util::dev_env("KONVERT_OAUTH_FAKE").is_some() {
         // Tests: the browser's return is simulated instead of opening it
         let fake = format!("{redirect}?code=faux-code&state={state}");
         tokio::spawn(async move {

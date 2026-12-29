@@ -2,7 +2,7 @@
 // You sign in once: the sign-in token is kept encrypted on the device (account.bin), and
 // renewed on each launch, even after an update.
 use crate::core::data;
-use crate::util::{js_str, now_ms};
+use crate::util::{dev_env, js_str, now_ms};
 use base64::Engine;
 use once_cell::sync::Lazy;
 use regex::Regex;
@@ -19,8 +19,7 @@ pub struct Config {
 }
 pub static CONFIG: Lazy<Config> = Lazy::new(|| {
     // KONVERT_FIREBASE=key:project is for tests with a fake local server
-    let (k, p) = std::env::var("KONVERT_FIREBASE")
-        .ok()
+    let (k, p) = dev_env("KONVERT_FIREBASE")
         .and_then(|v| v.split_once(':').map(|(a, b)| (a.to_string(), b.to_string())))
         .unwrap_or(("AIzaSyAmxn3CwAJI51TSnSxEA2w5ZMeD8gaj4bI".into(), "konvert-63c0a".into()));
     Config {
@@ -28,17 +27,17 @@ pub static CONFIG: Lazy<Config> = Lazy::new(|| {
         project_id: p,
         google_client_id: "981787634031-48ro0b3adg6f0eqkuc51u00m2ktvl27d.apps.googleusercontent.com".into(),
         discord_client_id: "1583085613790531647".into(),
-        auth_server: std::env::var("KONVERT_AUTH_SERVER").unwrap_or("https://konvert-auth.vercel.app".into()),
+        auth_server: dev_env("KONVERT_AUTH_SERVER").unwrap_or("https://konvert-auth.vercel.app".into()),
     }
 });
 fn auth_url() -> String {
-    std::env::var("KONVERT_AUTH_URL").unwrap_or("https://identitytoolkit.googleapis.com/v1".into())
+    dev_env("KONVERT_AUTH_URL").unwrap_or("https://identitytoolkit.googleapis.com/v1".into())
 }
 fn token_url() -> String {
-    std::env::var("KONVERT_TOKEN_URL").unwrap_or("https://securetoken.googleapis.com/v1".into())
+    dev_env("KONVERT_TOKEN_URL").unwrap_or("https://securetoken.googleapis.com/v1".into())
 }
 fn store_url() -> String {
-    std::env::var("KONVERT_STORE_URL").unwrap_or("https://firestore.googleapis.com/v1".into())
+    dev_env("KONVERT_STORE_URL").unwrap_or("https://firestore.googleapis.com/v1".into())
 }
 const MIN_AGE: i32 = 13;
 
@@ -63,6 +62,8 @@ struct State {
     session: Option<Map<String, Value>>, // { uid, email, refreshToken, profile, provider, hints, role }
     id_token: Option<String>,
     id_expires: i64,
+    /// The system's safe refused the session: it only lives in memory, until Konvert closes
+    volatile: bool,
 }
 static ST: Lazy<Mutex<State>> = Lazy::new(Default::default);
 
@@ -88,36 +89,39 @@ fn load() {
     let text = match raw.first() {
         Some(b'K') => crate::secret::open(&raw[1..]),
         Some(b'E') => crate::secret::open_electron(&raw[1..]), // saved by Konvert 1.x
+        // Written in clear by Konvert up to 2.6 when the safe did not answer: encrypted now, or erased
         Some(b'P') => String::from_utf8(raw[1..].to_vec()).ok(),
         _ => None,
     };
     let s: Option<Map<String, Value>> = text.and_then(|t| serde_json::from_str(&t).ok());
     if let Some(s) = s.filter(|s| s.get("uid").is_some() && s.get("refreshToken").is_some()) {
-        let migrate = raw[0] == b'E';
+        let migrate = raw[0] != b'K';
         st.session = Some(s);
         drop(st);
         if migrate {
             persist();
         }
+    } else if raw.first() == Some(&b'P') {
+        let _ = std::fs::remove_file(file());
     }
 }
+/// The session is written encrypted, or not at all
 fn persist() {
-    let st = ST.lock().unwrap();
+    let mut st = ST.lock().unwrap();
     let Some(s) = &st.session else {
         let _ = std::fs::remove_file(file());
+        st.volatile = false;
         return;
     };
     let text = Value::Object(s.clone()).to_string();
-    let bytes = match crate::secret::seal(text.as_bytes()) {
-        Some(enc) => [b"K".as_slice(), &enc].concat(),
-        None => [b"P".as_slice(), text.as_bytes()].concat(),
-    };
-    let _ = crate::util::write_safe(&file(), &bytes);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(file(), std::fs::Permissions::from_mode(0o600));
+    let kept = crate::secret::seal(text.as_bytes())
+        .map(|enc| crate::util::write_private(&file(), &[b"K".as_slice(), &enc].concat()).is_ok())
+        .unwrap_or(false);
+    if !kept {
+        // What was there belongs to an older session, or is in clear
+        let _ = std::fs::remove_file(file());
     }
+    st.volatile = !kept;
 }
 
 /* ---------- Network calls ---------- */
@@ -340,6 +344,7 @@ pub fn status() -> Value {
         "providers": { "google": true, "discord": true },
         "user": user,
         "needsProfile": needs,
+        "volatile": st.volatile,
         "hints": if needs { s.and_then(|s| s.get("hints").cloned()).unwrap_or(json!({})) } else { Value::Null },
     })
 }

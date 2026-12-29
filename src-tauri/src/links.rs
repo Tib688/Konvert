@@ -2,6 +2,7 @@
 // Any website can try to open such an address, so only plain public web links get through,
 // and nothing in it can choose a folder, a file name or an option.
 use crate::media::RENDERER_READY;
+use crate::netguard::public_host;
 use once_cell::sync::Lazy;
 use serde_json::{json, Value};
 use std::sync::Mutex;
@@ -9,21 +10,6 @@ use std::time::{Duration, Instant};
 
 static WAITING: Lazy<Mutex<Option<Value>>> = Lazy::new(Default::default);
 static LAST: Lazy<Mutex<Option<(String, Instant)>>> = Lazy::new(Default::default);
-
-fn public_host(u: &url::Url) -> bool {
-    match u.host() {
-        Some(url::Host::Domain(d)) => {
-            let d = d.trim_end_matches('.').to_lowercase();
-            d.contains('.') && ![".local", ".localhost", ".internal", ".home", ".lan", ".arpa"].iter().any(|s| d.ends_with(s))
-        }
-        Some(url::Host::Ipv4(ip)) => {
-            let [a, b, ..] = ip.octets();
-            !(ip.is_private() || ip.is_loopback() || ip.is_link_local() || ip.is_unspecified() || ip.is_broadcast() || ip.is_multicast() || a == 0 || (a == 100 && (64..128).contains(&b)))
-        }
-        // No video site needs a bare IPv6 address
-        Some(url::Host::Ipv6(_)) | None => false,
-    }
-}
 
 /// The link to download, or None when the address is not a clean request
 pub fn parse(s: &str) -> Option<Value> {
@@ -45,7 +31,7 @@ pub fn parse(s: &str) -> Option<Value> {
         return None;
     }
     let link = url::Url::parse(get("url")?.trim()).ok()?;
-    let clean = ["http", "https"].contains(&link.scheme()) && link.username().is_empty() && link.password().is_none() && public_host(&link) && link.as_str().len() <= 2000;
+    let clean = ["http", "https"].contains(&link.scheme()) && link.username().is_empty() && link.password().is_none() && public_host(&link) && !matches!(link.host(), Some(url::Host::Ipv6(_))) && link.as_str().len() <= 2000;
     let kind = get("kind").filter(|k| k == "video" || k == "audio").unwrap_or_default();
     clean.then(|| json!({ "url": link.as_str(), "kind": kind }))
 }

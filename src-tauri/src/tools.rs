@@ -10,6 +10,8 @@ use std::process::Stdio;
 use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 use tokio::sync::Mutex;
+use sha2::{Digest, Sha256};
+use std::time::Duration;
 
 /* ---------- Android: Python, yt-dlp's helpers and ffmpeg come inside the app ----------
    The Android side unpacks them at start and gives their places through the environment:
@@ -26,7 +28,7 @@ pub fn android_ready() -> bool {
 }
 
 pub fn ffmpeg() -> PathBuf {
-    if let Ok(p) = std::env::var("KONVERT_FFMPEG") {
+    if let Some(p) = crate::util::dev_env("KONVERT_FFMPEG") {
         return PathBuf::from(p);
     }
     if IS_ANDROID {
@@ -181,7 +183,32 @@ pub async fn ensure_ytdlp() -> Result<(), String> {
     Ok(())
 }
 
-async fn fetch_to(url: &str, out: &Path, progress: impl Fn(f64)) -> Result<(), String> {
+const DAMAGED: &str = "Préparation interrompue : un outil téléchargé n’est pas celui publié. Réessaie.";
+/// No tool comes near this size
+const TOOL_MAX: u64 = 300 * 1024 * 1024;
+
+/// The SHA-256 of `name` in the list its authors publish: « sum  name » lines, or the
+/// « Hash : SUM » form that Deno uses for Windows
+fn sum_in(list: &str, name: &str) -> Option<String> {
+    let good = |s: &str| (s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())).then(|| s.to_lowercase());
+    list.lines().find_map(|l| {
+        let w: Vec<&str> = l.split_whitespace().collect();
+        match w[..] {
+            [sum, file] if file.trim_start_matches('*') == name => good(sum),
+            ["Hash", ":", sum] => good(sum),
+            _ => None,
+        }
+    })
+}
+async fn published_sum(url: &str, name: &str) -> Result<String, String> {
+    let get = async { reqwest::Client::new().get(url).header("User-Agent", "Konvert").send().await?.error_for_status()?.text().await };
+    let list = tokio::time::timeout(Duration::from_secs(20), get).await.ok().and_then(|r| r.ok()).ok_or("Préparation impossible. Vérifie ta connexion internet.")?;
+    sum_in(&list, name).ok_or_else(|| DAMAGED.into())
+}
+
+/// Downloads a tool, and keeps it only if it is exactly the published one
+async fn fetch_to(url: &str, sums: &str, out: &Path, progress: impl Fn(f64)) -> Result<(), String> {
+    let want = published_sum(sums, url.rsplit('/').next().unwrap_or_default()).await?;
     let res = reqwest::Client::new().get(url).header("User-Agent", "Konvert").send().await.map_err(|_| "Préparation impossible. Vérifie ta connexion internet.".to_string())?;
     if !res.status().is_success() {
         return Err(format!("Préparation impossible (HTTP {}). Vérifie ta connexion internet.", res.status().as_u16()));
@@ -190,10 +217,16 @@ async fn fetch_to(url: &str, out: &Path, progress: impl Fn(f64)) -> Result<(), S
     let tmp = PathBuf::from(format!("{}.part", out.display()));
     let mut f = tokio::fs::File::create(&tmp).await.map_err(|e| e.to_string())?;
     let mut received = 0u64;
+    let mut hash = Sha256::new();
     let mut stream = res.bytes_stream();
-    while let Some(chunk) = stream.next().await {
+    while let Some(chunk) = tokio::time::timeout(Duration::from_secs(45), stream.next()).await.map_err(|_| "Préparation interrompue. Vérifie ta connexion internet.".to_string())? {
         let chunk = chunk.map_err(|_| "Préparation interrompue. Vérifie ta connexion internet.".to_string())?;
         received += chunk.len() as u64;
+        hash.update(&chunk);
+        if received > TOOL_MAX {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(DAMAGED.into());
+        }
         f.write_all(&chunk).await.map_err(|e| e.to_string())?;
         if total > 0 {
             progress(received as f64 / total as f64 * 100.0);
@@ -201,6 +234,10 @@ async fn fetch_to(url: &str, out: &Path, progress: impl Fn(f64)) -> Result<(), S
     }
     f.flush().await.map_err(|e| e.to_string())?;
     drop(f);
+    if hex::encode(hash.finalize()) != want {
+        let _ = tokio::fs::remove_file(&tmp).await;
+        return Err(DAMAGED.into());
+    }
     tokio::fs::rename(&tmp, out).await.map_err(|e| e.to_string())
 }
 
@@ -215,7 +252,7 @@ fn make_executable(_p: &Path) {}
 pub async fn download_ytdlp() -> Result<(), String> {
     emit("setup", json!({ "state": "downloading", "percent": 0 }));
     std::fs::create_dir_all(bin_dir()).map_err(|e| e.to_string())?;
-    fetch_to(ytdlp_url(), &ytdlp(), |p| emit("setup", json!({ "state": "downloading", "percent": p }))).await?;
+    fetch_to(ytdlp_url(), "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS", &ytdlp(), |p| emit("setup", json!({ "state": "downloading", "percent": p }))).await?;
     make_executable(&ytdlp());
     set_setting("lastYtdlpUpdate", json!(now_ms()));
     save_settings();
@@ -225,7 +262,7 @@ pub async fn download_ytdlp() -> Result<(), String> {
 
 async fn download_deno() -> Result<(), String> {
     let zip_path = bin_dir().join("deno.zip");
-    fetch_to(&deno_url(), &zip_path, |_| {}).await?;
+    fetch_to(&deno_url(), &format!("{}.sha256sum", deno_url()), &zip_path, |_| {}).await?;
     let out = deno();
     let zp = zip_path.clone();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
@@ -282,12 +319,17 @@ pub async fn update() -> Value {
 /* ---------- ffmpeg helpers ---------- */
 
 pub async fn ffmpeg_text(args: &[&str]) -> String {
-    match command(&ffmpeg()).args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).output().await {
+    // A damaged file can keep ffmpeg busy for ever
+    let run = command(&ffmpeg()).args(args).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true).output();
+    match tokio::time::timeout(std::time::Duration::from_secs(60), run).await.unwrap_or_else(|_| Err(std::io::ErrorKind::TimedOut.into())) {
         Ok(o) => format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)),
         Err(_) => String::new(),
     }
 }
 pub async fn probe(file: &Path) -> crate::convert_args::Probe {
+    if crate::guard::is_playlist(file) {
+        return Default::default();
+    }
     let f = file.to_string_lossy().to_string();
     crate::convert_args::parse_probe(&ffmpeg_text(&["-hide_banner", "-i", &f]).await)
 }
@@ -303,6 +345,9 @@ pub async fn ffmpeg_buffer(args: Vec<String>) -> Option<Vec<u8>> {
 }
 /// Square 400×400 picture for the profile
 pub async fn crop_avatar(src: &Path, out: &Path) -> bool {
+    if crate::guard::is_playlist(src) {
+        return false;
+    }
     let ok = command(&ffmpeg())
         .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
         .arg(src)
@@ -313,4 +358,38 @@ pub async fn crop_avatar(src: &Path, out: &Path) -> bool {
         .map(|s| s.success())
         .unwrap_or(false);
     ok && out.exists()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sums_are_read() {
+        let a = "a".repeat(64);
+        let b = "B".repeat(64);
+        let list = format!("{a}  yt-dlp\n{b}  yt-dlp.exe\nzz  yt-dlp_macos\n");
+        assert_eq!(sum_in(&list, "yt-dlp"), Some(a.clone()));
+        assert_eq!(sum_in(&list, "yt-dlp.exe"), Some(b.to_lowercase()));
+        assert_eq!(sum_in(&list, "yt-dlp_macos"), None, "not a sum");
+        assert_eq!(sum_in(&list, "deno.zip"), None);
+        assert_eq!(sum_in(&format!("\r\nAlgorithm : SHA256\r\nHash      : {b}\r\nPath      : C:\\a\\deno.zip\r\n"), "deno.zip"), Some(b.to_lowercase()));
+    }
+
+    /// The real tools (needs the internet): cargo test --lib -- --ignored real_tools
+    #[tokio::test]
+    #[ignore]
+    async fn real_tools_match_their_sums() {
+        let t = std::env::temp_dir().join(format!("konvert-tools-{}", std::process::id()));
+        std::fs::create_dir_all(&t).unwrap();
+        let sums = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS";
+        fetch_to(ytdlp_url(), sums, &t.join("yt-dlp"), |_| {}).await.unwrap();
+        fetch_to(&deno_url(), &format!("{}.sha256sum", deno_url()), &t.join("deno.zip"), |_| {}).await.unwrap();
+        // Another file under the same name: refused, and nothing stays
+        let other = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.tar.gz";
+        assert_eq!(published_sum(sums, "yt-dlp.tar.gz").await.unwrap().len(), 64);
+        assert!(fetch_to(other, &format!("{}.sha256sum", deno_url()), &t.join("faux"), |_| {}).await.is_err());
+        assert!(!t.join("faux").exists() && !t.join("faux.part").exists());
+        std::fs::remove_dir_all(&t).unwrap();
+    }
 }

@@ -540,7 +540,7 @@ async fn write_message(other: &str, id: &str, fields: Value) -> R<Value> {
 
 /// Asks the server to notify the iPhone of a friend (or mine). Nothing waits for it.
 pub(super) fn ring(mut what: Value) {
-    if std::env::var("KONVERT_STORE_URL").is_ok() {
+    if crate::util::dev_env("KONVERT_STORE_URL").is_some() {
         return; // tests
     }
     tokio::spawn(async move {
@@ -796,7 +796,7 @@ pub async fn face(image: Option<&str>) -> R<Value> {
     if let Some(image) = image {
         body["image"] = json!(image);
     }
-    Ok(crate::oauth::ask_server(&format!("{}/api/face", CONFIG.auth_server), body, "Konvert").await?)
+    crate::oauth::ask_server(&format!("{}/api/face", CONFIG.auth_server), body, "Konvert").await
 }
 
 /// Does the Konvert bot write to me on Discord at each new version? On until turned off.
@@ -828,13 +828,13 @@ pub async fn discord_link(what: &str) -> R<Value> {
     let server = &CONFIG.auth_server;
     if what == "on" {
         let _awake = crate::shell::SignIn::start().await;
-        return Ok(crate::oauth::discord_link(&CONFIG.discord_client_id, server, &tok).await?);
+        return crate::oauth::discord_link(&CONFIG.discord_client_id, server, &tok).await;
     }
     let mut body = json!({ "idToken": tok });
     if what == "off" {
         body["off"] = json!(true);
     }
-    Ok(crate::oauth::ask_server(&format!("{server}/api/discord"), body, "Discord").await?)
+    crate::oauth::ask_server(&format!("{server}/api/discord"), body, "Discord").await
 }
 
 #[cfg(test)]
@@ -857,7 +857,11 @@ mod tests {
     async fn join(u: &str, pseudo: &str) {
         be(u, pseudo);
         let t = token().await.unwrap();
-        commit(json!([{ "update": { "name": doc_path(&format!("usernames/{pseudo}")), "fields": { "uid": sv(u) } }, "currentDocument": { "exists": false } }]), &t).await.unwrap();
+        let me = json!({ "pseudo": sv(pseudo), "name": sv(pseudo), "bio": sv("salut"), "avatar": sv(""), "birthdate": sv("2000-01-01") });
+        commit(json!([
+            { "update": { "name": doc_path(&format!("usernames/{pseudo}")), "fields": { "uid": sv(u) } }, "currentDocument": { "exists": false } },
+            { "update": { "name": doc_path(&format!("users/{u}")), "fields": me }, "currentDocument": { "exists": false }, "updateTransforms": [{ "fieldPath": "createdAt", "setToServerValue": "REQUEST_TIME" }] }
+        ]), &t).await.unwrap();
         publish_look(&json!({ "look": { "skin": "tiger" }, "level": 4, "trophies": 2 })).await.unwrap();
     }
     async fn befriend(a: (&str, &str), b: (&str, &str)) {
@@ -1201,7 +1205,10 @@ mod tests {
         let t = token().await.unwrap();
         let new = json!({ "pseudo": sv("emil2"), "name": sv("Emil"), "bio": sv("neuf"), "avatar": sv("data:image/png;base64,AAAA") });
         let mask = json!({ "fieldPaths": ["pseudo", "name", "bio", "avatar"] });
-        commit(json!([{ "update": { "name": doc_path("usernames/emil2"), "fields": { "uid": sv(b.0) } } }]), &t).await.unwrap();
+        commit(json!([
+            { "update": { "name": doc_path("usernames/emil2"), "fields": { "uid": sv(b.0) } } },
+            { "update": { "name": doc_path(&format!("users/{}", b.0)), "fields": { "pseudo": sv("emil2") } }, "updateMask": { "fieldPaths": ["pseudo"] } }
+        ]), &t).await.unwrap();
         commit(json!([{ "update": { "name": doc_path(&format!("cards/{}", b.0)), "fields": new }, "updateMask": mask }]), &t).await.unwrap();
         // This computer still has the old profile on disk: it must not send it back
         TRUE_PROFILE.store(false, std::sync::atomic::Ordering::Relaxed);

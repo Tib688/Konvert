@@ -9,11 +9,13 @@ mod convert_args;
 mod core;
 mod extras;
 mod formats;
+mod guard;
 mod i18n;
 mod transfer;
 mod jobs;
 mod links;
 mod media;
+mod netguard;
 mod oauth;
 mod record;
 mod secret;
@@ -70,6 +72,8 @@ pub fn run() {
         })
         .setup(|app| {
             let _ = APP.set(app.handle().clone());
+            #[cfg(target_os = "android")]
+            secret::take_key();
             // Phones: the app's private folder for its data, the shared Download folder for files
             #[cfg(mobile)]
             {
@@ -125,7 +129,10 @@ pub fn run() {
                         let _ = std::fs::remove_file(&f);
                         let link = link.trim().to_string();
                         if link.starts_with("http") {
-                            let _ = tauri::Emitter::emit(shell::app(), "tray:download", link);
+                            // Any app can hand over a link: same rules as konvert:// addresses
+                            if netguard::check(&link, false).is_ok() {
+                                let _ = tauri::Emitter::emit(shell::app(), "tray:download", link);
+                            }
                         } else {
                             // A friend's QR code, checked like every konvert:// address
                             links::open(&link);

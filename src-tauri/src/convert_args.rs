@@ -435,9 +435,7 @@ pub fn build_convert_args(o: &Value, output: &str, src: &Probe, svtav1: bool, ct
             let kb = format!("{}k", if force_audio_kb != 0 { force_audio_kb } else { js_int(opt.get("sound")).filter(|n| *n != 0).unwrap_or(192) });
             if mute {
                 args.push("-an".into());
-            } else if codec == "copy" && !sped {
-                args.extend(v(&["-c:a", "copy"]));
-            } else if ctx == "dl" && !sped && src.acodec.as_deref().map(|a| ok_audio.contains(&a)).unwrap_or(false) {
+            } else if !sped && (codec == "copy" || (ctx == "dl" && src.acodec.as_deref().map(|a| ok_audio.contains(&a)).unwrap_or(false))) {
                 args.extend(v(&["-c:a", "copy"]));
             } else if codec.starts_with("prores") {
                 args.extend(v(&["-c:a", "pcm_s16le"]));

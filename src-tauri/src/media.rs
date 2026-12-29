@@ -27,6 +27,9 @@ pub async fn thumb(p: &str) -> Value {
     if kind == "image" {
         return json!(file_url(&p)); // a GIF stays animated
     }
+    if crate::guard::is_playlist(&p) {
+        return Value::Null;
+    }
     let size = std::fs::metadata(&p).map(|m| m.len()).unwrap_or(0);
     let key = hex::encode(Sha1::digest(format!("{}|{}|{}", p.display(), size, mtime_ms(&p)).as_bytes()));
     let out = data("thumbs").join(format!("{}.jpg", &key[..16]));
@@ -41,7 +44,11 @@ pub async fn thumb(p: &str) -> Value {
             args.extend(["-i".into(), p.to_string_lossy().to_string(), "-map".into(), "0:v:0".into(), "-frames:v".into(), "1".into(), "-vf".into(), "scale=480:-2".into(), out.to_string_lossy().to_string()]);
             args
         };
-        let run = |args: Vec<String>| async move { tools::command(&tools::ffmpeg()).args(args).status().await.ok() };
+        let run = |args: Vec<String>| async move {
+            let mut c = tools::command(&tools::ffmpeg());
+            c.args(args).kill_on_drop(true);
+            tokio::time::timeout(std::time::Duration::from_secs(60), c.status()).await.ok()?.ok()
+        };
         if kind == "video" {
             run(attempt(Some("1"))).await;
             if !out.exists() {
@@ -72,7 +79,7 @@ static STRIPS: Lazy<Mutex<HashMap<String, Value>>> = Lazy::new(Default::default)
 /// One picture of a video, at full size, saved with the downloads
 pub async fn frame(p: &str, at: f64) -> Value {
     let abs = crate::core::absolute(Path::new(p));
-    if !is_known(&abs) || !abs.exists() {
+    if !is_known(&abs) || !abs.exists() || crate::guard::is_playlist(&abs) {
         return json!({ "error": "Fichier introuvable : il a peut-être été déplacé ou supprimé." });
     }
     let at = if at.is_finite() { at.max(0.0) } else { 0.0 };
@@ -336,20 +343,6 @@ fn seen_moved(old: &str, new: &str) {
     let _ = crate::util::write_safe(&data("seen.json"), &serde_json::to_vec(&*l).unwrap_or_default());
 }
 
-#[cfg(test)]
-mod seen_tests {
-    use super::link_key;
-
-    #[test]
-    fn one_video_one_key() {
-        for l in ["https://www.youtube.com/watch?v=abc123&t=4s", "https://youtu.be/abc123?si=xyz", "https://m.youtube.com/shorts/abc123", "https://music.youtube.com/watch?v=abc123&list=RD"] {
-            assert_eq!(link_key(l), "youtube.com/abc123");
-        }
-        assert_eq!(link_key("https://www.tiktok.com/@a/video/1?is_from_webapp=1&utm_source=x"), link_key("https://tiktok.com/@a/video/1/"));
-        assert_ne!(link_key("https://example.com/v?id=1"), link_key("https://example.com/v?id=2"));
-    }
-}
-
 /* ---------- Files opened with Konvert (dropped on the icon) ---------- */
 
 pub static PENDING_OPEN: Lazy<Mutex<Vec<String>>> = Lazy::new(Default::default);
@@ -391,4 +384,18 @@ pub fn open_files_ready() -> Value {
         allow_file(Path::new(p));
     }
     json!(list)
+}
+
+#[cfg(test)]
+mod seen_tests {
+    use super::link_key;
+
+    #[test]
+    fn one_video_one_key() {
+        for l in ["https://www.youtube.com/watch?v=abc123&t=4s", "https://youtu.be/abc123?si=xyz", "https://m.youtube.com/shorts/abc123", "https://music.youtube.com/watch?v=abc123&list=RD"] {
+            assert_eq!(link_key(l), "youtube.com/abc123");
+        }
+        assert_eq!(link_key("https://www.tiktok.com/@a/video/1?is_from_webapp=1&utm_source=x"), link_key("https://tiktok.com/@a/video/1/"));
+        assert_ne!(link_key("https://example.com/v?id=1"), link_key("https://example.com/v?id=2"));
+    }
 }

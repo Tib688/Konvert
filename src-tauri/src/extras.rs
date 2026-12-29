@@ -123,7 +123,6 @@ pub type Range = (f64, f64);
 pub struct Info {
     pub site: String,
     pub id: String,
-    pub duration: f64,
     pub chapters: Vec<(f64, f64, String)>,
 }
 
@@ -134,7 +133,6 @@ pub fn read_info(line: &str) -> Info {
     Info {
         site: g(0),
         id: g(1),
-        duration: g(2).parse().unwrap_or(0.0),
         chapters: list
             .as_array()
             .into_iter()
@@ -259,7 +257,7 @@ mod tests {
         assert_eq!(kept(3.0, 5.0, &cuts), vec![]);
         assert_eq!(follow_cuts("1\n00:00:01,000 --> 00:00:03,000\nA\n\n2\n00:00:03,000 --> 00:00:05,000\nB\n\n3\n00:00:07,000 --> 00:00:08,000\nC\n", &cuts), "1\n00:00:01,000 --> 00:00:02,000\nA\n\n2\n00:00:03,000 --> 00:00:04,000\nC\n\n");
         let i = read_info("Youtube|abc|12.5|[{\"start_time\":0.0,\"end_time\":4,\"title\":\"In|tro\"}]");
-        assert_eq!((i.id.as_str(), i.duration, i.chapters[0].2.as_str()), ("abc", 12.5, "In|tro"));
+        assert_eq!((i.id.as_str(), i.chapters[0].2.as_str()), ("abc", "In|tro"));
         assert!(read_info("Generic|x|NA|NA").chapters.is_empty());
     }
 

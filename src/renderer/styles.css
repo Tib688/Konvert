@@ -225,6 +225,7 @@ label.row { cursor: pointer; }
 .row-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .row-text b { font-weight: 550; }
 .row-text span { font-size: 13px; color: var(--text-3); }
+.row-text span.warn { color: var(--err); }
 .row-text .path { user-select: text; color: var(--text-2); word-break: break-all; font: 12px/16px var(--mono); }
 .row-actions { display: flex; gap: 8px; flex: none; }
 

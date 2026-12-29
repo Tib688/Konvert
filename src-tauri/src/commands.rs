@@ -51,7 +51,10 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             }
             Value::Null
         }
-        "dialog:folder" => json!(shell::pick_folder(Some(core::output_dir()), None).await.map(|p| p.to_string_lossy().to_string())),
+        "dialog:folder" => json!(shell::pick_folder(Some(core::output_dir()), None).await.map(|p| {
+            crate::guard::picked_folder(&p);
+            p.to_string_lossy().to_string()
+        })),
         "dialog:files" => {
             let mut filters = vec![(crate::i18n::ts("Vidéos et audios"), vec!["mp4", "mov", "mkv", "webm", "avi", "m4v", "flv", "wmv", "gif", "mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "mpg", "mpeg", "3gp", "ts"])];
             if IS_WIN {
@@ -346,12 +349,8 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
 /* ---------- Settings ---------- */
 
 fn settings_set(patch: Value) -> Value {
-    if let Value::Object(p) = &patch {
-        let mut s = CORE.settings.lock().unwrap();
-        for (k, v) in p {
-            s.insert(k.clone(), v.clone());
-        }
-    }
+    let patch = crate::guard::settings(&patch);
+    CORE.settings.lock().unwrap().extend(patch.clone());
     save_settings();
     if let Some(t) = patch.get("tray") {
         if truthy(Some(t)) { shell::create_tray() } else { shell::destroy_tray() }
@@ -463,8 +462,8 @@ async fn apply_backup(data: backup::BackupData, media_dir: Option<PathBuf>) -> R
         }
         s.insert("profileAvatar".into(), json!(new_avatar));
     }
-    if !old_avatar.is_empty() && old_avatar != new_avatar {
-        let _ = std::fs::remove_file(&old_avatar);
+    if old_avatar != new_avatar {
+        crate::guard::drop_avatar(&old_avatar);
     }
     let missing_now = data.library.iter().filter(|it| !Path::new(it["file"].as_str().unwrap_or("")).exists()).count() as i64;
     let (lib, recovered, missing) = match media_dir.filter(|d| d.exists()) {
@@ -539,7 +538,7 @@ fn only(roles: &[&str]) -> Result<(), String> {
 
 pub fn profile_view() -> Value {
     let a = setting_str("profileAvatar");
-    let ok = !a.is_empty() && Path::new(&a).exists();
+    let ok = crate::guard::own_avatar(&a) && Path::new(&a).exists();
     if ok {
         know(Path::new(&a));
     }
@@ -550,7 +549,7 @@ pub fn profile_view() -> Value {
 }
 fn avatar_data(f: &str) -> String {
     use base64::Engine;
-    if f.is_empty() {
+    if !crate::guard::own_avatar(f) {
         return String::new();
     }
     std::fs::read(f).map(|b| format!("data:image/jpeg;base64,{}", base64::engine::general_purpose::STANDARD.encode(b))).unwrap_or_default()
@@ -583,11 +582,11 @@ async fn profile_save(p: Value) -> Value {
     set_setting("profileBio", json!(bio));
     let current = setting_str("profileAvatar");
     if removed && !current.is_empty() {
-        let _ = std::fs::remove_file(&current);
+        crate::guard::drop_avatar(&current);
         set_setting("profileAvatar", json!(""));
     } else if let Some(a) = picked {
-        if !current.is_empty() && current != a {
-            let _ = std::fs::remove_file(&current);
+        if current != a {
+            crate::guard::drop_avatar(&current);
         }
         set_setting("profileAvatar", json!(a));
     }
@@ -663,9 +662,7 @@ fn apply_account_profile(p: &Value) {
     let sig = hex::encode(Sha1::digest(avatar.as_bytes()));
     if sig != setting_str("profileAvatarSig") {
         let cur = setting_str("profileAvatar");
-        if !cur.is_empty() {
-            let _ = std::fs::remove_file(&cur);
-        }
+        crate::guard::drop_avatar(&cur);
         use base64::Engine;
         let decoded = avatar.split_once(";base64,").filter(|(h, _)| h.starts_with("data:image/")).and_then(|(_, b)| base64::engine::general_purpose::STANDARD.decode(b).ok());
         let path = decoded.map(|b| core::write_avatar(&b).to_string_lossy().to_string()).unwrap_or_default();

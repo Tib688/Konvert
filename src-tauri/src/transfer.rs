@@ -97,6 +97,24 @@ pub fn recv_chunk(request: tauri::ipc::Request<'_>) -> Result<(), String> {
     Ok(())
 }
 
+/// A program or a document sent by someone: the system warns before opening it, as for a file
+/// downloaded with a browser
+fn from_outside(p: &Path) {
+    #[cfg(target_os = "macos")]
+    {
+        let mark = format!("0083;{:x};Konvert;", crate::util::now_ms() / 1000);
+        let _ = std::process::Command::new("/usr/bin/xattr").args(["-w", "com.apple.quarantine", &mark]).arg(p).status();
+    }
+    #[cfg(windows)]
+    {
+        let mut stream = p.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        let _ = std::fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n");
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
+    let _ = p;
+}
+
 fn passing() -> PathBuf {
     std::env::temp_dir().join("konvert-phone")
 }
@@ -111,6 +129,9 @@ pub fn passed(p: &Path) {
 pub fn push(id: &str, bytes: &[u8]) -> Result<(), String> {
     let mut map = INCOMING.lock().unwrap();
     let inc = map.get_mut(id).ok_or("Envoi inconnu")?;
+    if inc.got + bytes.len() as u64 > inc.size {
+        return Err("Le fichier reçu est plus gros que prévu".into());
+    }
     inc.file.write_all(bytes).map_err(|e| e.to_string())?;
     inc.got += bytes.len() as u64;
     Ok(())
@@ -129,10 +150,44 @@ pub fn end(id: &str, ok: bool) -> Value {
         let _ = std::fs::remove_file(&part);
         return json!({ "error": "Le fichier n’a pas pu être enregistré" });
     }
+    if crate::util::media_kind(&target).is_none() {
+        from_outside(&target);
+    }
     allow_file(&target);
     if pass {
         return json!({ "file": target.to_string_lossy() });
     }
     crate::media::library_add(&json!({ "file": target.to_string_lossy() }));
     json!({ "file": target.to_string_lossy(), "url": crate::core::file_url(&target) })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_received_file_stays_in_its_place() {
+        let id = format!("essai{}", std::process::id());
+        // A path in the name, and more bytes than announced
+        let b = begin(&id, "../../.ssh/authorized_keys", 4, true);
+        assert_eq!(b["ok"], true);
+        push(&id, b"abcd").unwrap();
+        assert!(push(&id, b"e").is_err());
+        let f = PathBuf::from(end(&id, true)["file"].as_str().unwrap());
+        assert_eq!(f.parent().unwrap(), passing().join(&id));
+        #[cfg(target_os = "macos")]
+        {
+            let o = std::process::Command::new("/usr/bin/xattr").arg(&f).output().unwrap();
+            assert!(String::from_utf8_lossy(&o.stdout).contains("com.apple.quarantine"));
+        }
+        passed(&f);
+        assert!(!f.exists());
+        assert!(begin("../x", "a.mp4", 1, true).get("error").is_some());
+        // Cut short: nothing stays
+        begin(&id, "clip.mp4", 10, true);
+        push(&id, b"abc").unwrap();
+        assert!(end(&id, true).get("error").is_some());
+        assert_eq!(std::fs::read_dir(passing().join(&id)).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(passing().join(&id));
+    }
 }

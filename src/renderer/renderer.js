@@ -2501,6 +2501,7 @@
   });
 
   // Réglages → Compte
+  let toldUnsafe = false;
   function renderAccount() {
     $('#set-account').hidden = !account.enabled;
     renderSocial();
@@ -2508,6 +2509,12 @@
     const via = { google: 'avec Google', discord: 'avec Discord' }[u?.provider] || '';
     $('#acc-email').textContent = u ? u.email || `@${u.pseudo || profile.handle}` : 'Pas connecté';
     $('#acc-hint').textContent = u ? `@${u.pseudo || profile.handle} · connecté ${via ? `${via} ` : ''}sur cet appareil, même après les mises à jour` : '';
+    // Le coffre du système a refusé la connexion : elle n'est écrite nulle part, et on le dit
+    const unsafe = !!(u && account.volatile);
+    $('#acc-hint').classList.toggle('warn', unsafe);
+    if (unsafe) $('#acc-hint').textContent = 'Le coffre-fort de ton appareil ne répond pas. Par sécurité, ta connexion n’est pas enregistrée : il faudra te reconnecter à la prochaine ouverture. Redémarrer l’appareil règle souvent le problème.';
+    if (unsafe && !toldUnsafe) toast('Ta connexion n’a pas pu être enregistrée en sécurité. Plus d’infos dans Réglages, Compte.', 'err');
+    toldUnsafe = unsafe;
     $('#acc-out').hidden = !u;
     setTimeout(scheduleFriends, 200);
   }
@@ -5776,7 +5783,7 @@
     if (ctx === 'cv') return phoneConvert(x, o, { filename: text(w.n, 120), format: x.format, options, start: text(w.a, 12), end: text(w.b, 12), crop: /^\d+:\d+b?$/.test(w.crop) ? w.crop : '', targetMB: /^\d{1,4}$/.test(w.mb) ? String(w.mb) : '', tempo: [0.5, 0.75, 1, 1.25, 1.5, 2].includes(+w.tempo) ? +w.tempo : 1, rotate: PHONE_TURNS.has(w.rot) ? w.rot : '', mute: !!w.mute, steady: !!w.st, burn: !!w.bo && FORMATS[x.format].kind === 'video', phone: true });
     toast('Ton iPhone t’envoie un lien');
     o.many = !!(w.pl || w.ch);
-    o.job = await k.download({ url: x.url, filename: text(w.n, 120), clipStart: text(w.a, 12), clipEnd: text(w.b, 12), format: x.format, options, noWatermark: isTikTok(x.url) && !!options.nowm, metadata: w.meta !== false, playlist: !!w.pl, playlistItems: '', subsFile: !!w.subs, sponsors: !!w.sp, chapters: !!w.ch && !w.pl, burnLang: ['fr', 'en', 'de', 'es'].includes(w.bl) ? w.bl : '' });
+    o.job = await k.download({ url: x.url, remote: true, filename: text(w.n, 120), clipStart: text(w.a, 12), clipEnd: text(w.b, 12), format: x.format, options, noWatermark: isTikTok(x.url) && !!options.nowm, metadata: w.meta !== false, playlist: !!w.pl, playlistItems: '', subsFile: !!w.subs, sponsors: !!w.sp, chapters: !!w.ch && !w.pl, burnLang: ['fr', 'en', 'de', 'es'].includes(w.bl) ? w.bl : '' });
     if (jobState.has(o.job)) phoneJob(jobState.get(o.job));
   }
   const PHONE_TURNS = new Set([...$('#cv-rotate').options].map((e) => e.value));

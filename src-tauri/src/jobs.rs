@@ -27,7 +27,8 @@ static JOBS: Lazy<Mutex<HashMap<String, Ctl>>> = Lazy::new(Default::default);
 static CANCELLED_EARLY: Lazy<Mutex<HashSet<String>>> = Lazy::new(Default::default);
 static RESUMERS: Lazy<Mutex<HashMap<String, oneshot::Sender<bool>>>> = Lazy::new(Default::default);
 static RUNNING: Lazy<Mutex<usize>> = Lazy::new(|| Mutex::new(0));
-static WAITING: Lazy<Mutex<VecDeque<(String, oneshot::Sender<()>)>>> = Lazy::new(Default::default);
+type Queue = VecDeque<(String, oneshot::Sender<()>)>;
+static WAITING: Lazy<Mutex<Queue>> = Lazy::new(Default::default);
 static RESERVED: Lazy<Mutex<HashSet<PathBuf>>> = Lazy::new(Default::default);
 /// id -> what is known about each job (for the tray, the Dock and the stats)
 pub static JOB_INFO: Lazy<Mutex<HashMap<String, Map<String, Value>>>> = Lazy::new(Default::default);
@@ -346,6 +347,15 @@ impl Drop for Tidy {
 /// Runs ffmpeg for a job and follows its progress. Removes the output on failure or cancel.
 async fn run_ffmpeg(id: &str, o: &Value, output: &Path, ctx: &str) -> Result<PathBuf, Fail> {
     let input = PathBuf::from(s(o, "input"));
+    // ffmpeg also understands addresses (http:, concat:…): only real files of this computer here
+    for f in ["input", "cover", "burnFile"].map(|k| s(o, k)).iter().filter(|f| !f.is_empty()) {
+        if !Path::new(f).is_absolute() || !Path::new(f).is_file() {
+            return Err(Fail::Msg("Fichier introuvable".into()));
+        }
+        if crate::guard::is_playlist(Path::new(f)) {
+            return Err(Fail::Msg("Ce fichier n’est pas une vidéo ni un son : c’est une liste qui renvoie vers d’autres fichiers.".into()));
+        }
+    }
     let (src, svt) = tokio::join!(tools::probe(&input), tools::has_svtav1());
     if take_early(id) {
         return Err(Fail::Cancelled);
@@ -558,6 +568,8 @@ fn build_download_args(o: &Value, opt: &Map<String, Value>, dir: &Path) -> Vec<S
     let filename = clean_name(&s(o, "filename"));
     let g = |k: &str| js_str(opt.get(k));
     let mut a: Vec<String> = vec![
+        // Nothing from outside Konvert changes what yt-dlp does: no settings file, no added code
+        "--ignore-config", "--no-plugin-dirs",
         "--newline", "--progress", "--no-simulate", "--no-mtime",
         "--progress-template", "download:PROG|%(progress._percent_str)s|%(progress._speed_str)s|%(progress._eta_str)s|%(progress.filename)s",
         "--print", "before_dl:META|%(title)s|%(thumbnail)s|%(artist,uploader)s",
@@ -681,6 +693,13 @@ fn build_download_args(o: &Value, opt: &Map<String, Value>, dir: &Path) -> Vec<S
 
 fn friendly_error(msg: String) -> String {
     let low = msg.to_lowercase();
+    // The answers of our own filter (netguard.rs), and of a computer without Internet
+    if low.contains("403 forbidden") && low.contains("tunnel connection failed") {
+        return "Ce lien mène vers un appareil de ton réseau privé : Konvert ne l’ouvre pas.".into();
+    }
+    if ["502 bad gateway", "getaddrinfo", "failed to resolve", "name or service not known", "nodename nor servname", "network is unreachable"].iter().any(|k| low.contains(k)) {
+        return "Impossible de joindre ce site. Vérifie ta connexion et le lien, puis réessaie.".into();
+    }
     if ["login", "cookies", "sign in", "private", "rate-limit"].iter().any(|k| low.contains(k)) {
         return format!("{msg} — Astuce : dans Réglages, active « Utiliser les cookies du navigateur » (connecté au site).");
     }
@@ -809,6 +828,15 @@ async fn finish_chapters(id: &str, o: &Value, whole: &Path, parts: &[(String, Ve
     first.ok_or_else(|| Fail::Msg("Le site n’a renvoyé aucun fichier".into()))
 }
 
+/// A site chooses the title, and a title can imitate our own markers: only a real file of the
+/// download folder counts
+fn inside(dir: &Path, file: &str) -> bool {
+    match (dir.canonicalize(), Path::new(file).canonicalize()) {
+        (Ok(d), Ok(f)) => f.starts_with(d) && f.is_file(),
+        _ => false,
+    }
+}
+
 pub fn start_download(o: Value) -> String {
     let id = new_id();
     let format = s(&o, "format");
@@ -820,6 +848,11 @@ pub fn start_download(o: Value) -> String {
 
 async fn download_task(id: String, o: Value) {
     let send = |p: Value| emit("job", p);
+    // « remote »: the link comes from the phone, not from this keyboard
+    let link = match crate::netguard::check(&s(&o, "url"), !truthy(o.get("remote"))) {
+        Ok(l) => l,
+        Err(e) => return send(json!({ "id": id, "status": "error", "error": e })),
+    };
     if let Err(e) = tools::ensure_ytdlp().await {
         return send(json!({ "id": id, "status": "error", "error": e }));
     }
@@ -860,7 +893,15 @@ async fn download_task(id: String, o: Value) {
             cleanup();
             return send(json!({ "id": id, "status": "cancelled" }));
         }
-        let spawned = ytdlp_command().args(build_download_args(&o, &opt, &dir)).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
+        let relay = match crate::netguard::Relay::start(&link).await {
+            Ok(r) => r,
+            Err(e) => {
+                free_slot();
+                cleanup();
+                return send(json!({ "id": id, "status": "error", "error": e }));
+            }
+        };
+        let spawned = ytdlp_command().args(relay.args()).args(build_download_args(&o, &opt, &dir)).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn();
         let mut child = match spawned {
             Ok(c) => c,
             Err(e) => {
@@ -873,7 +914,7 @@ async fn download_task(id: String, o: Value) {
         send(json!({ "id": id, "status": "running", "percent": 0 }));
         let stderr = std::sync::Arc::new(Mutex::new(String::new()));
         let out_task = {
-            let (id, downloaded, last_file, infos) = (id.clone(), downloaded.clone(), last_file.clone(), infos.clone());
+            let (id, downloaded, last_file, infos, dir) = (id.clone(), downloaded.clone(), last_file.clone(), infos.clone(), dir.clone());
             let mut info = None;
             let pipe = child.stdout.take().unwrap();
             tokio::spawn(async move {
@@ -898,7 +939,7 @@ async fn download_task(id: String, o: Value) {
                         emit("job", json!({ "id": id, "title": f.first().unwrap_or(&""), "thumbnail": thumb, "percent": 0, "item": item, "uploader": up }));
                     } else if let Some(rest) = line.strip_prefix("INFO|") {
                         info = Some(crate::extras::read_info(rest));
-                    } else if let Some(file) = line.strip_prefix("FILE|") {
+                    } else if let Some(file) = line.strip_prefix("FILE|").filter(|f| inside(&dir, f)) {
                         *last_file.lock().unwrap() = Some(file.to_string());
                         if let Some(i) = info.take() {
                             infos.lock().unwrap().insert(file.to_string(), i);
@@ -926,6 +967,10 @@ async fn download_task(id: String, o: Value) {
                         emit("job", json!({ "id": id, "status": "processing", "percent": 0 }));
                     }
                     let mut s = stderr.lock().unwrap();
+                    // Only the end is shown
+                    if s.len() > 256 * 1024 {
+                        s.clear();
+                    }
                     s.push_str(&line);
                     s.push('\n');
                 })
@@ -934,6 +979,7 @@ async fn download_task(id: String, o: Value) {
         };
         let status = child.wait().await;
         let _ = tokio::join!(out_task, err_task);
+        drop(relay);
         let ctl = JOBS.lock().unwrap().remove(&id).unwrap_or_default();
         free_slot();
         if ctl.paused && !ctl.cancelled {
@@ -1024,15 +1070,17 @@ async fn download_task(id: String, o: Value) {
 
 /// List of the videos of a playlist, to choose which to download
 pub async fn playlist_entries(url: String) -> Result<Value, String> {
+    let link = crate::netguard::check(&url, true)?;
     tools::ensure_ytdlp().await?;
-    let mut args: Vec<String> = ["--flat-playlist", "--yes-playlist", "-J", "--playlist-end", "500"].map(String::from).to_vec();
+    let relay = crate::netguard::Relay::start(&link).await?;
+    let mut args: Vec<String> = ["--ignore-config", "--no-plugin-dirs", "--flat-playlist", "--yes-playlist", "-J", "--playlist-end", "500"].map(String::from).to_vec();
     args.extend(js_runtime_args());
     let cookies = setting_str("cookiesBrowser");
     if !cookies.is_empty() {
         args.extend(["--cookies-from-browser".into(), cookies]);
     }
     args.extend(["--".into(), url]);
-    let out = ytdlp_command().args(&args).output().await.map_err(|e| e.to_string())?;
+    let out = ytdlp_command().args(relay.args()).args(&args).output().await.map_err(|e| e.to_string())?;
     match serde_json::from_slice::<Value>(&out.stdout) {
         Ok(j) => {
             let entries: Vec<Value> = j["entries"]
@@ -1055,6 +1103,30 @@ pub async fn playlist_entries(url: String) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn errors_are_clear() {
+        let tunnel = |c: &str| friendly_error(format!("[generic] Unable to download webpage: <urlopen error Tunnel connection failed: {c}>"));
+        assert!(tunnel("502 Bad Gateway").contains("Vérifie ta connexion"));
+        assert!(tunnel("403 Forbidden").contains("réseau privé"));
+        assert!(friendly_error("[x] HTTP Error 403: Forbidden".into()).contains("403"), "said by the site itself");
+    }
+
+    /// The real yt-dlp through the relay, on a site of this computer (nothing leaves it):
+    /// KONVERT_DATA_DIR=… KONVERT_FFMPEG=… KONVERT_TEST_DIR=… KONVERT_TEST_URL=http://127.0.0.1:port cargo test --lib -- --ignored real_ytdlp
+    /// The site gives /petit.mp4, and /loin redirects to the same file through « localhost »
+    #[tokio::test]
+    #[ignore]
+    async fn real_ytdlp_stays_on_the_chosen_host() {
+        assert!(crate::core::data("x").starts_with(std::env::var("KONVERT_DATA_DIR").unwrap()), "needs a data folder of its own");
+        let site = std::env::var("KONVERT_TEST_URL").unwrap();
+        let out = PathBuf::from(std::env::var("KONVERT_TEST_DIR").unwrap());
+        set_setting("outputDir", json!(out.to_string_lossy()));
+        for (id, path, remote, arrives) in [("ok", "petit.mp4", false, true), ("loin", "loin", false, false), ("tel", "petit.mp4", true, false), ("coupe", "petit.mp4", false, true)] {
+            download_task(id.into(), json!({ "url": format!("{site}/{path}"), "format": "mp4", "remote": remote, "filename": format!("essai-{id}"), "clipStart": if id == "coupe" { "0:01" } else { "" } })).await;
+            assert_eq!(out.join(format!("essai-{id}.mp4")).exists(), arrives, "{id}");
+        }
+    }
 
     /// Whole downloads with a stand-in yt-dlp, in a data folder of its own:
     /// KONVERT_DATA_DIR=… KONVERT_FFMPEG=… KONVERT_SPONSOR_URL=… cargo test --lib -- --ignored whole_downloads

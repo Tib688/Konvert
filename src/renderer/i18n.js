@@ -12,11 +12,15 @@
   try { lang = localStorage.getItem('kv-lang') || 'en'; } catch { /* sans gravité */ }
   if (!LOCALES[lang]) lang = 'en';
 
+  // Texts are compared with ordinary spaces: a non-breaking one in lang-data.js must not hide a translation
+  const flat = (s) => s.replace(/\s+/g, ' ');
+  const words = Object.assign(Object.create(null), Object.fromEntries(Object.entries(D.words).map(([fr, to]) => [flat(fr), to])));
+
   // {1}… : any text · {n} : a number · {t} : a time like 14:05
   const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const patterns = D.patterns.map(([fr, en, de]) => {
     const keys = [];
-    const src = fr.split(/(\{(?:\d|n|t)\})/).map((part) => {
+    const src = flat(fr).split(/(\{(?:\d|n|t)\})/).map((part) => {
       if (/^\{\d\}$/.test(part)) { keys.push(part); return '(.+?)'; }
       if (part === '{n}') { keys.push(part); return '([\\d\\s.,\\u00a0\\u202f]+)'; }
       if (part === '{t}') { keys.push(part); return '(\\d{1,2}[:.h]\\d{2}(?:\\s?[AP]M)?)'; }
@@ -31,12 +35,12 @@
 
   function tr(text) {
     if (lang === 'fr' || !text) return text;
-    const core = text.replace(/\s+/g, ' ').trim();
+    const core = flat(text).trim();
     if (!core || !/\p{L}/u.test(core)) return text;
     const lead = text.match(/^\s*/)[0];
     const trail = text.match(/\s*$/)[0];
     const col = COL[lang];
-    const w = D.words[core];
+    const w = words[core];
     if (w) return lead + w[col] + trail;
     for (const p of patterns) {
       const m = core.match(p.re);

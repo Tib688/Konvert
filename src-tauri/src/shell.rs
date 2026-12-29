@@ -190,7 +190,7 @@ pub fn update_tray() {
     if IS_MAC && crate::record::running() {
         let _ = t.set_title(Some(" REC"));
     } else if IS_MAC {
-        let _ = t.set_title(if pct.is_some() && !active_jobs().is_empty() { Some(format!(" {} %", pct.unwrap())) } else { None });
+        let _ = t.set_title(pct.filter(|_| !active_jobs().is_empty()).map(|p| format!(" {p} %")));
     }
     let key = format!("{line}|{}|{}", clipboard_link().is_empty(), crate::record::running());
     let mut last = TRAY_LINE.lock().unwrap();
@@ -458,6 +458,9 @@ pub fn open_path(p: &str) -> Value {
     if p.is_empty() || !Path::new(p).exists() {
         return json!(MISSING);
     }
+    if !crate::guard::may_open(Path::new(p)) {
+        return show_item(p);
+    }
     match app().opener().open_path(p, None::<&str>) {
         Ok(_) => json!(""),
         Err(e) => json!(e.to_string()),
@@ -523,8 +526,8 @@ pub fn kfile(req: Request<Vec<u8>>) -> Response<Vec<u8>> {
     let (start, end, partial) = match range {
         None if size <= 4 * CHUNK => (0, size.saturating_sub(1), false),
         None => (0, CHUNK - 1, true),
-        Some((Some(a), b)) => (a, b.unwrap_or(size - 1).min(size - 1).min(a + CHUNK - 1), true),
-        Some((None, Some(n))) => (size.saturating_sub(n), size - 1, true),
+        Some((Some(a), b)) => (a, b.unwrap_or(u64::MAX).min(size.saturating_sub(1)).min(a.saturating_add(CHUNK - 1)), true),
+        Some((None, Some(n))) => (size.saturating_sub(n.min(CHUNK)), size.saturating_sub(1), true),
         Some((None, None)) => (0, size.saturating_sub(1), false),
     };
     if size > 0 && (start >= size || start > end) {

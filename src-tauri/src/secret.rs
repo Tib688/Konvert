@@ -11,8 +11,19 @@ const STD: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 fn entry() -> Option<keyring::Entry> {
     keyring::Entry::new("Konvert", "account-key").ok()
 }
-/// Phones: the app's own folder is already private to it, the key is kept there
-#[cfg(any(mobile, debug_assertions))]
+/// Android: DeviceKey.kt hands over the key, which it keeps wrapped by the phone's Keystore.
+/// Without it, nothing is written: the session stays in memory.
+#[cfg(target_os = "android")]
+static HANDED: once_cell::sync::OnceCell<Option<[u8; 32]>> = once_cell::sync::OnceCell::new();
+/// To call before any other program is started: they would inherit it
+#[cfg(target_os = "android")]
+pub fn take_key() {
+    let k = std::env::var("KONVERT_ANDROID_KEY").ok().and_then(|k| STD.decode(k).ok()).and_then(|b| b.try_into().ok());
+    std::env::remove_var("KONVERT_ANDROID_KEY");
+    let _ = HANDED.set(k);
+}
+/// Development only: a key in the test folder
+#[cfg(all(debug_assertions, not(target_os = "android")))]
 fn file_key(create: bool) -> Option<[u8; 32]> {
     let f = crate::core::DATA_DIR.join("device.key");
     if let Ok(b) = std::fs::read(&f) {
@@ -23,12 +34,16 @@ fn file_key(create: bool) -> Option<[u8; 32]> {
     }
     let mut k = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut k);
-    std::fs::write(&f, k).ok()?;
+    crate::util::write_private(&f, &k).ok()?;
     Some(k)
 }
-#[cfg(mobile)]
-fn key(create: bool) -> Option<[u8; 32]> {
-    file_key(create)
+#[cfg(target_os = "android")]
+fn key(_create: bool) -> Option<[u8; 32]> {
+    HANDED.get().copied().flatten()
+}
+#[cfg(all(mobile, not(target_os = "android")))]
+fn key(_create: bool) -> Option<[u8; 32]> {
+    None
 }
 #[cfg(desktop)]
 fn key(create: bool) -> Option<[u8; 32]> {
@@ -38,9 +53,16 @@ fn key(create: bool) -> Option<[u8; 32]> {
         return file_key(create);
     }
     let e = entry()?;
-    if let Ok(k) = e.get_password() {
-        let b = STD.decode(k).ok()?;
-        return b.try_into().ok();
+    match e.get_password() {
+        Ok(k) => {
+            if let Some(k) = STD.decode(k).ok().and_then(|b| b.try_into().ok()) {
+                return Some(k);
+            }
+            // Unreadable key: a new one takes its place below
+        }
+        Err(keyring::Error::NoEntry) => {}
+        // Safe locked or refused: the key inside is still good, it must not be replaced
+        Err(_) => return None,
     }
     if !create {
         return None;
