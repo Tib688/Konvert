@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Google's backup and the copy to a new phone keep the settings and the history, never what
+     opens an account: the person signs in again on the other phone -->
+<data-extraction-rules>
+  <cloud-backup>
+    <exclude domain="root" path="account.bin" />
+    <exclude domain="root" path="device.key" />
+    <exclude domain="root" path="badge.json" />
+    <exclude domain="root" path="admin.json" />
+    <exclude domain="root" path="owner-key.json" />
+    <exclude domain="root" path="WebView" />
+    <exclude domain="root" path="app_webview" />
+  </cloud-backup>
+  <device-transfer>
+    <exclude domain="root" path="account.bin" />
+    <exclude domain="root" path="device.key" />
+    <exclude domain="root" path="badge.json" />
+    <exclude domain="root" path="admin.json" />
+    <exclude domain="root" path="owner-key.json" />
+    <exclude domain="root" path="WebView" />
+    <exclude domain="root" path="app_webview" />
+  </device-transfer>
+</data-extraction-rules>

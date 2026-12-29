@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- What another app may be handed, and nothing else: the update for Android's installer,
+     and the picture taken when a page asks for the camera -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-  <external-path name="my_images" path="." />
-  <cache-path name="my_cache_images" path="." />
+  <cache-path name="update" path="update/" />
+  <external-files-path name="pictures" path="Pictures/" />
 </paths>

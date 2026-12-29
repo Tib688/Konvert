@@ -72,6 +72,8 @@ class KonvertActivity : TauriActivity() {
     Os.setenv("KONVERT_ANDROID_TOOLS", File(noBackupFilesDir, "youtubedl-android").absolutePath, true)
     Os.setenv("KONVERT_ANDROID_CACHE", cacheDir.absolutePath, true)
     Os.setenv("KONVERT_ANDROID_SHARE", File(filesDir, "shared-link.txt").absolutePath, true)
+    // The engine takes it at start and removes it: its helpers never see it
+    DeviceKey.get(this, File(dataDir, "device.key"))?.let { Os.setenv("KONVERT_ANDROID_KEY", it, true) }
   }
 
   // A link shared to Konvert (from YouTube, TikTok, the browser…): left for the engine to download
@@ -84,6 +86,7 @@ class KonvertActivity : TauriActivity() {
     if (intent?.action != Intent.ACTION_SEND) return
     val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: return
     val link = Regex("https?://\\S+").find(text)?.value ?: return
+    if (link.length > 2000) return
     File(filesDir, "shared-link.txt").writeText(link)
   }
 }

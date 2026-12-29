@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The same as data_extraction_rules.xml, for Android 11 -->
+<full-backup-content>
+  <exclude domain="root" path="account.bin" />
+  <exclude domain="root" path="device.key" />
+  <exclude domain="root" path="badge.json" />
+  <exclude domain="root" path="admin.json" />
+  <exclude domain="root" path="owner-key.json" />
+  <exclude domain="root" path="WebView" />
+  <exclude domain="root" path="app_webview" />
+</full-backup-content>
