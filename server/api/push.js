@@ -5,6 +5,7 @@
 const crypto = require('crypto');
 const { openStore } = require('../lib/firebase');
 const { keys, goodSub, send } = require('../lib/push');
+const { allow, slow } = require('../lib/limit');
 
 const AUTH = process.env.AUTH_URL || 'https://identitytoolkit.googleapis.com/v1';
 const KEY = 'AIzaSyAmxn3CwAJI51TSnSxEA2w5ZMeD8gaj4bI'; // clé publique du projet, la même que dans l'app
@@ -58,6 +59,7 @@ module.exports = async (req, res) => {
     const r = await fetch(`${AUTH}/accounts:lookup?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
     const me = r.ok && (await r.json()).users?.[0]?.localId;
     if (!me) return res.status(401).json({ error: 'Reconnecte-toi dans Konvert, puis réessaie.' });
+    if (!allow(`push ${me}`, 60, 60e3)) return slow(res);
     const db = await openStore();
 
     if (sub) {
@@ -74,6 +76,8 @@ module.exports = async (req, res) => {
     if (kind === 'party') return res.status(200).json({ sent: await party(db, me, to, id) });
     const who = kind === 'ready' ? me : to;
     if (['call', 'soon', 'now'].includes(kind) || !Object.hasOwn(SAY, kind) || !ID.test(who || '') || (id !== undefined && !ID.test(id))) return res.status(400).json({ error: 'Demande incomplète' });
+    // La même personne n'est pas dérangée sans fin : sa notification est déjà affichée
+    if (!allow(`push ${me} ${who}`, 12, 60e3)) return res.status(200).json({ sent: 0 });
     // Un groupe : tous ceux qui ont quelque chose à y lire, si j'en fais partie
     const group = kind === 'group' && who.startsWith('g-') ? await db.get(`groups/${who}`) : null;
     if (kind === 'group' && !group?.members?.includes(me)) return res.status(200).json({ sent: 0 });

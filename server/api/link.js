@@ -4,6 +4,7 @@
 // Le code marche une seule fois, pendant 10 minutes. Seule son empreinte est gardée.
 const crypto = require('crypto');
 const { customToken, openStore } = require('../lib/firebase');
+const { allow, from, slow } = require('../lib/limit');
 
 const AUTH = process.env.AUTH_URL || 'https://identitytoolkit.googleapis.com/v1';
 const KEY = 'AIzaSyAmxn3CwAJI51TSnSxEA2w5ZMeD8gaj4bI'; // clé publique du projet, la même que dans l'app
@@ -20,12 +21,15 @@ module.exports = async (req, res) => {
     if (typeof idToken === 'string' && idToken.length < 5000) {
       const r = await fetch(`${AUTH}/accounts:lookup?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
       const uid = r.ok && (await r.json()).users?.[0]?.localId;
+      if (uid && !allow(`code ${uid}`, 10, 600e3)) return slow(res);
       if (!uid) return res.status(401).json({ error: 'Reconnecte-toi dans Konvert, puis réessaie.' });
       const fresh = Array.from({ length: 8 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join('');
       await (await openStore()).set(place(fresh), { uid, until: String(Date.now() + LAST) });
       return res.status(200).json({ code: fresh });
     }
     const typed = typeof code === 'string' ? code.toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+    // Un code a mille milliards de possibilités : dix essais suffisent à qui l'a sous les yeux
+    if (!allow(`try ${from(req)}`, 10, 600e3)) return slow(res);
     if (typed.length !== 8) return res.status(400).json({ error: 'Code incorrect' });
     const db = await openStore();
     const doc = await db.get(place(typed));

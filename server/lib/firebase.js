@@ -59,9 +59,9 @@ function store(project, token) {
       const rows = await ask(`${STORE}/${name}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: from }], where: { fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } } }, limit: 10 } }) });
       return rows.filter((r) => r.document).map((r) => ({ id: r.document.name.split('/').pop(), ...plain(r.document.fields) }));
     },
-    // Les noms des documents dont la date est passée, puis leur suppression
-    expired: async (from, field, limit) => {
-      const rows = await ask(`${STORE}/${name}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: from }], select: { fields: [{ fieldPath: '__name__' }] }, where: { fieldFilter: { field: { fieldPath: field }, op: 'LESS_THAN', value: { timestampValue: new Date().toISOString() } } }, limit } }) });
+    // Les noms des documents dont la date est passée, puis leur suppression. « before » : la date est un texte, en millisecondes.
+    expired: async (from, field, limit, before) => {
+      const rows = await ask(`${STORE}/${name}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: from }], select: { fields: [{ fieldPath: '__name__' }] }, where: { fieldFilter: { field: { fieldPath: field }, op: 'LESS_THAN', value: before ? { stringValue: String(before) } : { timestampValue: new Date().toISOString() } } }, limit } }) });
       return rows.filter((r) => r.document).map((r) => r.document.name);
     },
     drop: (names) => ask(`${STORE}/${name}:commit`, { method: 'POST', body: JSON.stringify({ writes: names.map((n) => ({ delete: n })) }) }),
