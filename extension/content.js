@@ -57,30 +57,44 @@ const follow = () => { if (open?.place && !moving) moving = requestAnimationFram
 addEventListener('scroll', follow, { capture: true, passive: true });
 addEventListener('resize', follow);
 
-function mark(size) {
-  const s = document.createElementNS(NS, 'svg');
-  // The arrows fill their box more than the site's icons do: a little air around them
-  s.setAttribute('viewBox', '40 40 432 432');
-  s.setAttribute('aria-hidden', 'true');
+// Konvert's two arrows, drawn like the icons around them: in lines, or full (solid) where the site's are full.
+// One mask for the whole drawing: its parts overlap, and would show with a see-through colour.
+const MARKS = {
+  line: { box: '56 56 400 400', arc: 34, join: 12, d: 'M413.9 229.5 349.5 202 422.3 160zM98.1 282.5 162.5 310 89.7 352zM222 204v104l86-52z' },
+  solid: { box: '62 62 388 388', arc: 50, join: 16, d: 'M416.9 234.7 342.6 206 429.2 156zM95.1 277.3 169.4 306 82.8 356zM214 190v132l110-66z' },
+};
+let marks = 0;
+function mark(size, solid) {
+  const m = MARKS[solid ? 'solid' : 'line'];
+  const el = (name, attrs, ...kids) => {
+    const n = document.createElementNS(NS, name);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    n.append(...kids);
+    return n;
+  };
+  const id = `konvert-mark-${++marks}`;
+  const all = { x: 0, y: 0, width: 512, height: 512 };
+  const s = el('svg', { viewBox: m.box, 'aria-hidden': 'true' },
+    el('mask', { id, maskUnits: 'userSpaceOnUse', ...all },
+      el('path', { d: 'M126.1 181A150 150 0 0 1 385.9 181M385.9 331A150 150 0 0 1 126.1 331', fill: 'none', stroke: '#fff', 'stroke-width': m.arc, 'stroke-linecap': 'round' }),
+      el('path', { d: m.d, fill: '#fff', stroke: '#fff', 'stroke-width': m.join, 'stroke-linejoin': 'round' })),
+    el('rect', { ...all, fill: 'currentColor', mask: `url(#${id})` }));
   s.style.cssText = `display:block;width:${size}px;height:${size}px;color:inherit;pointer-events:none`;
-  for (const [, d, stroke] of KV_MARK.matchAll(/<path d="([^"]+)"([^>]*stroke-width[^>]*)?/g)) {
-    const p = document.createElementNS(NS, 'path');
-    p.setAttribute('d', d);
-    if (stroke) { p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '40'); } else p.setAttribute('fill', 'currentColor');
-    s.append(p);
-  }
   return s;
 }
 
 // The same element as the site's, emptied of its behaviour: classes and boxes stay, icon and text become ours
-function copyLook(like, text) {
+function copyLook(like, text, solid) {
   let icon = false;
   let said = false;
   const copy = (n) => {
     if (n.localName === 'svg') {
       if (icon) return null;
       icon = true;
-      return mark(Math.round(n.getBoundingClientRect().width) || 24);
+      const m = mark(Math.round(n.getBoundingClientRect().width) || 24, solid);
+      if (n.getAttribute('color')) m.style.color = n.getAttribute('color');
+      else if (n.style.color) m.style.color = n.style.color;
+      return m;
     }
     const own = n.localName.includes('-');
     const e = document.createElement(own || n.localName === 'a' ? 'div' : n.localName);
@@ -110,7 +124,7 @@ const resized = new ResizeObserver(() => later());
 
 function make(spot) {
   // A tight column has no room for one more word
-  const e = copyLook(spot.like, spot.menu || spot.like.offsetHeight > 60 ? spot.text : '');
+  const e = copyLook(spot.like, spot.menu || spot.like.offsetHeight > 60 ? spot.text : '', spot.solid);
   if (!e) return;
   madeAt.set(e, sizeOf(spot.like));
   resized.observe(spot.like);

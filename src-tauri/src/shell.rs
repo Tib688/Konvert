@@ -131,7 +131,8 @@ pub fn create_tray() {
     if TRAY.lock().unwrap().is_some() || setting("tray") == false {
         return;
     }
-    let bytes: &[u8] = if IS_MAC { include_bytes!("../../src/tray/trayTemplate.png") } else { include_bytes!("../../src/tray/tray.png") };
+    // Mac: 36 pixels for the 18 points of the menu bar, so that it stays sharp on a Retina screen
+    let bytes: &[u8] = if IS_MAC { include_bytes!("../../src/tray/trayTemplate@2x.png") } else { include_bytes!("../../src/tray/tray.png") };
     let Ok(icon) = Image::from_bytes(bytes) else { return };
     let Ok(menu) = tray_menu() else { return };
     let builder = TrayIconBuilder::with_id("konvert");

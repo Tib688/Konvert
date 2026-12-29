@@ -1,7 +1,7 @@
 // Where Konvert's button goes on each site. Every entry finds the site's own Share button and copies its look,
 // so ours follows the site's theme and size. Nothing here depends on the language of the page.
 // spots(): [{ like, after | before, text, info }] — like: the element to copy, info(): what to send,
-// read at the click. side: the panel opens beside a column. menu, near(): a line in the site's own menu, and what the panel opens next to.
+// read at the click. side: the panel opens beside a column. solid: the site's icons are full, not lines. menu, near(): a line in the site's own menu, and what the panel opens next to.
 const all = (q, r = document) => [...r.querySelectorAll(q)];
 const words = (e) => (e?.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 200);
 // How much of an element is on screen, in pixels
@@ -65,7 +65,7 @@ const tiktok = {
   spots() {
     const out = all('[data-e2e=share-icon]').map((s) => {
       const like = s.parentElement.childElementCount === 1 ? s.parentElement : s;
-      return { like, after: like, text: 'Konvert', side: true, info: () => this.about(s) };
+      return { like, after: like, text: 'Konvert', side: true, solid: true, info: () => this.about(s) };
     });
     for (const m of all('[data-e2e=more-menu-popover]')) {
       const like = m.querySelector('[data-e2e=more-menu-popover_mini-player], [data-e2e=more-menu-popover_not-interested], [data-e2e=more-menu-popover_report]');
