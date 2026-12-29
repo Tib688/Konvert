@@ -1,28 +1,23 @@
-## What's new in Konvert 2.6
+## What's new in Konvert 2.7
 
-### 🖥️ A new look on your computer
-- Your **chats sit side by side**: friends and groups on the left, the conversation on the right
-- A **bigger group house**, clearer format buttons, and a calmer menu
+### 🎥 Record your screen
+- On **Windows and Mac**, open **Convert** and choose **Record your screen**
+- Add the **sound of your computer** and **your voice** if you want them
+- When you stop, the video is **ready to cut or convert**
 
-### 🖼️ Group album
-- Every photo and video sent in the group, **all in one place**, sorted by month
-- Photos stay for **30 days** and videos for **7 days**: save the ones you love
+### 🍿 Plan a party with your group
+- "Movie on Saturday, 9 pm": pick a name, a day and a time in any group
+- Everyone answers, the **countdown** starts, and the group gets a **reminder** just before and when it begins
 
-### 📣 Mention someone
-- Type **@** in a group and pick a name: that person gets a **special notification**
+### 🎆 Seasonal outfits
+- A few times a year, a **special outfit** can be won for only a few days
+- **New Year is on right now**, until January 6: open Konvert on 3 different days to win it
 
-### 🔄 Always up to date
-- Your friends' **Konverto, level, photo and username** update everywhere, usually within a minute
-- Your **own profile follows you** on all your devices
+### 🏅 Your level on Discord
+- Link your Discord in **Settings** and your Konvert level gives you **a role on our server**
+- Type **/konverto** there to show **your Konverto and your level**
 
-### 📲 Download onto your iPhone
-- Paste a link and choose **This phone**: the file **arrives on its own** and stays in your library
-- One tap on **Save** puts it in **Photos** or **Files**
-- Your computer fetches the link, so Konvert has to be open on it
+### 💬 Join us
+- A new button in **Help** and **Settings** takes you straight to the **Konvert Discord**
 
-### 💬 Nicer chats
-- Your friends' **profile pictures** show up in your friends, chats and groups
-- **Add people to a group** right from the chat
-- **Voice messages play right away**, and so do sounds sent as files
-
-For all of this to work between friends, **everyone needs Konvert 2.6**.
+To plan a party together, **everyone in the group needs Konvert 2.7**.

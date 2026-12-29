@@ -42,11 +42,12 @@
 | --- | --- |
 | 📥 **Download** | A video or a song from YouTube, TikTok, X, Instagram, Twitch, SoundCloud and **1,000+ other sites**. Pick the format (MP4, MP3, FLAC…), the quality, only part of the video, or subtitles. On YouTube, **cut out the sponsors** or get **one file per chapter** |
 | 🔄 **Convert** | Your own files: a video to a GIF, a clip to MP3, a MOV to MP4. Presets for **Discord, WhatsApp, Instagram and TikTok**, a maximum file size, cropping, speed, rotation, or no sound. **Burn subtitles** into the picture and **steady a shaky video** |
-| 👥 **Friends** | Add your friends by their username, **chat with them** one to one or **in groups**, send **pictures, files and voice messages**, react with **Konverto's faces and dances**, start a **poll**, **🍿 watch a video** or **🎧 listen to music together** in sync, play **🎮 mini-games**, decorate your **🏠 group's house**, add someone with a **QR code**, **📣 mention someone** with @, find every photo in the **🖼️ group album**, see their profile and their Konverto, and **send them files directly**, from one computer to another |
+| 🎥 **Record your screen** | On Windows and Mac, film your screen with the **sound of your computer** and **your voice**, then cut or convert the video right away |
+| 👥 **Friends** | Add your friends by their username, **chat with them** one to one or **in groups**, send **pictures, files and voice messages**, react with **Konverto's faces and dances**, start a **poll**, **🍿 watch a video** or **🎧 listen to music together** in sync, play **🎮 mini-games**, decorate your **🏠 group's house**, add someone with a **QR code**, **📣 mention someone** with @, find every photo in the **🖼️ group album**, **🍿 plan a party** with a countdown and reminders, see their profile and their Konverto, and **send them files directly**, from one computer to another |
 | 📱 **On your phone** | On Android, **share a link** from any app to Konvert and the download starts on its own. It keeps going when you **switch apps or turn the screen off**. On iPhone, **download to your phone** with your computer's help, follow it around the **Dynamic Island** and get a **notification** when your file is ready |
-| 🔔 **On Discord** | The Konvert bot can write to you when a **new version** is out. You can turn it off |
+| 🔔 **On Discord** | The Konvert bot can write to you when a **new version** is out. You can turn it off. On our server, your **level gives you a role** and **/konverto** shows your Konverto |
 | 🧩 **In your browser** | A **Download with Konvert** button for Chrome, Edge, Brave and Opera, without copying the link |
-| 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with the outfits and skins you win: **achievements, weekly challenges, 🔥 day streaks and 🎁 surprise chests** |
+| 👻 **Konverto** | The little ghost robot keeps you company. Dress him up with the outfits and skins you win: **achievements, weekly challenges, 🔥 day streaks, 🎁 surprise chests and 🎆 seasonal events** |
 | ⌨️ **Keyboard** | **⌘K / Ctrl K** to paste a link, switch page or format in a few letters |
 
 > 🔒 Everything happens **on your device**: your videos are never uploaded anywhere.<br>
@@ -61,7 +62,7 @@
 - 🛟 **Get help** when something doesn't work
 - 💡 **Share your ideas** and report bugs
 - 👥 **Find friends** to chat and make groups with in Konvert
-- 👻 **Show off your Konverto** and your group's house
+- 👻 **Show off your Konverto** with **/konverto**, and get a role for your level
 - 📣 **Hear about new versions**, posted by the Konvert bot
 
 <p align="center">

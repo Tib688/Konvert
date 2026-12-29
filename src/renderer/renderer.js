@@ -2041,6 +2041,13 @@
   /* ---------- Nouveautés, une fois après chaque mise à jour ---------- */
 
   const NEWS = {
+    '2.7.0': [
+      ['film', 'Enregistre ton écran', 'Sur ordinateur, dans Convertir : filme l’écran avec le son et ta voix, puis coupe ou convertis la vidéo aussitôt.'],
+      ['calendar', 'Prévois une soirée en groupe', 'Dans un groupe, touche + puis « Prévoir une soirée ». Chacun répond, le compte à rebours démarre et tout le monde reçoit un rappel.'],
+      ['flame', 'Des habits de saison', 'Pendant quelques jours, un habit spécial se gagne dans le Hall of Fame. Le Nouvel An est déjà là, jusqu’au 6 janvier.'],
+      ['trophy', 'Ton niveau sur Discord', 'Relie ton Discord dans les réglages : ton niveau te donne un rôle sur le serveur, et /konverto montre ton Konverto.'],
+      ['users', 'Rejoins le Discord de Konvert', 'Demande de l’aide, propose tes idées et trouve des amis. Le bouton est dans l’aide et dans les réglages.'],
+    ],
     '2.6.0': [
       ['grid', 'Un nouveau look sur ordinateur', 'Tes discussions s’affichent côte à côte, la maison du groupe est plus grande, et les formats se choisissent plus vite.'],
       ['image', 'L’album du groupe', 'Toutes les photos et vidéos envoyées dans le groupe, rangées par mois. Le bouton est en haut de la discussion.'],
