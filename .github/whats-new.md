@@ -25,9 +25,7 @@
 ### 💬 Join us
 - A new button in **Help** and **Settings** takes you straight to the **Konvert Discord**
 
-### 🔒 Safer
-- Your account is **better protected** on your devices, and Konvert tells you if it can't keep you signed in safely
-- **Trick links and fake videos** are refused, and nobody can send you a file under a friend's name
-- When a site can't be reached, the message is **clear**
+### 🔒 Stronger security
+- This is an **important security update**: we recommend that everyone installs it
 
 To plan a party together, **everyone in the group needs Konvert 2.7**.

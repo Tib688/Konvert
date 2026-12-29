@@ -41,9 +41,9 @@ pub fn asset_url(v: &str) -> String {
     format!("https://github.com/{REPO}/releases/download/v{v}/{}", asset_name(v))
 }
 
-/// Public keys allowed to sign an update (ed25519, base64). Empty: no key exists yet, only the
-/// GitHub check applies. As soon as one is here, an update without a valid signature is refused.
-const UPDATE_KEYS: &[&str] = &[];
+/// Public keys allowed to sign an update (ed25519, base64). An update without a valid signature is refused.
+/// The private key never goes on GitHub: see build/sign-release.js.
+const UPDATE_KEYS: &[&str] = &["Jf+T1zTBhtNMyDv+4vYHa2W5jTw9leHscZG4JoPaMQc="];
 const UNSIGNED: &str = "Cette mise à jour n’est pas signée par Konvert : elle n’a pas été installée.";
 
 /// The signed list: first line the signature (base64), then the text it covers:
@@ -65,9 +65,6 @@ fn signed_sum(list: &str, v: &str, name: &str, keys: &[&str]) -> Option<String> 
     lines.filter_map(|l| l.split_once("  ")).find(|(_, n)| *n == name).map(|(s, _)| s.to_lowercase()).filter(|s| s.len() == 64)
 }
 async fn check_signature(v: &str, name: &str, sum: &str) -> Result<(), String> {
-    if UPDATE_KEYS.is_empty() {
-        return Ok(());
-    }
     let url = format!("https://github.com/{REPO}/releases/download/v{v}/Konvert-{v}-signed.txt");
     let get = async { client().get(url).timeout(Duration::from_secs(15)).send().await?.text().await };
     let list = get.await.map_err(|_: reqwest::Error| NO_NET.to_string())?;
@@ -380,7 +377,7 @@ mod tests {
     #[ignore]
     async fn downloads_and_checks_a_release() {
         let t = std::env::temp_dir().join(format!("konvert-fetch-{}", std::process::id()));
-        let f = fetch("2.0.0", &t).await.unwrap();
+        let f = fetch("2.7.0", &t).await.unwrap();
         assert!(std::fs::metadata(&f).unwrap().len() > 10_000_000);
         let app = fake_app(&t.join("Applications"), "old");
         mac::replace(&f, &app).unwrap();
