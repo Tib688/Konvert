@@ -76,6 +76,9 @@ const tiktok = {
   },
 };
 
+// Whose post it is, when the page gives no other title
+const by = (box) => { const name = all('a[href^="/"]', box).map((a) => a.getAttribute('href').match(/^\/([\w.]+)\/$/)?.[1]).find((n) => n && !['explore', 'reels', 'direct', 'accounts'].includes(n)); return name ? `@${name}` : ''; };
+
 const instagram = {
   spots() {
     // The Share icon, recognised by its drawing
@@ -89,7 +92,7 @@ const instagram = {
       return { like, after: like, info: () => {
         const link = all('a[href*="/p/"], a[href*="/reel/"]', box).map((a) => new URL(a.href).pathname).find((p) => /\/(p|reel)\/[\w-]+\/?$/.test(p));
         const [, kind, id] = (path().match(/\/(p|reels?)\/([\w-]{5,})/) || link?.match(/\/(p|reel)\/([\w-]+)/) || []);
-        return id && { url: `https://www.instagram.com/${kind === 'p' ? 'p' : 'reel'}/${id}/`, title: words(box.querySelector('h1')) || document.title.replace(/^.*?Instagram\W*/, '').trim(), video: player(box) };
+        return id && { url: `https://www.instagram.com/${kind === 'p' ? 'p' : 'reel'}/${id}/`, title: words(box.querySelector('h1')) || document.title.replace(/^.*?Instagram\W*/, '').trim() || by(box), video: player(box) };
       } };
     }).filter(Boolean);
   },
