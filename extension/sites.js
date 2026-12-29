@@ -29,9 +29,15 @@ const youtube = {
   },
   spots() {
     const out = [];
-    for (const row of path() === '/watch' ? all('ytd-watch-metadata #top-level-buttons-computed') : []) {
-      const like = [...row.children].filter((c) => !c.dataset.konvert && c.localName !== 'segmented-like-dislike-button-view-model' && c.offsetWidth).pop();
-      if (like) out.push({ like, after: like, info: () => this.watch(), gap: '8px' });
+    if (path() === '/watch') for (const box of all('ytd-watch-metadata')) {
+      const free = (e) => e.dataset.konvert === undefined && e.localName !== 'segmented-like-dislike-button-view-model' && e.offsetWidth && e.querySelector('svg');
+      const row = box.querySelector('#top-level-buttons-computed');
+      const like = row && [...row.children].filter(free).pop();
+      if (like) { out.push({ like, after: like, info: () => this.watch(), gap: '8px', name: true }); break; }
+      if (row?.querySelector('[data-konvert]')?.offsetWidth) break;
+      // A narrow window or another layout: Share is folded away. Next to what is left of the buttons.
+      const other = [...all('#flexible-item-buttons > *', box), ...all('#actions yt-button-view-model, #actions button-view-model, #actions yt-button-shape', box)].find((e) => free(e) && !e.closest('[data-konvert], segmented-like-dislike-button-view-model'));
+      if (other) { out.push({ like: other, before: other, info: () => this.watch(), gap: '8px', name: true }); break; }
     }
     // Shorts: the column on the right, just before Remix or the sound
     for (const col of path().startsWith('/shorts/') ? all('reel-action-bar-view-model') : []) {
@@ -117,6 +123,8 @@ const twitter = {
 
 // Elsewhere: a small button on the video itself, when the pointer is over it. page(video): its address, or nothing.
 const onVideo = {
+  // YouTube changed its page and none of our buttons is in sight: on the video, so that there is always one
+  'youtube.com': () => !all('[data-konvert]').some((e) => e.offsetWidth) && (youtube.watch()?.url || (path().startsWith('/shorts/') && location.origin + path().split('/').slice(0, 3).join('/'))),
   'reddit.com': (v) => { const p = v.getRootNode().host?.closest?.('shreddit-post')?.getAttribute('permalink') || path(); return /\/comments\//.test(p) && `https://www.reddit.com${p}`; },
   'twitch.tv': () => /^\/(videos\/\d+|[^/]+\/clip\/)/.test(path()) || location.hostname.startsWith('clips.') ? location.origin + path() : null,
   'vimeo.com': () => /\/\d{5,}/.test(path()) && location.origin + path(),

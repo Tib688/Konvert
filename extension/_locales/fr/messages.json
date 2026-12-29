@@ -26,12 +26,6 @@
   "sentHint": {
     "message": "Si ton navigateur demande, choisis d’ouvrir Konvert."
   },
-  "nothing": {
-    "message": "Rien à télécharger ici"
-  },
-  "nothingHint": {
-    "message": "Ouvre une vidéo sur YouTube, TikTok, Instagram ou un autre site"
-  },
   "get": {
     "message": "Konvert ne s’ouvre pas ?"
   },
@@ -74,5 +68,14 @@
   },
   "whole": {
     "message": "fin"
+  },
+  "where": {
+    "message": "Le bouton Konvert est dans la page"
+  },
+  "whereHint": {
+    "message": "Sur YouTube, il est à côté de Partager. Sur TikTok, Instagram et X aussi. Ailleurs, passe la souris sur la vidéo."
+  },
+  "whereNot": {
+    "message": "Tu ne le vois pas ? Recharge la page."
   }
 }

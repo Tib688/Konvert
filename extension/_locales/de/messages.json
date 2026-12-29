@@ -26,12 +26,6 @@
   "sentHint": {
     "message": "Falls dein Browser fragt, wähle Konvert öffnen."
   },
-  "nothing": {
-    "message": "Hier gibt es nichts herunterzuladen"
-  },
-  "nothingHint": {
-    "message": "Öffne ein Video auf YouTube, TikTok, Instagram oder einer anderen Seite"
-  },
   "get": {
     "message": "Konvert öffnet sich nicht?"
   },
@@ -74,5 +68,14 @@
   },
   "whole": {
     "message": "Ende"
+  },
+  "where": {
+    "message": "Der Konvert-Knopf ist auf der Seite"
+  },
+  "whereHint": {
+    "message": "Auf YouTube ist er neben „Teilen“. Auch auf TikTok, Instagram und X. Anderswo fährst du mit der Maus über das Video."
+  },
+  "whereNot": {
+    "message": "Du siehst ihn nicht? Lade die Seite neu."
   }
 }

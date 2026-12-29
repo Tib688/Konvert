@@ -117,7 +117,7 @@ function copyLook(like, text, solid) {
 }
 
 // The site changes the size of its buttons with the window: ours is then made again
-const sizeOf = (e) => `${Math.round(e.querySelector('svg')?.getBoundingClientRect().width || 0)} ${Math.round(e.offsetHeight / 12)}`;
+const sizeOf = (e) => `${innerWidth >= 1000} ${Math.round(e.querySelector('svg')?.getBoundingClientRect().width || 0)} ${Math.round(e.offsetHeight / 12)}`;
 const madeAt = new WeakMap();
 let later = () => {};
 const resized = new ResizeObserver(() => later());
@@ -133,6 +133,16 @@ function make(spot) {
   const main = e.matches('button') ? e : e.querySelector('button') || e;
   if (main.localName !== 'button') { main.setAttribute('role', spot.menu ? 'menuitem' : 'button'); main.tabIndex = 0; }
   main.setAttribute('aria-label', kvText('button'));
+  // A round icon alone goes unnoticed among the site's own: our name beside it, where there is room
+  if (spot.name && innerWidth >= 1000) {
+    const t = document.createElement('span');
+    t.textContent = 'Konvert';
+    t.style.cssText = 'font:500 14px/36px Roboto,Arial,sans-serif;color:inherit;white-space:nowrap;pointer-events:none';
+    e.style.width = 'auto';
+    for (let n = main; n !== e && n; n = n.parentElement) n.style.width = 'auto';
+    main.style.cssText += ';display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 16px 0 10px';
+    main.append(t);
+  }
   main.setAttribute('aria-haspopup', 'dialog');
   if (!spot.menu) e.title = kvText('button');
   e.style.cursor = 'pointer';
@@ -168,7 +178,8 @@ if (site) {
   if (site.press) addEventListener('click', (e) => site.press(e), true);
   addEventListener('yt-navigate-start', shut);
   scan();
-} else if (pageOf) {
+}
+if (pageOf) {
   // One button for the page, laid over the video under the pointer
   let host;
   let button;
@@ -187,7 +198,7 @@ if (site) {
     button.addEventListener('click', (e) => {
       e.stopPropagation();
       const v = video;
-      if (e.isTrusted && v) show({ url: pageOf(v), title: document.title, video: v.localName === 'video' ? v : null }, button);
+      if (e.isTrusted && v) show({ url: pageOf(v), title: document.title, video: v.localName === 'video' ? v : v.querySelector('video') }, button);
     });
     root.append(button);
     document.documentElement.append(host);
@@ -197,7 +208,7 @@ if (site) {
     if (e.timeStamp - last < 100 || (host && e.composedPath().includes(host))) return;
     last = e.timeStamp;
     // Players cover their video with buttons: look for it under the pointer, open shadows included
-    const under = (r) => { for (const n of r.elementsFromPoint(e.clientX, e.clientY)) { if (n.localName === 'video' || (n.localName === 'iframe' && n.src.startsWith('https://geo.dailymotion.com/player'))) return n; const v = n.shadowRoot && n.shadowRoot !== r && under(n.shadowRoot); if (v) return v; } return null; };
+    const under = (r) => { for (const n of r.elementsFromPoint(e.clientX, e.clientY)) { if (n.localName === 'video' || n.id === 'movie_player' || (n.localName === 'iframe' && n.src.startsWith('https://geo.dailymotion.com/player'))) return n; const v = n.shadowRoot && n.shadowRoot !== r && under(n.shadowRoot); if (v) return v; } return null; };
     const v = under(document);
     const r = v?.getBoundingClientRect();
     if (v && r.width >= 240 && r.height >= 130 && pageOf(v)) {
@@ -209,7 +220,7 @@ if (site) {
       button.classList.add('on');
       clearTimeout(gone);
       // A frame keeps the pointer's moves to itself: the button stays until it leaves
-      if (v.localName === 'video') gone = setTimeout(hide, 2500);
+      if (v.localName !== 'iframe') gone = setTimeout(hide, 2500);
     } else if (host) hide();
   };
   for (const t of ['pointermove', 'pointerover']) addEventListener(t, over, { capture: true, passive: true });
