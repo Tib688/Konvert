@@ -26,7 +26,7 @@ Your friends can see when you last read a chat and when you are typing. You can 
 
 Pinned messages, your moves in a mini-game, the house of a group and how your Konverto looks in it are kept with the chat, for the people in it. When you scan a friend's QR code, the camera picture is read on your phone and never sent or kept.
 
-In a group, everyone in the group can read its messages, including the older ones for people who join later, and see who is in it. The person who created the group can also delete messages. When the last person leaves, the group and its messages are deleted.
+In a group, everyone in the group can read its messages, including the older ones for people who join later, and see who is in it. The person who created the group can also delete messages and choose a photo for it, which its members see. When the last person leaves, the group and its messages are deleted.
 
 Konvert uses your microphone only while you record a voice message. Voice messages are stored like pictures and deleted after 30 days.
 
@@ -37,6 +37,10 @@ Bigger files, and those sent with **Send a file**, go directly from your device 
 ## Cutting out sponsors
 
 If you ask Konvert to cut out sponsors from a YouTube video, it asks [SponsorBlock](https://sponsor.ajay.app), a public service, which parts to remove. Konvert only sends the first characters of a code made from the video's address, so SponsorBlock doesn't know exactly which video it is.
+
+## Browser extension
+
+The extension only sends the link you choose to the Konvert app on your computer. It remembers your last format and quality in your browser, and collects nothing.
 
 ## Notifications on iPhone
 
