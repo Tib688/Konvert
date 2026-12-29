@@ -54,7 +54,7 @@ keyring = { version = "3", features = ["apple-native", "windows-native"] }
 drag = "2"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-aes = "0.8"
+aes = "0.9"
 cbc = { version = "0.1", features = ["alloc"] }
 pbkdf2 = "0.12"
 
