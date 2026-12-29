@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+# The key of the Firebase web project is public: every app that signs in with Firebase carries it.
+# It opens nothing by itself, the rules in firebase/firestore.rules decide. Only this exact key is accepted.
+[[allowlists]]
+description = "Public Firebase web key"
+regexTarget = "match"
+regexes = ['''AIzaSyAmxn3CwAJI51TSnSxEA2w5ZMeD8gaj4bI''']

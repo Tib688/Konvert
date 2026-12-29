@@ -1,0 +1,24 @@
+# cargo deny check: known vulnerabilities, licenses, where the libraries come from.
+[graph]
+# What Konvert ships. Linux is not one of them.
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin", "aarch64-linux-android", "armv7-linux-androideabi"]
+
+[advisories]
+yanked = "deny"
+unmaintained = "workspace"
+unsound = "workspace"
+ignore = [
+  # No known flaw: chrono only stopped being developed. Konvert reads and writes a few dates with it. To replace calmly.
+  { id = "RUSTSEC-2026-0543", reason = "unmaintained, no vulnerability, no safe upgrade" },
+]
+
+[licenses]
+allow = ["MIT", "MIT-0", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Zlib", "0BSD", "CC0-1.0", "Unlicense", "BSL-1.0", "MPL-2.0", "Unicode-3.0", "CDLA-Permissive-2.0"]
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

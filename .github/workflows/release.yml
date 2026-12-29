@@ -8,16 +8,21 @@ on:
   # Manual run: builds everything and keeps the files on the run page, without publishing
   workflow_dispatch:
 
+# Nothing more than reading, except where the files of a release are added
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # One release, created before the builds so they all put their files in it
   release:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
       - name: Create the release
         run: |
           .github/release-notes.sh "$GITHUB_REF_NAME" "$GITHUB_REPOSITORY" > notes.md
@@ -36,6 +41,8 @@ jobs:
   build:
     needs: release
     if: always() && (needs.release.result == 'success' || github.event_name == 'workflow_dispatch')
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -52,18 +59,20 @@ jobs:
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.target }}
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: src-tauri
           key: ${{ matrix.target }}
@@ -73,6 +82,10 @@ jobs:
         env:
           # ffmpeg-static downloads the binary of the target architecture
           npm_config_arch: ${{ matrix.arch }}
+          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+
+      - name: Check that ffmpeg is the expected one
+        run: node build/check-ffmpeg.js ${{ matrix.target }}
 
       - name: Put ffmpeg next to the app
         shell: bash
@@ -99,7 +112,7 @@ jobs:
           fi
           ls -la out
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: konvert-${{ matrix.arch }}-${{ runner.os }}
           path: out/*

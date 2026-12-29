@@ -5,3 +5,23 @@ promo/stills/
 promo/sfx.wav
 promo/konvert-promo-muet.mp4
 .claude/
+
+# Secrets: never in the repository
+badge.json
+owner-key.json
+admin.json
+account.bin
+device.key
+device.sealed
+*.jks
+*.keystore
+keystore.properties
+*.pem
+*.p12
+*.p8
+.env
+.env.*
+*service-account*.json
+*firebase-adminsdk*.json
+google-services.json
+compte-test.txt
