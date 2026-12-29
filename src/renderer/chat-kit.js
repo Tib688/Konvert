@@ -173,7 +173,7 @@
   }
 
   /* ---------- Ce qu'un message porte en plus de son texte ---------- */
-  // Réponse { re: { i, u, t } }, mentions { at: { personne : pseudo } }, sondage { poll: { q, o } }, jeu { game: { g, v } }, émote { emote: { e, l } }, invitation { watch: { n, s } }
+  // Réponse { re: { i, u, t } }, mentions { at: { personne : pseudo } }, sondage { poll: { q, o } }, jeu { game: { g, v } }, émote { emote: { e, l } }, invitation { watch: { n, s } }, soirée { party: { n, d } }
   const EMOTES = [['wave', 'Coucou', 1], ['joy', 'Youpi', 1], ['sad', 'Snif', 1], ['dance', 'Danse', 2], ['nap', 'Dodo', 3], ['spin', 'Toupie', 4], ['rock', 'Rock', 5], ['robot', 'Robot', 6], ['flip', 'Salto', 7], ['party', 'Champion', 8], ['disco', 'Disco', 9], ['moonwalk', 'Moonwalk', 10]];
   const KEYS = ['head', 'face', 'neck', 'outfit', 'back', 'ears', 'fx', 'body', 'accent', 'skin'];
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
@@ -190,6 +190,7 @@
     if (['ttt', 'c4', 'rps'].includes(m.game?.g) && str(m.game.v, 128)) out.game = { g: m.game.g, v: str(m.game.v, 128) };
     const at = Object.entries(m.at && typeof m.at === 'object' ? m.at : {}).filter(([u, p]) => /^[A-Za-z0-9:_-]{6,128}$/.test(u) && /^[a-z0-9._]{3,24}$/.test(p)).slice(0, 10);
     if (at.length) out.at = Object.fromEntries(at);
+    if (str(m.party?.n, 60) && Number.isSafeInteger(m.party.d) && m.party.d > 0) out.party = { n: str(m.party.n, 60), d: m.party.d };
     if (str(m.watch?.n, 200)) out.watch = { n: str(m.watch.n, 200), s: Number(m.watch.s) || 0 };
     return Object.keys(out).length ? out : null;
   }
@@ -201,7 +202,7 @@
     return str(w?.n, 200) ? { n: str(w.n, 200), s: Number(w.s) || 0, d: n(w.d), play: w.play === true, pos: n(w.pos), by: str(w.by, 128) } : null;
   }
   // En quelques mots, pour la citation
-  const brief = (m, t) => (m.file?.voice ? `🎤 ${t('Message vocal')}` : m.file ? m.file.name : m.more?.emote ? `🕺 ${t(EMOTES.find((e) => e[0] === m.more.emote.e)[1])}` : m.text).replace(/\s+/g, ' ').slice(0, 120);
+  const brief = (m, t) => (m.file?.voice ? `🎤 ${t('Message vocal')}` : m.file ? m.file.name : m.more?.emote ? `🕺 ${t(EMOTES.find((e) => e[0] === m.more.emote.e)[1])}` : m.more?.party ? `📅 ${m.more.party.n}` : m.text).replace(/\s+/g, ' ').slice(0, 120);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) { e.textContent = text; e.setAttribute('translate', 'no'); } if (tag === 'button') e.type = 'button'; return e; };
 
   // c : { t, me, marks, nameOf(uid), find(id), jump(id), vote(m, choix), join(m), three(), icon, fresh(m) }
@@ -234,6 +235,85 @@
     });
     box.append(el('small', '', all ? c.t(all > 1 ? `${all} votes` : '1 vote') : c.t('Personne n’a encore voté')));
     return box;
+  }
+  /* Soirée : une date, un compte à rebours, et qui vient (v0 : je viens, v1 : pas dispo) */
+  const MIN = 60000;
+  const LONG = 6 * 60 * MIN; // après ça, la soirée est finie
+  const left = (d, t) => {
+    const n = Math.ceil((d - Date.now()) / MIN);
+    if (n < -LONG / MIN) return t('Soirée terminée');
+    if (n <= 0) return t('C’est l’heure');
+    const [j, h, m] = [Math.floor(n / 1440), Math.floor((n % 1440) / 60), n % 60];
+    return t(j ? `Dans ${j} j ${h} h` : h ? `Dans ${h} h ${m} min` : `Dans ${m} min`);
+  };
+  const day = (d) => {
+    const x = new Date(d);
+    const l = document.documentElement.lang || 'fr';
+    return `${x.toLocaleDateString(l, { weekday: 'long', day: 'numeric', month: 'long' })}, ${x.toLocaleTimeString(l, { hour: '2-digit', minute: '2-digit' })}`;
+  };
+  function party(m, c) {
+    const { n, d } = m.more.party;
+    const box = el('div', 'ck-poll ck-party');
+    const head = el('span', 'ck-party-head');
+    const small = el('small', 'ck-left', left(d, c.t));
+    small.dataset.d = d;
+    head.insertAdjacentHTML('beforeend', c.icon('calendar'));
+    head.append(small);
+    const votes = [[], []];
+    for (const [uid, l] of Object.entries(c.marks || {})) votes[{ v0: 0, v1: 1 }[l?.[m.id]]]?.push(uid);
+    const row = el('div', 'ck-party-row');
+    ['Je viens', 'Pas dispo'].forEach((text, i) => {
+      const mine = votes[i].includes(c.me);
+      const b = el('button', 'ck-opt');
+      b.style.setProperty('--p', 0);
+      b.setAttribute('aria-pressed', mine);
+      b.append(el('span', '', c.t(text)), el('em', '', votes[i].length ? String(votes[i].length) : ''));
+      b.disabled = !!m.sending || Date.now() > d + LONG;
+      b.addEventListener('click', (e) => { e.stopPropagation(); c.vote(m, mine ? '' : `v${i}`); });
+      row.append(b);
+    });
+    box.append(head, el('b', '', n), el('span', 'ck-party-day', day(d)), row, el('small', '', votes[0].length ? votes[0].map(c.nameOf).join(', ') : c.t('Personne n’a encore répondu')));
+    return box;
+  }
+  // Les comptes à rebours affichés avancent tout seuls
+  let clockT = null;
+  setInterval(() => { if (clockT) for (const e of document.querySelectorAll('.ck-left[data-d]')) { const x = left(+e.dataset.d, clockT); if (e.textContent !== x) e.textContent = x; } }, 5000);
+  // Les soirées qui commencent dans un quart d'heure (« soon ») ou maintenant (« now »), une seule fois par appareil.
+  // groups : [{ id, name, pins }]
+  const SOON = 15 * MIN;
+  const LATE = 10 * MIN;
+  function due(groups) {
+    let told = [];
+    try { told = JSON.parse(localStorage.konvertParties || '[]'); } catch { /* illisible */ }
+    const out = [];
+    for (const g of groups) for (const p of pins(g.pins)) {
+      const gap = p.d - Date.now();
+      if (!p.d || gap > SOON || gap < -LATE) continue;
+      const when = gap > MIN ? 'soon' : 'now';
+      const key = `${p.i} ${when} ${p.d}`;
+      if (told.includes(key)) continue;
+      told.push(key);
+      out.push({ id: p.i, name: p.t.replace(/^📅 /, ''), when, group: g, d: p.d });
+    }
+    if (out.length) localStorage.konvertParties = JSON.stringify(told.slice(-40));
+    return out;
+  }
+  // La date proposée au départ : ce soir 21 h, ou demain si c'est passé
+  function evening() {
+    const x = new Date();
+    if (x.getHours() >= 20) x.setDate(x.getDate() + 1);
+    x.setHours(21, 0, 0, 0);
+    return { day: x.toLocaleDateString('sv'), time: '21:00' };
+  }
+  // Ce qui est écrit dans les deux cases, ou pourquoi ça ne va pas
+  function planned(name, date, time) {
+    const n = str(name, 60);
+    if (!n) return { error: 'Donne un nom à la soirée' };
+    const d = new Date(`${date}T${time}`).getTime();
+    if (!d) return { error: 'Choisis un jour et une heure' };
+    if (d < Date.now() + MIN) return { error: 'Cette heure est déjà passée' };
+    if (d > Date.now() + 366 * 1440 * MIN) return { error: 'Choisis une date dans l’année' };
+    return { n, d };
   }
   // Une image fixe, et une seule vraie danse à la fois
   const stages = new Map(); // message : son dessin, gardé d'un affichage à l'autre
@@ -287,23 +367,24 @@
     return b;
   }
   // Le corps du message, ou rien si c'est un texte ordinaire
-  const body = (m, c) => (m.more?.game ? window.KGames.draw(m, c) : m.more?.poll ? poll(m, c) : m.more?.emote ? emote(m, c) : m.more?.watch ? watch(m, c) : null);
+  const body = (m, c) => (m.more?.game ? window.KGames.draw(m, c) : m.more?.poll ? poll(m, c) : m.more?.party ? party(m, c) : m.more?.emote ? emote(m, c) : m.more?.watch ? watch(m, c) : null);
 
   /* ---------- Messages épinglés ---------- */
   const PINS = 5;
-  // [{ i : message, u : son auteur, t : ses premiers mots }], le plus récent en dernier
+  // [{ i : message, u : son auteur, t : ses premiers mots, d : l'heure d'une soirée }], le plus récent en dernier
   function pins(text) {
     let l = null;
     try { l = JSON.parse(text || 'null'); } catch { /* illisible */ }
-    return (Array.isArray(l) ? l : []).filter((p) => /^[a-f0-9]{32}$/.test(p?.i)).slice(-PINS).map((p) => ({ i: p.i, u: str(p.u, 128), t: str(p.t, 90) }));
+    return (Array.isArray(l) ? l : []).filter((p) => /^[a-f0-9]{32}$/.test(p?.i)).map((p) => ({ i: p.i, u: str(p.u, 128), t: str(p.t, 90), ...(Number.isSafeInteger(p.d) && { d: p.d }) })).filter((p) => !p.d || p.d > Date.now() - LONG).slice(-PINS);
   }
-  const pinned = (text, m, t) => { const l = pins(text); const rest = l.filter((p) => p.i !== m.id); return JSON.stringify(rest.length < l.length ? rest : [...rest, { i: m.id, u: m.from, t: brief(m, t).slice(0, 90) }].slice(-PINS)); };
+  const pinned = (text, m, t) => { const l = pins(text); const rest = l.filter((p) => p.i !== m.id); return JSON.stringify(rest.length < l.length ? rest : [...rest, { i: m.id, u: m.from, t: brief(m, t).slice(0, 90), ...(m.more?.party && { d: m.more.party.d }) }].slice(-PINS)); };
   // La barre en haut : un appui montre le message, l'appui suivant celui d'avant
   // c : { t, icon, nameOf(uid), jump(id), unpin(id) }
   function pinBar(box, c) {
     let l = [];
     let at = 0;
     let was = null;
+    clockT = c.t;
     box.classList.add('ck-pins');
     box.innerHTML = `${c.icon('pin')}<button type="button"><small></small><span translate="no"></span></button><button class="ck-unpin" type="button">${c.icon('x')}</button>`;
     const [go, off] = box.querySelectorAll('button');
@@ -313,7 +394,11 @@
       box.hidden = !l.length;
       if (!l.length) return;
       box.querySelector('small').textContent = l.length > 1 ? `${c.t('Message épinglé')} ${at + 1}/${l.length}` : c.t('Message épinglé');
-      box.querySelector('span').textContent = `${c.nameOf(l[at].u)} : ${l[at].t}`;
+      const s = box.querySelector('small');
+      const { d } = l[at];
+      s.classList.toggle('ck-left', !!d);
+      if (d) { s.dataset.d = d; s.textContent = left(d, c.t); } else delete s.dataset.d;
+      box.querySelector('span').textContent = d ? l[at].t.replace(/^📅 /, '') : `${c.nameOf(l[at].u)} : ${l[at].t}`;
     };
     go.addEventListener('click', () => { c.jump(l[at].i); at = (at || l.length) - 1; draw(); });
     off.addEventListener('click', () => c.unpin(l[at].i));
@@ -510,5 +595,5 @@
     if (all.length) box.append(line('ck-kept', c.t('Les photos restent 30 jours, les vidéos 7 jours. Enregistre celles que tu veux garder.')));
     return box;
   }
-  window.KChat = { named, words, calls, asker, album, isVideo, REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, sound, isSound, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, swap, sticker };
+  window.KChat = { named, words, calls, asker, album, isVideo, REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, sound, isSound, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, due, evening, planned, swap, sticker };
 })();

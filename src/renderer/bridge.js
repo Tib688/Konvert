@@ -40,7 +40,7 @@
     friendsProfile: 'friends:profile', friendsPeople: 'friends:people', friendsMeet: 'friends:meet',
     friendsBlock: 'friends:block', friendsUnblock: 'friends:unblock',
     chatList: 'chat:list', chatSend: 'chat:send', chatDelete: 'chat:delete', chatFile: 'chat:file', chatGet: 'chat:get', chatReact: 'chat:react', chatAlive: 'chat:alive', chatWatch: 'chat:watch', chatPeek: 'chat:peek', chatSwap: 'chat:swap', chatEdit: 'chat:edit', watchFind: 'watch:find',
-    groupCreate: 'group:create', groupAdd: 'group:add', groupRemove: 'group:remove', groupRename: 'group:rename', groupLook: 'group:look', groupCalled: 'group:called', groupAlbum: 'group:album',
+    groupCreate: 'group:create', groupAdd: 'group:add', groupRemove: 'group:remove', groupRename: 'group:rename', groupLook: 'group:look', groupCalled: 'group:called', groupAlbum: 'group:album', groupParty: 'group:party',
     discordNews: 'discord:news', discordLink: 'discord:link', notify: 'app:notify',
     phoneCode: 'phone:code', phoneOff: 'phone:off', remoteList: 'remote:list', remoteGet: 'remote:get', remoteSet: 'remote:set',
     saveGet: 'save:get', savePut: 'save:put', statsAdd: 'stats:add',

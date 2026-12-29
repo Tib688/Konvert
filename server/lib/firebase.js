@@ -42,7 +42,14 @@ function store(project, token) {
       const d = await ask(`${STORE}/${name}/${p.replaceAll(':', '%3A')}`);
       return d && plain(d.fields);
     },
+    // Ce document existe-t-il ? Rien de ce qu'il contient n'est lu.
+    has: async (p) => !!(await ask(`${STORE}/${name}/${p.replaceAll(':', '%3A')}?mask.fieldPaths=from`)),
     set: (p, o) => ask(`${STORE}/${name}:commit`, { method: 'POST', body: JSON.stringify({ writes: [{ update: { name: `${name}/${p}`, fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { stringValue: v }])) } }] }) }),
+    // Crée le document s'il n'existe pas encore ; faux si quelqu'un l'a déjà fait. « until » : sa date de ménage.
+    once: async (p, until) => {
+      const r = await fetch(`${STORE}/${name}:commit`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ update: { name: `${name}/${p}`, fields: { until: { timestampValue: new Date(until).toISOString() } } }, currentDocument: { exists: false } }] }) });
+      return r.ok;
+    },
     // Supprime le document ; faux s'il n'existait déjà plus (un code ne sert qu'une fois)
     take: async (p) => {
       const r = await fetch(`${STORE}/${name}:commit`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [{ delete: `${name}/${p}`, currentDocument: { exists: true } }] }) });

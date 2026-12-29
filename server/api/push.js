@@ -15,9 +15,38 @@ const SAY = {
   call: { fr: ['{g}', '@{p} t’a mentionné'], en: ['{g}', '@{p} mentioned you'], de: ['{g}', '@{p} hat dich erwähnt'] },
   ask: { fr: ['@{p} veut être ton ami', 'Réponds dans Konvert'], en: ['@{p} wants to be your friend', 'Answer in Konvert'], de: ['@{p} möchte dein Freund sein', 'Antworte in Konvert'] },
   file: { fr: ['@{p} t’envoie un fichier', 'Ouvre Konvert dans les 5 minutes pour le recevoir'], en: ['@{p} is sending you a file', 'Open Konvert within 5 minutes to get it'], de: ['@{p} schickt dir eine Datei', 'Öffne Konvert innerhalb von 5 Minuten, um sie zu empfangen'] },
+  soon: { fr: ['{g}', 'Votre soirée commence bientôt'], en: ['{g}', 'Your party starts soon'], de: ['{g}', 'Eure Party beginnt bald'] },
+  now: { fr: ['{g}', 'Votre soirée commence maintenant'], en: ['{g}', 'Your party is starting now'], de: ['{g}', 'Eure Party beginnt jetzt'] },
   ready: { fr: ['Ton fichier est prêt', 'Ouvre Konvert pour le recevoir'], en: ['Your file is ready', 'Open Konvert to get it'], de: ['Deine Datei ist bereit', 'Öffne Konvert, um sie zu empfangen'] },
 };
 const place = (endpoint) => `subs/${crypto.createHash('sha256').update(endpoint).digest('hex')}`;
+
+// Une soirée de groupe commence dans un quart d'heure, ou maintenant. N'importe quel Konvert ouvert le signale,
+// le serveur vérifie la date dans l'épingle du groupe et n'écrit qu'une fois à chacun, sauf à qui a répondu « pas dispo ».
+const MIN = 60000;
+async function party(db, me, to, id) {
+  if (!/^g-[0-9a-f]{32}$/.test(to || '') || !/^[0-9a-f]{32}$/.test(id || '')) return 0;
+  const g = await db.get(`groups/${to}`);
+  if (!g?.members?.includes(me)) return 0;
+  const parse = (x) => { try { const l = JSON.parse(x || '[]'); return Array.isArray(l) ? l : []; } catch { return []; } };
+  const pin = parse(g.pins).find((p) => p?.i === id && Number.isSafeInteger(p.d));
+  const gap = pin ? pin.d - Date.now() : NaN;
+  if (!(gap <= 16 * MIN && gap >= -10 * MIN) || !(await db.has(`groups/${to}/messages/${id}`))) return 0;
+  const say = gap > MIN ? 'soon' : 'now';
+  if (!(await db.once(`parties/${id}-${say}`, Date.now() + 86400000))) return 0;
+  const sent = await Promise.all(g.members.slice(0, 20).map(async (u) => {
+    if (parse((await db.get(`groups/${to}/marks/${u}`))?.list).some(([m, a]) => m === id && a === 'v1')) return 0;
+    const list = await db.find('subs', 'uid', u);
+    const done = await Promise.all(list.map(async (s) => {
+      const [title, body] = SAY[say][s.lang] || SAY[say].en;
+      const ok = await send(JSON.parse(s.sub), { title: title.replace('{g}', () => g.name), body, tag: `party-${id}`, open: to }).catch(() => false);
+      if (ok === 'gone') await db.take(`subs/${s.id}`);
+      return ok === true;
+    }));
+    return done.filter(Boolean).length;
+  }));
+  return sent.reduce((a, b) => a + b, 0);
+}
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -42,8 +71,9 @@ module.exports = async (req, res) => {
       return res.status(200).json({ on: false });
     }
 
+    if (kind === 'party') return res.status(200).json({ sent: await party(db, me, to, id) });
     const who = kind === 'ready' ? me : to;
-    if (kind === 'call' || !Object.hasOwn(SAY, kind) || !ID.test(who || '') || (id !== undefined && !ID.test(id))) return res.status(400).json({ error: 'Demande incomplète' });
+    if (['call', 'soon', 'now'].includes(kind) || !Object.hasOwn(SAY, kind) || !ID.test(who || '') || (id !== undefined && !ID.test(id))) return res.status(400).json({ error: 'Demande incomplète' });
     // Un groupe : tous ceux qui ont quelque chose à y lire, si j'en fais partie
     const group = kind === 'group' && who.startsWith('g-') ? await db.get(`groups/${who}`) : null;
     if (kind === 'group' && !group?.members?.includes(me)) return res.status(200).json({ sent: 0 });

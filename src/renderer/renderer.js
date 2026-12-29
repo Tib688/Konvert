@@ -4375,7 +4375,7 @@
       $(':scope > time', li).textContent = d.toLocaleTimeString(KV_LOCALE, { hour: '2-digit', minute: '2-digit' });
       const acts = document.createElement('span');
       acts.className = 'chat-acts';
-      if (!m.sending && !m.more?.poll && !m.more?.game) {
+      if (!m.sending && !m.more?.poll && !m.more?.party && !m.more?.game) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'chat-del';
@@ -4423,6 +4423,7 @@
           closeMoods();
           const r = await k.chatDelete(chat.uid, m.id, m.file?.parts || 0);
           if (r?.error) { b.disabled = false; return toast(r.error, 'err'); }
+          if (m.more?.party && C.pins(chatPins).some((p) => p.i === m.id)) togglePin(m);
           chatMsgs = chatMsgs.filter((x) => x !== m);
           paintChat();
         });
@@ -4465,7 +4466,7 @@
     moods = document.createElement('div');
     moods.className = 'chat-moods';
     moods.dataset.id = m.id;
-    if (!m.more?.poll && !m.more?.game) moods.append(...C.REACTIONS.map(([id, label]) => {
+    if (!m.more?.poll && !m.more?.party && !m.more?.game) moods.append(...C.REACTIONS.map(([id, label]) => {
       const b = document.createElement('button');
       b.type = 'button';
       b.title = label;
@@ -4761,7 +4762,7 @@
       ['Regarder ensemble', 'film', openWatch],
       ['Écouter ensemble', 'music', openTune],
       ['Mini-jeux', 'game', openGames],
-      ...(chat?.group ? [['Sondage', 'poll', openPoll]] : []),
+      ...(chat?.group ? [['Sondage', 'poll', openPoll], ['Prévoir une soirée', 'calendar', openParty]] : []),
     ]);
   });
 
@@ -4816,6 +4817,38 @@
     closeModal('#poll-modal');
     say(`📊 ${q}`, { poll: { q, o } });
   });
+
+  /* Soirées, dans les groupes : le message s'épingle, et c'est l'épingle que chacun surveille */
+  function openParty() {
+    const { day, time } = C.evening();
+    $('#party-name').value = '';
+    $('#party-day').min = new Date().toLocaleDateString('sv');
+    $('#party-day').value = day;
+    $('#party-time').value = time;
+    show('#party-modal');
+    $('#party-name').focus();
+  }
+  $('#party-close').addEventListener('click', () => closeModal('#party-modal'));
+  $('#party-card').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const p = C.planned($('#party-name').value, $('#party-day').value, $('#party-time').value);
+    if (p.error) return toast(p.error, 'err');
+    const f = chat;
+    closeModal('#party-modal');
+    const m = await say(`📅 ${p.n}`, { party: p });
+    if (m && chat === f) await togglePin(m);
+  });
+  async function checkParties() {
+    if (!signedIn()) return;
+    for (const p of C.due(friends.groups)) {
+      const r = await k.groupParty(p.group.id, p.id);
+      if (r?.answer === 'v1') continue;
+      const text = p.when === 'now' ? `« ${p.name} » commence maintenant` : `« ${p.name} » commence bientôt`;
+      toast(text);
+      k.notify(KV.t(text), p.group.name);
+    }
+  }
+  setInterval(checkParties, 20000);
 
   /* Regarder ensemble : chacun lit son fichier, au même endroit */
   let together = null;
@@ -5132,6 +5165,7 @@
     }
     paintChat();
     paintLive();
+    return r?.error ? null : m;
   }
   $('#chat-who').addEventListener('click', () => {
     const f = chat;
@@ -5286,7 +5320,7 @@
   $('#chat-close').addEventListener('click', closeChat);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || document.fullscreenElement) return;
-    const top = ['#emote-modal', '#poll-modal', '#watch-modal', '#tune-modal', '#game-modal', '#add-modal', '#sticker-modal', '#qr-modal'].find((id) => !$(id).hidden);
+    const top = ['#emote-modal', '#poll-modal', '#party-modal', '#watch-modal', '#tune-modal', '#game-modal', '#add-modal', '#sticker-modal', '#qr-modal'].find((id) => !$(id).hidden);
     if (top) closeModal(top); else if (house) closeHome(); else if (!$('#pic-modal').hidden) closePic(); else if (!$('#album-modal').hidden) closeAlbum(); else if (moods) closeMoods(); else if (rec) recDrop(); else if (editing || replyTo) { setReply(null); growChat(); } else if (group) closeGroup(); else if (chat) closeChat(); else if (shown) closeProfile();
   });
 

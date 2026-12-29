@@ -44,7 +44,7 @@ pub(super) async fn mine(me: &str, tok: &str) -> Vec<Value> {
         .iter()
         .map(|(id, d)| {
             let who: Vec<Value> = people(d).iter().map(|u| json!({ "uid": u, "pseudo": js_str(d.get("names").and_then(|n| n.get(u))) })).collect();
-            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")), "seen": js_str(d.get("seen").and_then(|s| s.get(me))), "looks": d.get("looks").cloned().unwrap_or(json!({})) })
+            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")), "seen": js_str(d.get("seen").and_then(|s| s.get(me))), "pins": js_str(d.get("pins")), "looks": d.get("looks").cloned().unwrap_or(json!({})) })
         })
         .collect();
     let when = |g: &Value| chrono::DateTime::parse_from_rfc3339(g["last"].as_str().unwrap_or("")).map(|t| t.timestamp_millis()).unwrap_or(0);
@@ -170,6 +170,16 @@ pub async fn called(id: &str, since: &str) -> R<Value> {
         }
     }
     Ok(Value::Null)
+}
+/// A watch party is about to start: my answer (« v1 »: not coming), and the phones of the others are told
+pub async fn party(id: &str, message: &str) -> R<Value> {
+    check(id)?;
+    check_id(message)?;
+    let tok = token().await?;
+    social::ring(json!({ "kind": "party", "to": id, "id": message }));
+    let doc = get_doc(&social::enc(&format!("groups/{id}/marks/{}", uid())), Some(&tok)).await?.unwrap_or_default();
+    let l: Vec<(String, String)> = serde_json::from_str(&js_str(doc.get("list"))).unwrap_or_default();
+    Ok(json!({ "answer": l.iter().find(|(m, _)| m == message).map(|(_, a)| a.as_str()).unwrap_or("") }))
 }
 /// Every file sent in the group, the newest first
 pub async fn album(id: &str) -> R<Value> {

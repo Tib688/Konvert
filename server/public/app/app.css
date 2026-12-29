@@ -459,3 +459,7 @@ span.thumb { visibility: visible !important; display: grid; place-items: center;
 #msgs li.called { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 60%, transparent); }
 #f-msg .ck-ask { left: 12px; bottom: calc(100% - 16px); }
 #f-msg .ck-ask .av { font-size: 13px; }
+
+/* Prévoir une soirée */
+.party-when { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
+.party-when input { min-width: 0; }

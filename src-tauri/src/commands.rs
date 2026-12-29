@@ -245,6 +245,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "group:rename" => attempt(acc(account::groups::rename(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "group:look" => attempt(acc(account::groups::look(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "group:called" => attempt(acc(account::groups::called(&s0, &js_str(args.get(1))).await)),
+        "group:party" => attempt(acc(account::groups::party(&s0, &js_str(args.get(1))).await)),
         "group:album" => attempt(acc(account::groups::album(&s0).await)),
         "discord:news" => attempt(acc(account::social::discord_news(args.first().and_then(|v| v.as_bool())).await)),
         "discord:link" => {

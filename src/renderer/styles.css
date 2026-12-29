@@ -1603,8 +1603,10 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .emote-card { width: min(460px, 100%); }
 .poll-card, .watch-card { width: min(420px, 100%); }
 .poll-list { display: grid; gap: 8px; }
-#poll-card input, #folder-form #folder-name { width: 100%; box-sizing: border-box; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: 14px var(--sans); outline: none; }
-#poll-card input:focus-visible, #folder-form #folder-name:focus-visible { border-color: var(--accent); }
+.party-when { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+#party-card input { min-width: 0; color-scheme: dark; }
+#poll-card input, #party-card input, #folder-form #folder-name { width: 100%; box-sizing: border-box; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: 14px var(--sans); outline: none; }
+#poll-card input:focus-visible, #party-card input:focus-visible, #folder-form #folder-name:focus-visible { border-color: var(--accent); }
 .watch-list { max-height: 320px; overflow: auto; gap: 4px; }
 .watch-list button { display: flex; align-items: center; gap: 12px; width: 100%; height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--raised); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .watch-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

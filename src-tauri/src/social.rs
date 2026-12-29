@@ -21,7 +21,7 @@ static LOOKS: Lazy<Mutex<Looks>> = Lazy::new(Default::default);
 static CARDS: Lazy<Mutex<HashMap<String, (String, Value)>>> = Lazy::new(Default::default);
 
 /// « : » (Discord accounts) would be read as a command at the end of an address
-fn enc(p: &str) -> String {
+pub(super) fn enc(p: &str) -> String {
     p.replace(':', "%3A")
 }
 
@@ -252,6 +252,10 @@ pub(super) fn more_of(text: &str) -> Value {
     let at: Map<String, Value> = m["at"].as_object().into_iter().flatten().filter(|(u, p)| check_id(u).is_ok() && PSEUDO.is_match(p.as_str().unwrap_or(""))).take(10).map(|(u, p)| (u.clone(), p.clone())).collect();
     if !at.is_empty() {
         out.insert("at".into(), Value::Object(at));
+    }
+    let party = &m["party"];
+    if let (false, Some(d)) = (st(&party["n"], 60).is_empty(), party["d"].as_i64().filter(|d| *d > 0)) {
+        out.insert("party".into(), json!({ "n": st(&party["n"], 60), "d": d }));
     }
     let w = &m["watch"];
     if !st(&w["n"], 200).is_empty() {

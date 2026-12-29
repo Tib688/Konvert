@@ -12,7 +12,7 @@ module.exports = async (req, res) => {
     const db = await openStore();
     let n = 0;
     for (let i = 0; i < 40; i++) {
-      const old = await db.expired('parts', 'until', 250);
+      const old = (await Promise.all([db.expired('parts', 'until', 250), db.expired('parties', 'until', 100)])).flat();
       if (!old.length) break;
       await db.drop(old);
       n += old.length;

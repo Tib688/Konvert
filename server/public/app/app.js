@@ -965,7 +965,7 @@
       ['Regarder ensemble', pickWatch],
       ['Écouter ensemble', () => window.play.openTune()],
       ['Mini-jeux', () => window.play.openGames()],
-      ...(who.group ? [['Sondage', newPoll]] : []),
+      ...(who.group ? [['Sondage', newPoll], ['Prévoir une soirée', newParty]] : []),
     ]);
   });
   $('#clip-in').addEventListener('change', async (e) => {
@@ -1122,6 +1122,45 @@
       setTimeout(() => q.focus(), 60);
     });
   }
+
+  // Une soirée : le message s'épingle, et c'est l'épingle que chacun surveille
+  function newParty() {
+    window.pages.sheet((box, close) => {
+      const f = ui.el('form', 'party');
+      const field = (type, label, value) => { const i = Object.assign(ui.el('input'), { type, value }); i.setAttribute('aria-label', t(label)); return i; };
+      const at = C.evening();
+      const name = field('text', 'Nom', '');
+      name.maxLength = 60;
+      name.placeholder = t('Film et pizza');
+      const date = field('date', 'Jour', at.day);
+      date.min = new Date().toLocaleDateString('sv');
+      const time = field('time', 'Heure', at.time);
+      const row = ui.el('div', 'party-when');
+      row.append(date, time);
+      f.noValidate = true;
+      f.append(ui.el('b', '', t('Prévoir une soirée')), name, row, ui.el('p', 'small', t('Tout le groupe est prévenu un quart d’heure avant, puis au début.')), ui.el('button', 'btn', t('Prévoir la soirée')));
+      f.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const p = C.planned(name.value, date.value, time.value);
+        if (p.error) return toast(p.error);
+        close();
+        const g = who;
+        say(`📅 ${p.n}`, { party: p }).then((m) => m && who === g && togglePin(m)).catch((x) => toast(x.message));
+      });
+      box.append(f, ui.button('btn ghost', t('Annuler'), close));
+      setTimeout(() => name.focus(), 60);
+    });
+  }
+  async function checkParties() {
+    if (!ses || document.hidden) return;
+    for (const p of C.due(window.groups.all.map((g) => (g.id === who?.uid ? { ...g, pins } : g)))) {
+      window.pings.ring(token, { kind: 'party', to: p.group.id, id: p.id });
+      if (window.pings.on()) continue; // la notification arrive aussi ici
+      const l = JSON.parse((await get(`groups/${p.group.id}/marks/${ses.uid}`).catch(() => null))?.list || '[]');
+      if (!l.some(([m, a]) => m === p.id && a === 'v1')) toast(t(p.when === 'now' ? `« ${p.name} » commence maintenant` : `« ${p.name} » commence bientôt`));
+    }
+  }
+  setInterval(checkParties, 20000);
 
   /* ---------- Regarder ensemble ---------- */
   let tg = null;
@@ -1337,6 +1376,7 @@
     const parts = attached(m)?.parts || 0;
     if (parts) await commit(Array.from({ length: parts }, (_, i) => del(`parts/${m.id}-${i}`))).catch(() => {});
     await commit([del(`${room(f)}/messages/${m.id}`)]);
+    if (m.more?.party && who === f && isPinned(m.id)) togglePin(m).catch(() => {});
     msgs = msgs.filter((x) => x !== m);
     if (who === f) paintChat();
   };
@@ -1353,10 +1393,10 @@
         b.setAttribute('aria-pressed', mine === id);
         return b;
       }));
-      if (!m.more?.poll && !m.more?.game) box.append(row);
+      if (!m.more?.poll && !m.more?.party && !m.more?.game) box.append(row);
       const act = (label, fn, bad) => box.append(ui.button(`btn ghost${bad ? ' bad' : ''}`, t(label), async () => { close(); await fn(); }));
       act('Répondre', async () => setReply(m));
-      if (!a && !m.more?.poll && !m.more?.emote && !m.more?.watch && !m.more?.game) {
+      if (!a && !m.more?.poll && !m.more?.party && !m.more?.emote && !m.more?.watch && !m.more?.game) {
         act('Copier', async () => { await navigator.clipboard.writeText(m.text); toast('Message copié'); });
         if (m.from === ses.uid) act('Modifier', async () => setReply(m, true));
       }
@@ -1466,9 +1506,11 @@
     const id = newId();
     const at = await deliver(f, id, { text, ...(more && { more: JSON.stringify(more) }) });
     if (who !== f) return;
-    msgs.push({ id, from: ses.uid, text, at, more: C.more(more), fresh: !!more?.emote });
+    const m = { id, from: ses.uid, text, at, more: C.more(more), fresh: !!more?.emote };
+    msgs.push(m);
     paintChat();
     paintLive();
+    return m;
   }
   async function closeChat(from = 0) {
     if (!who) return;
