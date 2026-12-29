@@ -66,8 +66,9 @@
       }),
     };
   }
-  function shape(levels) {
-    const top = Math.max(0.05, ...levels);
+  const tall = (c) => `${14 + Number(c) * 9.5}%`;
+  function shape(levels, least = 0.05) {
+    const top = Math.max(least, ...levels);
     return Array.from({ length: BARS }, (_, i) => {
       const part = levels.slice(Math.floor((i * levels.length) / BARS), Math.max(Math.floor((i * levels.length) / BARS) + 1, Math.floor(((i + 1) * levels.length) / BARS)));
       return Math.min(9, Math.round((Math.max(0, ...part) / top) * 9));
@@ -83,7 +84,36 @@
   const lasts = new Map(); // durée des sons qui ne la disent pas d'avance
   const isSound = (name) => /\.(m4a|mp3|wav|ogg|oga|opus|aac|flac|weba)$/i.test(name || '');
   // Le vrai type du son, d'après ses premiers octets : le nom du fichier ne suffit pas
-  async function sound(blob) {
+  // La vraie durée et les vrais pics d'un message vocal. Ceux écrits avec lui sont arrondis : la barre s'arrêtait avant la fin.
+  const truth = new Map();
+  async function measure(blob, id) {
+    const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    const s = await new Off(1, 1, 22050).decodeAudioData(await blob.arrayBuffer());
+    const wave = s.getChannelData(0);
+    if (!(s.duration > 0) || !wave.length) return;
+    const step = Math.max(1, Math.floor(s.sampleRate / 50)); // un niveau tous les 20 ms
+    const levels = [];
+    for (let i = 0; i < wave.length; i += step) {
+      let sum = 0;
+      const to = Math.min(wave.length, i + step);
+      for (let j = i; j < to; j++) sum += wave[j] * wave[j];
+      levels.push(Math.sqrt(sum / (to - i)));
+    }
+    truth.set(id, { d: s.duration, l: shape(levels, 0.01) });
+    settle(id);
+  }
+  function settle(id) {
+    const s = shown.get(id);
+    const v = truth.get(id);
+    if (!s || !v) return;
+    s.d = s.seek.max = v.d;
+    s.known = true;
+    [...s.bars.children].forEach((b, i) => { b.style.height = tall(v.l[i]); });
+    draw(id);
+  }
+  // id : celui d'un message vocal, à mesurer
+  async function sound(blob, id) {
+    if (id && !truth.has(id)) await Promise.race([measure(blob, id).catch(() => { /* on garde la durée écrite */ }), new Promise((r) => { setTimeout(r, 2000); })]);
     const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
     const s = String.fromCharCode(...b);
     const type = b[0] === 0x1a && b[1] === 0x45 ? 'audio/webm' : s.slice(4, 8) === 'ftyp' ? 'audio/mp4' : s.startsWith('OggS') ? 'audio/ogg' : s.startsWith('RIFF') ? 'audio/wav' : s.startsWith('fLaC') ? 'audio/flac'
@@ -106,40 +136,55 @@
     s.box.classList.toggle('on', go);
     s.time.textContent = on && at ? clock(at) : s.known ? clock(s.d) : '';
     s.seek.value = on ? at : 0;
-    s.play.innerHTML = s.icon(go ? 'pause' : 'play');
-    s.play.setAttribute('aria-label', go ? s.words[1] : s.words[0]);
+    // Redessiné seulement s'il change : un clic pendant la lecture n'est jamais perdu
+    if (s.go !== go) {
+      s.go = go;
+      s.play.innerHTML = s.icon(go ? 'pause' : 'play');
+      s.play.setAttribute('aria-label', go ? s.words[1] : s.words[0]);
+    }
     const bars = s.bars.children;
     for (let i = 0; i < bars.length; i++) bars[i].classList.toggle('past', on && (i + 0.5) / bars.length <= at / s.d);
   }
-  const end = () => { clearInterval(beat); const id = now; now = null; if (id) draw(id); };
-  audio.addEventListener('ended', () => { if (audio.src !== QUIET) end(); });
+  let rest = 0;
+  const end = () => { clearInterval(beat); clearTimeout(rest); const id = now; now = null; if (id) draw(id); };
+  // Arrivée au bout, la barre se voit pleine un instant avant de revenir au début
+  audio.addEventListener('ended', () => {
+    const s = shown.get(now);
+    if (audio.src === QUIET || !s) return audio.src === QUIET ? undefined : end();
+    for (const b of s.bars.children) b.classList.add('past');
+    s.box.style.setProperty('--p', 1);
+    clearTimeout(rest);
+    rest = setTimeout(end, 200);
+  });
   audio.addEventListener('durationchange', () => {
     const s = shown.get(now);
-    if (!s || s.known || s.wait || !Number.isFinite(audio.duration)) return;
-    s.d = s.seek.max = Math.max(0.5, audio.duration);
+    if (!s || truth.has(now) || s.wait || !(audio.duration > 0) || !Number.isFinite(audio.duration)) return;
+    s.d = s.seek.max = audio.duration;
     s.known = true;
     lasts.set(now, s.d);
     draw(now);
   });
   audio.addEventListener('pause', () => { clearInterval(beat); if (now) draw(now); });
-  audio.addEventListener('playing', () => { clearInterval(beat); beat = setInterval(() => draw(now), 80); });
+  audio.addEventListener('playing', () => { clearInterval(beat); beat = setInterval(() => draw(now), 33); });
   function quiet() { audio.pause(); end(); }
   // m : { id, file: { d, l } } ; load() donne l'adresse du son ; words : écouter, mettre en pause, avancer ; fail(erreur) ; early : le préparer dès qu'il se voit
   function voice(m, { icon, load, words, fail, early }) {
     const box = document.createElement('div');
     box.className = 'vc';
-    box.innerHTML = '<button class="vc-play" type="button"></button><span class="vc-line"><span class="vc-bars" aria-hidden="true"></span><input type="range" min="0" step="0.1" value="0"></span><time translate="no"></time>';
+    box.innerHTML = '<button class="vc-play" type="button"></button><span class="vc-line"><span class="vc-bars" aria-hidden="true"></span><input type="range" min="0" step="0.01" value="0"></span><time translate="no"></time>';
     const [play, line, time] = box.children;
     const [bars, seek] = line.children;
-    const known = !!m.file.d || lasts.has(m.id);
-    const d = Math.max(1, m.file.d || lasts.get(m.id) || 1);
-    const l = (m.file.l || '').padEnd(BARS, '1').slice(0, BARS);
-    for (const c of l) { const b = document.createElement('i'); b.style.height = `${14 + Number(c) * 9.5}%`; bars.append(b); }
+    const v = truth.get(m.id);
+    const known = !!v || !!m.file.d || lasts.has(m.id);
+    const d = v?.d || lasts.get(m.id) || Math.max(1, m.file.d || 1);
+    const l = (v?.l || m.file.l || '').padEnd(BARS, '1').slice(0, BARS);
+    for (const c of l) { const b = document.createElement('i'); b.style.height = tall(c); bars.append(b); }
     seek.max = d;
     seek.setAttribute('aria-label', words[2]);
     const s = { box, play, bars, seek, time, d, known, icon, words, wait: false };
     shown.set(m.id, s);
     async function start(at) {
+      clearTimeout(rest);
       if (now !== m.id) {
         quiet();
         now = m.id;

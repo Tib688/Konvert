@@ -4639,7 +4639,7 @@
   const soundOf = async (m) => {
     if (!pics.has(m.id)) pics.set(m.id, k.chatGet(m.id, m.file.name, m.file.size, m.file.parts, false).then((r) => {
       if (!r?.data) { pics.delete(m.id); throw new Error(r?.error || 'Ce message vocal n’est plus disponible'); }
-      return C.sound(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))])).then((b) => URL.createObjectURL(b));
+      return C.sound(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))]), m.file.voice && m.id).then((b) => URL.createObjectURL(b));
     }));
     return pics.get(m.id);
   };

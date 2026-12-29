@@ -866,7 +866,7 @@
   let shownMsg = null;
   async function heard(m, a) {
     const f = await fileOf(m, a);
-    if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(await C.sound(f)));
+    if (!pictures.has(m.id)) pictures.set(m.id, URL.createObjectURL(await C.sound(f, a.voice && m.id)));
     return pictures.get(m.id);
   }
   function bubble(m, a) {
