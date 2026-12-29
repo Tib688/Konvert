@@ -14,11 +14,16 @@
   const NS = 'http://www.w3.org/2000/svg';
   const layer = (z) => { const n = el(document.body, { position: 'fixed', inset: '0', zIndex: z, overflow: 'hidden' }); n.setAttribute('aria-hidden', 'true'); return n; };
 
+  // Les flèches ont la couleur choisie dans Konvert, comme l'icône
+  const COLORS = { lime: '#c6f45c', orange: '#ff8a4c', pink: '#ff79a8', violet: '#ac94ff', blue: '#6aa5ff', mint: '#3fdcb0' };
+  let color = '';
+  try { color = COLORS[localStorage.getItem(android ? 'kv-accent' : 'konvertAccent')]; } catch { /* stockage coupé */ }
+
   const back = layer(9000);
   back.style.background = '#07080c';
   const logo = document.createElementNS(NS, 'svg');
   logo.setAttribute('viewBox', '0 0 512 512');
-  Object.assign(logo.style, { position: 'absolute', left: 'calc(50% - 56px)', top: 'calc(50% - 56px)', width: '112px', height: '112px', color: '#c6f45c', willChange: 'transform' });
+  Object.assign(logo.style, { position: 'absolute', left: 'calc(50% - 56px)', top: 'calc(50% - 56px)', width: '112px', height: '112px', color: color || COLORS.lime, willChange: 'transform' });
   const g = document.createElementNS(NS, 'g');
   const path = (parent, d, line) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', line ? 'none' : 'currentColor'); if (line) { p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '40'); } parent.append(p); };
   path(g, 'M126.1 181 A150 150 0 0 1 385.9 181M385.9 331 A150 150 0 0 1 126.1 331', true);

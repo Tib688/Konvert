@@ -135,5 +135,23 @@ window.shelf = (() => {
     ]);
     load();
   }
+  // À l'accueil : les trois derniers, sauf ceux qui sont déjà dans la liste des liens
+  async function recent() {
+    const list = (await all().catch(() => [])).filter((f) => !K.shows(f.link)).slice(0, 3);
+    K.$('#recent').hidden = !list.length;
+    K.$('#recent ul').replaceChildren(...list.map((f) => {
+      const li = K.row(f.name, `${size(f.size)} · ${new Date(f.at).toLocaleDateString(window.KV_LOCALE)}`);
+      const av = el('span', 'av');
+      av.innerHTML = ui.ic(sort(f.type));
+      const go = ui.button('open', '', () => view(asFile(f)));
+      go.setAttribute('aria-label', `${t('Voir')} ${f.name}`);
+      li.prepend(go, av);
+      return li;
+    }));
+  }
+  K.$('#recent-all').addEventListener('click', library);
+  K.on('start', recent);
+  K.on('kept', recent);
+  K.on('show', (v) => { if (v === 'dl') recent(); });
   return { keep, view, library, all };
 })();

@@ -1759,6 +1759,7 @@
   }
   function paintLook(accent) {
     setAccent(accent);
+    if (k.platform === 'android') k.appIcon(document.documentElement.dataset.accent); // l'icône du téléphone aussi
     $$('#set-accent .swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.accent === accent)));
   }
   $$('#set-accent .swatch').forEach((b) => b.addEventListener('click', () => {
@@ -2043,7 +2044,8 @@
   const NEWS = {
     '2.7.0': [
       ['film', 'Enregistre ton écran', 'Sur ordinateur, dans Convertir : filme l’écran avec le son et ta voix, puis coupe ou convertis la vidéo aussitôt.'],
-      ['calendar', 'Prévois une soirée en groupe', 'Dans un groupe, touche + puis « Prévoir une soirée ». Chacun répond, le compte à rebours démarre et tout le monde reçoit un rappel.'],
+      ['ghost', 'Un nouvel accueil sur téléphone', 'Ton Konverto t’attend avec sa tenue, et l’icône de l’app prend la couleur choisie dans les réglages. Sur Android, elle change quand tu quittes Konvert.'],
+      ['calendar', 'Prévois une soirée en groupe', 'Dans un groupe, touche + puis « Prévoir une soirée ». Chacun répond, le compte à rebours démarre et tout le monde reçoit un rappel.'],
       ['flame', 'Des habits de saison', 'Pendant quelques jours, un habit spécial se gagne dans le Hall of Fame. Le Nouvel An est déjà là, jusqu’au 6 janvier.'],
       ['trophy', 'Ton niveau sur Discord', 'Relie ton Discord dans les réglages : ton niveau te donne un rôle sur le serveur, et /konverto montre ton Konverto.'],
       ['users', 'Rejoins le Discord de Konvert', 'Demande de l’aide, propose tes idées et trouve des amis. Le bouton est dans l’aide et dans les réglages.'],
@@ -3621,6 +3623,7 @@
     } else say('Hop, au naturel !');
     renderWardrobe();
     publishLookSoon();
+    hello();
   }
 
   /* --- Partager --- */
@@ -3700,6 +3703,7 @@
     const me = account.user?.uid;
     if (!me || !profile.handle) return;
     const d = { look: kvLook, level: fame.level.level, trophies: fame.done.length };
+    hello();
     const text = JSON.stringify([me, profile.handle, d]);
     if (text !== shownLook) {
       const r = await k.konvertoPublish(d);
@@ -3709,6 +3713,27 @@
     dressGroups();
     sendFace(me, d);
   }
+  // Téléphone : l'accueil montre mon Konverto dans sa tenue. L'image est gardée : la 3D ne se charge que s'il a changé
+  let helloBusy = false;
+  async function hello() {
+    if (helloBusy || !matchMedia('(max-width: 640px)').matches) return;
+    const img = $('#hello img');
+    const look = cleanLook(settingsCache.konvertoLook || {});
+    const key = JSON.stringify(look);
+    if (key === JSON.stringify({ body: 'white', accent: 'orange' })) { img.src = 'img/hello.webp'; return; }
+    let had = null;
+    try { had = JSON.parse(localStorage.getItem('kv-hello')); } catch { /* refaite */ }
+    if (had?.key === key) { img.src = had.src; return; }
+    helloBusy = true;
+    try {
+      img.src = await whenK3D().then((K) => K.renderLook(look, 480));
+      await img.decode();
+      const c = Object.assign(document.createElement('canvas'), { width: 480, height: 480 });
+      c.getContext('2d').drawImage(img, 0, 0);
+      localStorage.setItem('kv-hello', JSON.stringify({ key, src: c.toDataURL('image/webp', 0.86) }));
+    } catch { /* il reste comme il était */ } finally { helloBusy = false; }
+  }
+  setTimeout(hello, 2500);
   // Pour /konverto sur Discord : l'image de mon Konverto, seulement si mon compte est relié à Discord.
   // Une fois par jour, ou dès qu'il change : le bot met aussi mon rôle de niveau à jour à ce moment-là
   let faceLinked = null;

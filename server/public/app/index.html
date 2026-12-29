@@ -73,15 +73,16 @@
 </svg>
 
 <main id="install" class="gate" hidden>
-  <img src="/app/ghost.webp" alt="">
+  <img src="/app/hello.webp" alt=""><div class="card">
   <h1 data-t>Konvert sur ton iPhone</h1>
   <p data-t>Ajoute Konvert à ton écran d’accueil : il s’ouvre comme une vraie app.</p>
   <ol class="steps"><li><span data-t>Touche Partager dans Safari. Tu ne le vois pas ? Il est dans le menu à côté de l’adresse.</span> <svg class="ic"><use href="#i-share"/></svg></li><li data-t>Choisis « Sur l’écran d’accueil »</li><li data-t>Ouvre Konvert depuis ton écran d’accueil</li></ol>
-  <button class="btn ghost" id="skip" type="button" data-t>Continuer ici</button>
+  <div class="tones"><p class="small" data-t>Couleur de l’app et de son icône</p><div id="tones"></div></div>
+  <button class="btn ghost" id="skip" type="button" data-t>Continuer ici</button></div>
 </main>
 
 <main id="auth" class="gate" hidden>
-  <img src="/app/ghost.webp" alt="">
+  <img src="/app/hello.webp" alt=""><div class="card">
   <form id="f-code"><h1 data-t>Relie ton ordinateur</h1>
     <p data-t>Dans Konvert sur ton ordinateur : Réglages, puis « Relier un iPhone ». Tape le code affiché.</p>
     <input id="code" class="big" autocomplete="one-time-code" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="9" placeholder="XXXX XXXX" aria-label="Code">
@@ -108,20 +109,24 @@
     <label><span data-t>Mail</span><input name="email" type="email" autocomplete="username" required></label>
     <button class="btn" data-t>Envoyer le lien</button>
     <button class="btn ghost" type="button" data-go="f-in" data-t>Retour</button></form>
-  <p class="small"><a href="/privacy" data-t>Confidentialité</a></p>
+  </div><p class="small"><a href="/privacy" data-t>Confidentialité</a></p>
 </main>
 
 <div id="app" hidden>
-  <section id="v-dl"><h1 data-t>Télécharger</h1>
+  <section id="v-dl">
     <div class="tell" id="say" hidden><p></p><button class="btn sm ghost" type="button" data-t>Fermer</button></div>
-    <form id="f-link"><textarea id="url" rows="2" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" data-ph="Colle un ou plusieurs liens"></textarea>
-      <div class="seg" id="fmt" role="radiogroup"><button type="button" role="radio" data-f="mp4" aria-checked="true" data-t>Vidéo</button><button type="button" role="radio" data-f="m4a" aria-checked="false" data-t>Son</button></div>
-      <div id="dl-more"></div>
-      <p class="small ask" id="dest-l" data-t>Où garder le fichier ?</p>
-      <div class="seg" id="dest" role="radiogroup" aria-labelledby="dest-l"><button type="button" role="radio" data-to="phone" aria-checked="true" data-t>Ce téléphone</button><button type="button" role="radio" data-to="pc" aria-checked="false" data-t>Mon ordinateur</button></div>
-      <div class="two"><button class="btn ghost" type="button" id="paste" data-t>Coller</button><button class="btn" data-t>Télécharger</button></div></form>
+    <header class="hello"><div><h1 data-t>Colle ton lien</h1><p data-t>Vidéo ou musique, de YouTube, TikTok, Instagram et 1 000 autres sites</p></div>
+      <button class="hello-k" id="hello" type="button" data-al="Habiller Konverto"><img src="/app/hello.webp" alt=""></button></header>
+    <form id="f-link">
+      <div class="drop"><div class="field"><textarea id="url" rows="2" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" data-ph="Colle un ou plusieurs liens"></textarea><button class="btn sm ghost" type="button" id="paste" data-t>Coller</button></div>
+        <div class="seg" id="fmt" role="radiogroup"><button type="button" role="radio" data-f="mp4" aria-checked="true" data-t>Vidéo</button><button type="button" role="radio" data-f="m4a" aria-checked="false" data-t>Son</button></div>
+        <button class="btn wide" data-t>Télécharger</button></div>
+      <div class="plate"><div id="dl-more"></div>
+        <div class="where"><p id="dest-l" data-t>Où garder le fichier ?</p>
+          <div class="seg" id="dest" role="radiogroup" aria-labelledby="dest-l"><button type="button" role="radio" data-to="phone" aria-checked="true" data-t>Ce téléphone</button><button type="button" role="radio" data-to="pc" aria-checked="false" data-t>Mon ordinateur</button></div>
+          <p class="small" id="links-none"></p></div></div></form>
     <ul class="list" id="links"></ul>
-    <p class="small" id="links-none"></p></section>
+    <div id="recent" hidden><div class="cap"><h2 data-t>Derniers fichiers</h2><button class="x" id="recent-all" type="button" data-t>Tout voir</button></div><ul class="list"></ul></div></section>
 
   <section id="v-cv" hidden><h1 data-t>Convertir</h1>
     <label class="pick"><svg class="ic"><use href="#i-swap"/></svg><b data-t>Choisir une photo ou une vidéo</b><span data-t>Photos et sons se convertissent sur ton iPhone, le reste passe par ton ordinateur</span><input id="file" type="file" accept="image/*,video/*,audio/*"></label>

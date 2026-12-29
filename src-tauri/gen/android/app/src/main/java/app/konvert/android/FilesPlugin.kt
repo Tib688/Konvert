@@ -25,6 +25,11 @@ class NameArgs {
 }
 
 @InvokeArg
+class IconArgs {
+  lateinit var color: String
+}
+
+@InvokeArg
 class InstallArgs {
   lateinit var path: String
 }
@@ -61,6 +66,7 @@ class FilesPlugin(private val activity: Activity) : Plugin(activity) {
   @Command
   fun keepWorking(invoke: Invoke) {
     val args = invoke.parseArgs(WorkArgs::class.java)
+    Icons.busy = args.text.isNotEmpty()
     try {
       if (args.text.isEmpty()) {
         activity.stopService(Intent(activity, WorkService::class.java))
@@ -83,6 +89,12 @@ class FilesPlugin(private val activity: Activity) : Plugin(activity) {
     if (ContextCompat.checkSelfPermission(activity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
       ActivityCompat.requestPermissions(activity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 41)
     }
+  }
+
+  @Command
+  fun icon(invoke: Invoke) {
+    Icons.choose(activity, invoke.parseArgs(IconArgs::class.java).color)
+    invoke.resolve()
   }
 
   // Android shows its own confirmation, and refuses a file that is not signed with Konvert's key

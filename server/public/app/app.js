@@ -364,7 +364,6 @@
   function paintLinks() {
     pulse();
     const down = links.filter((l) => l.kind !== 'convert');
-    $('#links-none').hidden = down.length > 0;
     $('#links').replaceChildren(...down.map(linkRow));
     $('#cv-links').replaceChildren(...links.filter((l) => l.kind === 'convert').map(linkRow));
   }
@@ -377,6 +376,7 @@
     for (const url of urls) await sendLink(url, format, { ...opts, to: dest() });
     window.choice.reset('dl');
     $('#url').value = '';
+    filled();
     $('#url').blur();
     tick();
   });
@@ -435,6 +435,9 @@
   }
   const quick = choose($('#fmt'));
   // Sur ce téléphone ou seulement sur l'ordinateur : gardé d'une fois sur l'autre
+  // « Coller » laisse la place au lien
+  const filled = () => { $('#paste').hidden = !!$('#url').value; };
+  $('#url').addEventListener('input', filled);
   const dest = () => $('#dest [aria-checked="true"]').dataset.to;
   if (localStorage.konvertDest === 'pc') for (const b of $('#dest').children) b.setAttribute('aria-checked', b.dataset.to === 'pc');
   const where = choose($('#dest'));
@@ -444,7 +447,7 @@
   $('#fmt').addEventListener('click', () => window.choice.kind($('#fmt [aria-checked="true"]').dataset.f));
   const kinds = choose($('#cv-to'));
   $('#paste').addEventListener('click', async () => {
-    try { $('#url').value = await navigator.clipboard.readText(); } catch { $('#url').focus(); toast('Colle le lien dans la case'); }
+    try { $('#url').value = await navigator.clipboard.readText(); filled(); } catch { $('#url').focus(); toast('Colle le lien dans la case'); }
   });
 
   const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }] };
@@ -1570,7 +1573,7 @@
     paintMe();
     // Un raccourci de l'iPhone peut ouvrir /app?url=… avec le lien déjà en place
     const u = new URLSearchParams(location.search).get('url');
-    if (/^https?:\/\//.test(u || '')) { $('#url').value = u; history.replaceState(null, '', '/app'); }
+    if (/^https?:\/\//.test(u || '')) { $('#url').value = u; filled(); history.replaceState(null, '', '/app'); }
     show('dl');
     window.pings.refresh(token);
     navigator.clearAppBadge?.().catch(() => {});
@@ -1607,13 +1610,22 @@
   }
   $('#tell-yes').addEventListener('click', () => { $('#tell').hidden = true; ringMe(true); });
   $('#tell-no').addEventListener('click', () => { $('#tell').hidden = true; localStorage.konvertLater = '1'; });
-  window.Konvert = { AUTH, KEY, $, t, toast, wait, size, fresh, row, busy, face, photo, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, accept, attach, say, peek, swapText, live, paintBanner, leaveWatch, soundOf, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, where, get ses() { return ses; }, get pals() { return pals; }, get asks() { return wanted; }, get song() { return song; }, attached, look, mediaOf, asked: (path, q) => token().then((k) => ask(`${BASE}/${path}:runQuery`, { structuredQuery: q }, 'POST', k)), get view() { return view; }, looks };
+  window.Konvert = { AUTH, KEY, shows: (id) => links.some((l) => l.id === id), $, t, toast, wait, size, fresh, row, busy, face, photo, photoOf, ask, token, get, put, del, commit, find, plain, enc, pair, BASE, NAME, on, fire, keep, save, typeOf, newId, menu, show, tick, paintMe, loadFriends, addFriend, accept, attach, say, peek, swapText, live, paintBanner, leaveWatch, soundOf, openChat, closeChat, read, ringMe, get who() { return who; }, signOut, pseudoOf, pseudoFree, quick, where, get ses() { return ses; }, get pals() { return pals; }, get asks() { return wanted; }, get song() { return song; }, attached, look, mediaOf, asked: (path, q) => token().then((k) => ask(`${BASE}/${path}:runQuery`, { structuredQuery: q }, 'POST', k)), get view() { return view; }, looks };
   // Les autres fichiers sont chargés après celui-ci : on démarre quand tout est là
   addEventListener('DOMContentLoaded', () => {
     const installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     if (ses) start();
     else if (!installed && /iPhone|iPad|Android/.test(navigator.userAgent)) $('#install').hidden = false;
     else $('#auth').hidden = false;
+    // Avant l'installation : la couleur choisie ici est celle de l'icône
+    $('#tones').append(...Object.entries({ lime: 'Citron', orange: 'Orange', pink: 'Rose', violet: 'Violet', blue: 'Bleu', mint: 'Menthe' }).map(([id, name]) => {
+      const b = Object.assign(document.createElement('button'), { type: 'button' });
+      b.append(Object.assign(document.createElement('img'), { src: `/app/icon${id === 'lime' ? '' : `-${id}`}.png`, alt: t(name) }));
+      const mark = () => b.setAttribute('aria-pressed', (localStorage.konvertAccent || 'lime') === id);
+      b.addEventListener('click', () => { localStorage.konvertAccent = id; window.tint(id); for (const x of $('#tones').children) x.setAttribute('aria-pressed', x === b); });
+      mark();
+      return b;
+    }));
     $('#skip').addEventListener('click', () => { $('#install').hidden = true; $('#auth').hidden = false; });
     if ('serviceWorker' in navigator && !X.store) navigator.serviceWorker.register('/app/sw.js', { scope: '/app' });
   });

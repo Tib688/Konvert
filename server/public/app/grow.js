@@ -156,6 +156,7 @@ window.grow = (() => {
     const text = JSON.stringify(doc);
     if (text !== shown) try { await commit([put(`looks/${K.ses.uid}`, doc)]); shown = text; } catch { return; /* la prochaine fois */ }
     dressGroups();
+    hello();
     sendFace(text);
   }
   // Pour /konverto sur Discord : l'image de mon Konverto, seulement si mon compte est relié à Discord
@@ -587,6 +588,32 @@ window.grow = (() => {
   });
   setInterval(() => { if (!document.hidden) syncNow(); }, 5 * 60e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncSoon(1500); else if (K.ses) syncNow(); });
+
+  // L'accueil montre mon Konverto dans sa tenue. L'image est gardée : la 3D ne se charge que s'il a changé
+  let dressing = false;
+  async function hello() {
+    if (!K.ses || dressing) return;
+    const img = K.$('#hello img');
+    const key = JSON.stringify(look);
+    let had = null;
+    try { had = JSON.parse(localStorage.konvertHello || 'null'); } catch { /* refaite */ }
+    if (key === JSON.stringify({ body: 'white', accent: 'orange' })) { img.src = '/app/hello.webp'; return; }
+    if (had?.key === key) { img.src = had.src; return; }
+    dressing = true;
+    try {
+      const src = await three().then((D) => D.renderLook(look, 480));
+      img.src = src;
+      const c = Object.assign(el('canvas'), { width: 480, height: 480 });
+      await img.decode();
+      c.getContext('2d').drawImage(img, 0, 0);
+      const small = c.toDataURL('image/webp', 0.86);
+      try { localStorage.konvertHello = JSON.stringify({ key, src: small.length < src.length ? small : src }); } catch { /* plein : refaite la prochaine fois */ }
+    } catch { /* il reste comme il était */ } finally { dressing = false; }
+  }
+  K.$('#hello').addEventListener('click', wardrobe);
+  K.on('start', () => setTimeout(hello, 1200));
+  K.on('show', (v) => { if (v === 'dl') hello(); });
+  K.on('grown', hello);
 
   return {
     hall, wardrobe, words, syncNow, lookOf,

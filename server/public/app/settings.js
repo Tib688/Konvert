@@ -152,7 +152,7 @@
       }
       const color = el('div', 'set tall');
       const cw = el('span');
-      cw.append(el('b', '', t('Couleur de Konvert')), el('span', '', t('Boutons, sélection et petits détails')));
+      cw.append(el('b', '', t('Couleur de Konvert')), el('span', '', t(window.webkit?.messageHandlers?.island ? 'Boutons, sélection et icône de l’app' : 'Boutons, sélection et icône. Sur un iPhone, l’icône prend cette couleur quand tu ajoutes Konvert à l’écran d’accueil.')));
       color.append(cw, dots);
 
       const pc = G.pc;

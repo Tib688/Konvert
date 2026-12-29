@@ -1498,6 +1498,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 
 /* ---------- Téléphone : menu en bas, réglages en haut, activité sous la page ---------- */
 .platform-android .desk-only, .platform-android #compact-btn, .platform-android .cmdk-open, .platform-android .update-pill { display: none !important; }
+@media (min-width: 641px) { .tel-only { display: none !important; } }
 @media (max-width: 640px) {
   .titlebar { display: none; }
   .app, .app.act-mini { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
@@ -1541,6 +1542,38 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
   .composer-row #url { flex: 1 1 60%; }
   .composer-row #download-btn { flex: 1 1 100%; justify-content: center; }
   .page-head { padding-right: 96px; }
+  /* Accueil : mon Konverto, dans sa tenue, derrière la carte où on colle le lien */
+  .big-only { display: none; }
+  #view-download .page-head { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 136px; margin: 0; padding: 0 144px 16px 4px; }
+  #view-download .page-head h1 { font-size: 32px; line-height: 36px; margin: 0 0 4px; text-wrap: balance; }
+  #view-download .page-head p { font-size: 14px; line-height: 20px; margin: 0; }
+  .hello-k { position: absolute; right: -36px; bottom: 0; width: 240px; height: 176px; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; -webkit-tap-highlight-color: transparent; }
+  .hello-k img { display: block; width: 280px; height: 280px; margin-left: -20px; pointer-events: auto; clip-path: inset(0 14% 36%); transition: transform 200ms var(--ease); }
+  .hello-k:active img { transform: translateY(8px); }
+  .composer { position: relative; border-radius: 20px; border-color: var(--line); box-shadow: 0 -10px 24px rgba(0, 0, 0, 0.35); }
+  .composer-row { padding: 8px; }
+  .composer-icon, .composer-foot { display: none; }
+  .composer-row #url { height: 52px; padding: 0 8px 0 12px; font-size: 16px; }
+  .composer-row #paste { height: 44px; padding: 0 16px; border-radius: 12px; }
+  .composer-row #paste span { display: inline; }
+  .composer-row #download-btn { height: 52px; border-radius: 12px; font-size: 16px; }
+  .me-gear { border-color: transparent; background: none; }
+  /* Les formats : une seule rangée qu'on fait glisser */
+  .format-row { display: flex; gap: 12px; margin-inline: calc(var(--pad) * -1); padding-inline: var(--pad); overflow-x: auto; scrollbar-width: none; scroll-padding-inline: var(--pad); }
+  .format-row::-webkit-scrollbar { display: none; }
+  .format-row .seg { flex: none; }
+  .format-row .seg-options, .format-row .seg-narrow .seg-options { display: flex; }
+  .format-row .format-card { width: 80px; padding: 12px 4px; }
+  /* Bienvenue et connexion : Konverto est derrière la carte, la tête et les mains dépassent */
+  .auth { padding: 168px 16px 24px; }
+  .auth-card { position: relative; width: 100%; padding: 24px 20px 20px; border-radius: 28px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 -10px 24px rgba(0, 0, 0, 0.35); }
+  .auth-card::before { content: ""; position: absolute; left: calc(50% - 140px); bottom: 100%; width: 280px; height: 178px; background: url(img/hello.webp) 50% 0 / 280px 280px no-repeat; pointer-events: none; }
+  .auth-brand, .auth-hero { display: none; }
+  .auth-sub { margin-top: -8px; color: var(--text-2); }
+  .auth .btn.wide { height: 52px; border-radius: 14px; font-size: 16px; }
+  .auth .edit-field input, .auth .handle-input, .auth .pw-input { height: 48px; }
+  /* Rien en cours : la page garde toute la place */
+  .activity:has(#empty:not([hidden])) { display: none; }
   .format-card .fdesc { font-size: 10.5px; letter-spacing: -0.03em; }
   /* Profil : la photo et le nom en haut, le reste sur toute la largeur */
   .profile-card { flex-direction: column; gap: 12px; }

@@ -288,6 +288,15 @@ fn as_path(f: tauri_plugin_dialog::FilePath) -> Option<PathBuf> {
     std::io::copy(&mut src, &mut dst).ok()?;
     Some(out)
 }
+/// Android: the app icon takes the colour chosen in Konvert, next time the app is left
+#[cfg(target_os = "android")]
+pub fn app_icon(color: &str) {
+    if let Some(h) = FILES.get() {
+        let _ = h.run_mobile_plugin::<Value>("icon", json!({ "color": color }));
+    }
+}
+#[cfg(not(target_os = "android"))]
+pub fn app_icon(_color: &str) {}
 /// Android: the system installs the downloaded .apk, after asking the user
 #[cfg(target_os = "android")]
 pub fn install_apk(file: &Path) -> Result<(), String> {

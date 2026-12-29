@@ -17,7 +17,7 @@
     accountSignUp: 'account:signUp', accountSignIn: 'account:signIn', accountSignOut: 'account:signOut',
     accountReset: 'account:reset', accountPseudo: 'account:pseudo', accountGoogle: 'account:google',
     accountDiscord: 'account:discord', accountCancel: 'account:cancel', accountComplete: 'account:complete',
-    fetchPhoto: 'profile:fetchPhoto', getSettings: 'settings:get', setSettings: 'settings:set',
+    fetchPhoto: 'profile:fetchPhoto', getSettings: 'settings:get', setSettings: 'settings:set', appIcon: 'app:icon',
     chooseFolder: 'dialog:folder', chooseFiles: 'dialog:files', readClipboard: 'clipboard:read',
     showItem: 'shell:showItem', openPath: 'shell:openPath', openOutput: 'shell:openOutput',
     download: 'download:start', convert: 'convert:start', cancel: 'job:cancel', pause: 'job:pause',

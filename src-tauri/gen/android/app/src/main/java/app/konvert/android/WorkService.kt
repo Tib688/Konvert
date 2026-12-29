@@ -62,7 +62,7 @@ class WorkService : Service() {
       manager.createNotificationChannel(NotificationChannel(CHANNEL, "Konvert", NotificationManager.IMPORTANCE_LOW))
       val open = PendingIntent.getActivity(
         c, 0,
-        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        Intent(c, KonvertActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
       )
       return NotificationCompat.Builder(c, CHANNEL)

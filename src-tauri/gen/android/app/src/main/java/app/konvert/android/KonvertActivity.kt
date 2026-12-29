@@ -14,7 +14,7 @@ import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
 
-class MainActivity : TauriActivity() {
+class KonvertActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     // Light icons on the dark bars, whatever the phone's theme
     enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
@@ -33,6 +33,25 @@ class MainActivity : TauriActivity() {
         moveTaskToBack(true)
       }
     })
+  }
+
+  // Android closes Konvert when its icon changes. So only when the person has left it with nothing
+  // in progress, and not for a file picker or a sign-in page Konvert opened itself
+  private var comingBack = false
+
+  override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+    comingBack = true
+    super.startActivityForResult(intent, requestCode, options)
+  }
+
+  override fun onStart() {
+    super.onStart()
+    comingBack = false
+  }
+
+  override fun onStop() {
+    super.onStop()
+    if (!comingBack && !isChangingConfigurations && !Icons.busy) Icons.apply(this)
   }
 
   override fun onNewIntent(intent: Intent) {

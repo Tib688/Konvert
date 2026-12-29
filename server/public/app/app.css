@@ -15,8 +15,8 @@ body { overflow: hidden; background: none; }
 body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: radial-gradient(120% 46% at 82% -6%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 70%), radial-gradient(110% 40% at 10% 106%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%); }
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 /* Le bord lumineux, commun à tout ce qui est en verre */
-.btn, .orb, nav, .seg, .lens, .who, #f-msg textarea, #toast { position: relative; }
-.btn::before, .orb::before, nav::before, .seg::before, .lens::before, .who::before, #toast::before { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; background: var(--rim); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
+.btn, .orb, nav, .seg, .who, #f-msg textarea, #toast { position: relative; }
+.btn::before, .orb::before, nav::before, .seg::before, .who::before, #toast::before { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; padding: 1px; background: var(--rim); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); pointer-events: none; }
 .btn.ghost, .orb, nav, .who, #f-msg textarea, #toast { background: var(--glass); -webkit-backdrop-filter: var(--frost); backdrop-filter: var(--frost); box-shadow: var(--lift); }
 h1 { font: 600 28px/1.2 "Bricolage", "Onest", sans-serif; margin: 0 0 16px; }
 p { margin: 0; color: var(--text-2); }
@@ -40,7 +40,15 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 .small { font-size: 13px; color: var(--text-3); }
 .gate { height: 100%; overflow-y: auto; }
 .gate { max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; justify-content: safe center; gap: 16px; padding: calc(24px + env(safe-area-inset-top)) 24px calc(24px + env(safe-area-inset-bottom)); }
-.gate img { width: 120px; }
+.gate { gap: 0; }
+/* Konverto est derrière la carte, la tête et les mains dépassent */
+.gate > img { width: 280px; height: 178px; margin: -40px auto 0; object-fit: cover; object-position: 50% 0; flex: none; }
+.gate .card { display: flex; flex-direction: column; gap: 16px; padding: 24px 20px 20px; border-radius: 32px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 -10px 24px rgba(0, 0, 0, 0.35); }
+.tones > div { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; margin-top: 8px; }
+.tones button { padding: 4px; border: 0; border-radius: 15px; background: none; }
+.tones button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+.tones img { display: block; width: 100%; border-radius: 11px; }
+.gate > .small { margin-top: 20px; text-align: center; }
 .gate h1 { margin: 0; }
 .gate form { display: flex; flex-direction: column; gap: 16px; }
 .gate label { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--text-2); }
@@ -48,23 +56,45 @@ input:focus, textarea:focus { outline: none; border-color: var(--accent); }
 .steps { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 12px; }
 #app { position: relative; height: 100%; }
 /* Le contenu passe sous la barre, et s'efface en haut et en bas de l'écran */
-section { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: calc(24px + env(safe-area-inset-top)) 16px calc(96px + var(--foot)); -webkit-mask: linear-gradient(transparent, #000 calc(20px + env(safe-area-inset-top))); mask: linear-gradient(transparent, #000 calc(20px + env(safe-area-inset-top))); }
+section { position: absolute; inset: 0; overflow: hidden auto; -webkit-overflow-scrolling: touch; padding: calc(24px + env(safe-area-inset-top)) 16px calc(96px + var(--foot)); -webkit-mask: linear-gradient(transparent, #000 calc(20px + env(safe-area-inset-top))); mask: linear-gradient(transparent, #000 calc(20px + env(safe-area-inset-top))); }
 .edge { position: absolute; inset: auto 0 0; height: calc(72px + var(--foot)); background: linear-gradient(transparent, rgba(7, 8, 12, 0.72)); pointer-events: none; }
 section > * + * { margin-top: 16px; }
 #f-link, #cv { display: flex; flex-direction: column; gap: 12px; }
+/* Accueil : mon Konverto, dans sa tenue, derrière la carte où on colle le lien */
+.hello { position: relative; display: flex; align-items: flex-end; min-height: 132px; padding: 0 148px 20px 4px; }
+.hello > div { min-width: 0; }
+.hello h1 { margin: 0 0 4px; font-size: 32px; line-height: 36px; white-space: nowrap; }
+.hello p { font-size: 14px; line-height: 20px; color: var(--text-2); }
+.hello-k { position: absolute; right: -36px; bottom: 0; width: 240px; height: 176px; padding: 0; border: 0; background: none; overflow: hidden; pointer-events: none; }
+.hello-k img { display: block; width: 280px; height: 280px; margin-left: -20px; pointer-events: auto; clip-path: inset(0 14% 36%); transition: transform 460ms var(--spring); }
+.hello-k:active img { transform: translateY(8px); }
+.hello + #f-link { margin-top: 0; }
+.drop { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 8px; border-radius: 32px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line), 0 -10px 24px rgba(0, 0, 0, 0.35); }
+.field { position: relative; }
+.field textarea { display: block; min-height: 76px; padding: 16px 104px 12px 16px; border: 0; border-radius: 24px; background: var(--raised); box-shadow: none; }
+.field textarea:focus { box-shadow: inset 0 0 0 1px var(--accent); }
+.field .btn { position: absolute; right: 8px; top: 8px; min-height: 40px; }
+.drop .btn.wide { min-height: 52px; }
+.plate { border-radius: 28px; background: var(--card); overflow: hidden; }
+.plate #dl-more .set { border-radius: 0; background: none; box-shadow: none; }
+.where { padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+.where p:first-child { margin-bottom: 8px; color: var(--text); }
+.where .small { margin-top: 12px; }
+.cap { display: flex; align-items: center; justify-content: space-between; margin: 8px 4px; }
+.cap h2 { margin: 0; font: 600 18px/24px "Bricolage", "Onest", sans-serif; }
 .two, .line { display: flex; gap: 8px; }
 .two .btn:last-child, .line input { flex: 1; min-width: 0; }
 .seg { padding: 4px; border-radius: 26px; background: rgba(255, 255, 255, 0.07); }
-/* Loupe : posée, une pastille ; soulevée, une goutte de verre claire qui grossit et courbe ce qui est dessous */
+/* Loupe : posée, une pastille ; soulevée, une goutte de verre qui grossit ce qui est dessous (dessinée par glass.js) */
 .glide { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.glide .row { display: flex; }
-.glide > .row { -webkit-mask: linear-gradient(90deg, #000 var(--l, 0), transparent 0 var(--r, 0), #000 0); mask: linear-gradient(90deg, #000 var(--l, 0), transparent 0 var(--r, 0), #000 0); }
-.lens { position: absolute; left: 0; border-radius: 999px; pointer-events: none; will-change: transform; background: rgba(255, 255, 255, calc(0.13 - var(--p, 0) * 0.07)); box-shadow: 0 calc(var(--p, 0) * 10px) calc(var(--p, 0) * 26px) rgba(0, 0, 0, calc(var(--p, 0) * 0.4)), inset 0 0 calc(var(--p, 0) * 14px) rgba(255, 255, 255, calc(var(--p, 0) * 0.28)); }
-.lens::before { opacity: calc(0.35 + var(--p, 0) * 0.65); }
-.lens > div { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: inherit; }
-.lens .row { position: absolute; left: 0; top: 0; height: 100%; }
-.seg button, .seg .lens span { flex: 1; min-width: 0; min-height: 44px; display: grid; place-items: center; border: 0; border-radius: 22px; background: none; color: var(--text-2); font: inherit; }
-.seg .lens span { color: var(--text); font-weight: 500; }
+.glide .row { position: relative; display: flex; }
+.glide .glass { position: absolute; z-index: 3; pointer-events: none; }
+.glide.drawn > .row > * { color: transparent; }
+.glide.drawn #dot { opacity: 0; }
+.lens { position: absolute; left: 0; border-radius: 999px; pointer-events: none; background: rgba(255, 255, 255, 0.13); }
+.glide.flat [aria-current], .glide.flat [aria-checked="true"] { color: var(--ink-lit); }
+.seg { --ink: var(--text-2); --ink-lit: var(--text); }
+.seg button { flex: 1; min-width: 0; min-height: 44px; display: grid; place-items: center; border: 0; border-radius: 22px; background: none; color: var(--ink); font: inherit; font-weight: 500; }
 .list { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .list:empty { display: none; }
 .list li { position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 16px; min-height: 68px; border-radius: 24px; background: var(--card); }
@@ -91,9 +121,8 @@ section > * + * { margin-top: 16px; }
 .me div { display: flex; flex-direction: column; }
 .me div span { color: var(--text-3); }
 nav { position: absolute; left: 16px; right: 16px; bottom: var(--foot); max-width: 440px; margin: 0 auto; padding: 4px; border-radius: 34px; }
-nav button, nav .lens span { position: relative; flex: 1 1 0; min-width: 0; height: 58px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 11px; line-height: 1.3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
-nav .lens span span { display: contents; }
-nav .lens span { color: var(--accent); font-weight: 500; }
+nav { --ink: var(--text); --ink-lit: var(--accent); }
+nav button { position: relative; flex: 1 1 0; min-width: 0; height: 58px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 11px; font-weight: 500; line-height: 1.3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 #dot { position: absolute; top: 8px; left: calc(50% + 10px); width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 #chat { position: fixed; inset: 0 0 auto; height: var(--vh, 100%); background: var(--bg); box-shadow: -20px 0 60px rgba(0, 0, 0, 0.5); }
 #chat:focus-within { box-shadow: 0 0 0 100vh var(--bg); }

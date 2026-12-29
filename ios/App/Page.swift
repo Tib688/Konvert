@@ -77,6 +77,7 @@ import WebKit
 extension Page: WKScriptMessageHandler {
     func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, isOurs(message.frameInfo.request.url) else { return }
+        if let color = (message.body as? [String: Any])?["icon"] as? String { return wear(color) }
         guard let s = message.body as? [String: Any], let key = s["key"] as? String, let title = s["title"] as? String else {
             live.nothing()
             if !live.busy { endExtra() }
@@ -87,6 +88,14 @@ extension Page: WKScriptMessageHandler {
             text: String((s["text"] as? String ?? "").prefix(120)),
             progress: (s["p"] as? Double).map { min(1, max(0, $0)) },
             done: s["done"] as? Bool ?? false))
+    }
+
+    /// The app icon takes the colour chosen in Konvert; iOS tells the person
+    private func wear(_ color: String) {
+        guard ["lime", "orange", "pink", "violet", "blue", "mint"].contains(color) else { return }
+        let name = color == "lime" ? nil : "AppIcon\(color.capitalized)"
+        guard UIApplication.shared.supportsAlternateIcons, UIApplication.shared.alternateIconName != name else { return }
+        UIApplication.shared.setAlternateIconName(name)
     }
 
     /// The web view keeps its handler: without this, neither would ever be freed

@@ -1,5 +1,13 @@
 // Textes de l'app : la clé est le français, puis anglais et allemand
 window.TEXTS = {
+  'Couleur de l’app et de son icône': ['Colour of the app and its icon', 'Farbe der App und ihres Symbols'],
+  'Boutons, sélection et icône. Sur un iPhone, l’icône prend cette couleur quand tu ajoutes Konvert à l’écran d’accueil.': ['Buttons, selection and icon. On an iPhone, the icon takes this colour when you add Konvert to the Home Screen.', 'Knöpfe, Auswahl und Symbol. Auf dem iPhone bekommt das Symbol diese Farbe, wenn du Konvert zum Home-Bildschirm hinzufügst.'],
+  'Boutons, sélection et icône de l’app': ['Buttons, selection and app icon', 'Knöpfe, Auswahl und App-Symbol'],
+  'Colle ton lien': ['Paste your link', 'Link einfügen'],
+  'Vidéo ou musique, de YouTube, TikTok, Instagram et 1 000 autres sites': ['Video or music from YouTube, TikTok, Instagram and 1,000 other sites', 'Video oder Musik von YouTube, TikTok, Instagram und 1.000 weiteren Seiten'],
+  'Habiller Konverto': ['Dress up Konverto', 'Konverto anziehen'],
+  'Derniers fichiers': ['Latest files', 'Letzte Dateien'],
+  'Tout voir': ['See all', 'Alle ansehen'],
   'Konvert sur ton iPhone': ['Konvert on your iPhone', 'Konvert auf deinem iPhone'],
   'Ajoute Konvert à ton écran d’accueil : il s’ouvre comme une vraie app.': ['Add Konvert to your Home Screen: it opens like a real app.', 'Füge Konvert zum Home-Bildschirm hinzu: Es öffnet sich wie eine echte App.'],
   'Touche Partager dans Safari. Tu ne le vois pas ? Il est dans le menu à côté de l’adresse.': ['Tap Share in Safari. Can’t see it? It’s in the menu next to the address.', 'Tippe in Safari auf Teilen. Nicht zu sehen? Es ist im Menü neben der Adresse.'],
@@ -248,8 +256,20 @@ window.TEXTS = {
   window.LANG = lang;
   // La couleur choisie, posée avant le premier affichage
   window.ACCENTS = { lime: '#c6f45c', orange: '#ff8a4c', pink: '#ff79a8', violet: '#ac94ff', blue: '#6aa5ff', mint: '#3fdcb0' };
-  window.tint = (id) => document.documentElement.style.setProperty('--accent', window.ACCENTS[id] || window.ACCENTS.lime);
-  try { window.tint(localStorage.konvertAccent); } catch { /* sans gravité */ }
+  window.tint = (id) => {
+    const c = window.ACCENTS[id] ? id : 'lime';
+    document.documentElement.style.setProperty('--accent', window.ACCENTS[c]);
+    // L'icône aussi : tout de suite dans l'app iPhone, à l'ajout à l'écran d'accueil pour la page
+    const end = c === 'lime' ? '' : `-${c}`;
+    for (const l of document.querySelectorAll('link[rel="apple-touch-icon"], link[rel="icon"]')) l.href = `/app/icon${end}.png`;
+    document.querySelector('link[rel="manifest"]').href = `/app/manifest${end}.webmanifest`;
+    window.webkit?.messageHandlers?.island?.postMessage({ icon: c });
+  };
+  try {
+    const c = new URLSearchParams(location.search).get('c'); // la couleur choisie avant l'installation
+    if (!localStorage.konvertAccent && window.ACCENTS[c]) localStorage.konvertAccent = c;
+    window.tint(localStorage.konvertAccent);
+  } catch { /* sans gravité */ }
   // Les textes repris de l'ordinateur sont déjà traduits dans lang-data.js
   window.tr = (s) => (lang === 'fr' ? s : window.TEXTS[s]?.[lang === 'de' ? 1 : 0] || window.KV?.t(s) || s);
 })();

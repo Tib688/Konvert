@@ -5,6 +5,11 @@
 - Add the **sound of your computer** and **your voice** if you want them
 - When you stop, the video is **ready to cut or convert**
 
+### 📱 A new home on your phone
+- Open Konvert and **your own Konverto** is there, in its outfit, with everything you need to paste a link
+- On Android, **the app icon takes your color**: pick one in **Settings**, and the icon changes when you leave Konvert
+- On iPhone, the **liquid glass** is brand new and stays smooth even when you slide slowly, and you can **pick the color of the icon** when you add Konvert to your Home Screen
+
 ### 🍿 Plan a party with your group
 - "Movie on Saturday, 9 pm": pick a name, a day and a time in any group
 - Everyone answers, the **countdown** starts, and the group gets a **reminder** just before and when it begins

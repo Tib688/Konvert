@@ -36,6 +36,10 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             s
         }
         "settings:set" => settings_set(a(0)),
+        "app:icon" => {
+            shell::app_icon(&s0);
+            Value::Null
+        }
         "format:save" => {
             let (ctx, fmt) = (s0, js_str(args.get(1)));
             if crate::formats::get(&fmt).is_some() && (ctx == "dl" || ctx == "cv") {

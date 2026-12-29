@@ -1,0 +1,1 @@
+{"name": "Konvert", "short_name": "Konvert", "id": "/app", "start_url": "/app?c=orange", "scope": "/app", "display": "standalone", "background_color": "#0c0e13", "theme_color": "#0c0e13", "icons": [{"src": "/app/icon-orange.png", "sizes": "512x512", "type": "image/png"}]}
