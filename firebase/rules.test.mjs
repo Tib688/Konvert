@@ -150,6 +150,12 @@ test('groups', async () => {
   await no(read(X, `${id}/messages/m1`), 'a stranger reads');
   await no(write(A, put(id, { owner: A }, { mask: ['owner'] })), 'takes the group');
   await no(write(A, put(id, { name: 'Hacked' }, { mask: ['name'] })), 'renames without being the owner');
+  const pic = 'data:image/jpeg;base64,AAAA';
+  await yes(write(B, put(id, { photo: pic }, { mask: ['photo'] })), 'the owner sets the photo');
+  await no(write(A, put(id, { photo: pic + 'BBBB' }, { mask: ['photo'] })), 'sets the photo without being the owner');
+  await no(write(B, put(id, { photo: 'https://example.com/track.png' }, { mask: ['photo'] })), 'sets a remote photo');
+  await no(write(B, put(id, { photo: pic + 'A'.repeat(41000) }, { mask: ['photo'] })), 'sets a huge photo');
+  await yes(write(B, put(id, { photo: '' }, { mask: ['photo'] })), 'the owner removes the photo');
   await no(write(A, put(id, { members: [A], names: { [A]: 'alice' } }, { mask: ['members', 'names'] })), 'throws the owner out');
   await no(write(A, del(id)), 'deletes the group');
 });

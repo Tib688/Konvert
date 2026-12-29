@@ -270,7 +270,7 @@ service cloud.firestore {
       function now() { return request.resource.data; }
       function touched() { return now().diff(old()).affectedKeys(); }
       function shape() {
-        return now().keys().hasOnly(['name', 'owner', 'members', 'names', 'unread', 'last', 'mark', 'talk', 'looks', 'home', 'seen', 'typing', 'here', 'watch', 'watchAt', 'fixed', 'pins', 'ears', 'tune', 'tuneAt'])
+        return now().keys().hasOnly(['name', 'owner', 'members', 'names', 'unread', 'last', 'mark', 'talk', 'looks', 'home', 'seen', 'typing', 'here', 'watch', 'watchAt', 'fixed', 'pins', 'ears', 'tune', 'tuneAt', 'photo'])
           && shortText(now().name, 40) && now().name.size() > 0
           && now().members is list && now().members.size() > 0 && now().members.size() <= 20
           && now().names is map && now().names.keys().hasOnly(now().members)
@@ -292,7 +292,9 @@ service cloud.firestore {
             && now().looks.diff(old().get('looks', {})).affectedKeys().hasOnly([me()]) && shortText(now().looks[me()], 400));
       }
       function renamed() {
-        return touched().hasOnly(['name']) && old().owner == me();
+        return touched().hasOnly(['name', 'photo']) && old().owner == me()
+          // Lue avec le groupe par tous ses membres : petite
+          && photoOk(now().get('photo', '')) && now().get('photo', '').size() <= 40000;
       }
       function newPseudo() {
         return touched().hasOnly(['names']) && now().names.diff(old().names).affectedKeys().hasOnly([me()])
@@ -323,7 +325,7 @@ service cloud.firestore {
       allow get: if request.auth != null && (resource == null || me() in old().members);
       allow list: if request.auth != null && me() in old().members;
       allow create: if request.auth != null && id.matches('^g-[0-9a-f]{32}$') && shape()
-        && now().owner == me() && now().members == [me()] && now().unread == [] && now().last == request.time && !now().keys().hasAny(['mark', 'talk', 'looks', 'home', 'seen', 'typing', 'here', 'watch', 'watchAt', 'fixed', 'pins', 'ears', 'tune', 'tuneAt'])
+        && now().owner == me() && now().members == [me()] && now().unread == [] && now().last == request.time && !now().keys().hasAny(['mark', 'talk', 'looks', 'home', 'seen', 'typing', 'here', 'watch', 'watchAt', 'fixed', 'pins', 'ears', 'tune', 'tuneAt', 'photo'])
         && pseudoOk(now().names[me()]) && ownsPseudoNow(now().names[me()], me());
       allow update: if request.auth != null && me() in old().members && shape()
         && (news() || alive() || atHome() || renamed() || newPseudo() || removed() || added());

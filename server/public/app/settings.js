@@ -35,18 +35,19 @@
 
   /* ---------- Modifier le profil ---------- */
   // Photo carrée et légère, comme sur l'ordinateur
-  async function square(file) {
+  async function square(file, side = 320) {
     const url = URL.createObjectURL(file);
     try {
       const i = new Image();
       i.src = url;
       await i.decode().catch(() => { throw new Error('Ton iPhone n’a pas pu lire cette image'); });
-      const c = Object.assign(el('canvas'), { width: 320, height: 320 });
+      const c = Object.assign(el('canvas'), { width: side, height: side });
       const s = Math.min(i.naturalWidth, i.naturalHeight);
-      c.getContext('2d').drawImage(i, (i.naturalWidth - s) / 2, (i.naturalHeight - s) / 2, s, s, 0, 0, 320, 320);
+      c.getContext('2d').drawImage(i, (i.naturalWidth - s) / 2, (i.naturalHeight - s) / 2, s, s, 0, 0, side, side);
       return c.toDataURL('image/jpeg', 0.86);
     } finally { URL.revokeObjectURL(url); }
   }
+  K.square = square;
   function edit() {
     const me = K.ses.me;
     let avatar = me.avatar || '';

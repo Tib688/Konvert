@@ -1,0 +1,24 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Konvert",
+        "width": 1240,
+        "height": 800,
+        "minWidth": 720,
+        "minHeight": 560,
+        "backgroundColor": "#07080c",
+        "theme": "Dark",
+        "dragDropEnabled": true,
+        "backgroundThrottling": "disabled",
+        "visible": false,
+        "decorations": false,
+        "shadow": true,
+        "browserAcceleratorKeys": false,
+        "generalAutofillEnabled": false,
+        "zoomHotkeysEnabled": false
+      }
+    ]
+  }
+}

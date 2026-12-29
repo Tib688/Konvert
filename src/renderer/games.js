@@ -99,10 +99,7 @@
     const foot = el('div', 'gm-foot');
     const say = el('span');
     if (s.over) {
-      const img = el('img');
-      img.alt = '';
-      img.src = c.face(!s.win ? 'cool' : !mine || s.win === mine ? 'party' : 'sad');
-      foot.append(img);
+      foot.append(c.mood(c.me, !s.win ? 'cool' : !mine || s.win === mine ? 'party' : 'sad'));
       say.textContent = !s.win ? t('Égalité') : s.win === mine ? t('Tu as gagné') : t(`${c.nameOf(who[s.win])} a gagné`);
     } else say.textContent = can ? t(g === 'rps' ? 'Choisis en secret' : 'À toi de jouer') : t(`Au tour de ${c.nameOf(g === 'rps' ? who[mine ? (mine === 'a' ? 'b' : 'a') : s.waits.a ? 'b' : 'a'] : who[s.turn])}`);
     foot.append(say);

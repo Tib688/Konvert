@@ -1,6 +1,12 @@
 // Konvert's interface in English and German. Keys are the French texts of the interface.
 // Patterns: {1}, {2}… stand for the parts that change (numbers, names).
-window.KV_LANG_DATA = {"words":{"Un nouvel accueil sur téléphone":["A new home on your phone","Ein neuer Start auf dem Handy"],
+window.KV_LANG_DATA = {"words":{"Réduire":["Minimize","Minimieren"],"Agrandir":["Maximize","Maximieren"],"Couper":["Cut","Ausschneiden"],"Copier le texte":["Copy the text","Text kopieren"],
+"La photo de groupe n’est pas encore ouverte. Réessaie un peu plus tard.":["Group photos aren’t open yet. Try again a little later.","Gruppenfotos sind noch nicht freigeschaltet. Versuch es etwas später noch mal."],
+"Changer la photo du groupe":["Change the group photo","Gruppenfoto ändern"],
+"Photo du groupe changée":["Group photo changed","Gruppenfoto geändert"],
+"Retirer la photo":["Remove the photo","Foto entfernen"],
+"Photo du groupe retirée":["Group photo removed","Gruppenfoto entfernt"],
+"Un nouvel accueil sur téléphone":["A new home on your phone","Ein neuer Start auf dem Handy"],
 "Ton Konverto t’attend avec sa tenue, et l’icône de l’app prend la couleur choisie dans les réglages. Sur Android, elle change quand tu quittes Konvert.":["Your Konverto is waiting for you in its outfit, and the app icon takes the colour you picked in Settings. On Android, it changes when you leave Konvert.","Dein Konverto erwartet dich in seinem Outfit, und das App-Symbol bekommt die Farbe aus den Einstellungen. Auf Android ändert es sich, wenn du Konvert verlässt."],
 "Colle ton lien":["Paste your link","Link einfügen"],
 "Vidéo ou musique, de YouTube, TikTok, Instagram et 1 000 autres sites":["Video or music from YouTube, TikTok, Instagram and 1,000 other sites","Video oder Musik von YouTube, TikTok, Instagram und 1.000 weiteren Seiten"],

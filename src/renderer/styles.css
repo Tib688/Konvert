@@ -1482,7 +1482,7 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .gr-sub { margin: 8px 0; font-size: 13px; font-weight: 500; color: var(--text-2); }
 .gr-scroll .fr-row { padding: 8px 12px; min-height: 48px; box-sizing: border-box; flex: none; }
 .gr-pick { cursor: pointer; }
-.gr-end { display: flex; justify-content: flex-end; gap: 8px; }
+.gr-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .group-card [data-armed] { color: var(--err); }
 .chat-del { border: 0; padding: 4px; background: none; color: var(--text-3); cursor: pointer; opacity: 0; flex: none; }
 .chat-msg:hover .chat-del, .chat-del:focus-visible { opacity: 1; }
@@ -1734,3 +1734,62 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; 
 .chat-msg.mine .snd { background: var(--accent); }
 .snd .vc, .snd .chat-doc, .chat-msg.mine .snd .vc, .chat-msg.mine .snd .chat-doc { width: 100%; background: none; }
 .snd .chat-doc { padding: 4px 12px 12px; }
+
+/* ============ Fenêtre Windows : notre barre de titre ============ */
+:root { --bar: 0px; }
+.platform-win32 { --bar: 36px; }
+.winbar { position: fixed; inset: 0 0 auto 0; z-index: 100; height: 36px; display: flex; align-items: center; gap: 8px; padding-left: 12px; background: var(--bg-deep); color: var(--text-2); font: 500 12px/16px var(--sans); -webkit-app-region: drag; user-select: none; cursor: default; }
+.winbar b { font-weight: 500; pointer-events: none; }
+.winbar-mark { width: 16px; height: 16px; color: var(--accent); pointer-events: none; }
+.winbar-acts { margin-left: auto; height: 100%; display: flex; -webkit-app-region: no-drag; }
+.winbar-acts button { width: 46px; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text); display: grid; place-items: center; }
+.winbar-acts button:hover { background: rgba(214, 224, 255, 0.09); }
+.winbar-acts button:active { background: rgba(214, 224, 255, 0.05); }
+.winbar-acts .close:hover { background: #c42b1c; color: #fff; }
+.winbar-acts .close:active { background: #b3271a; color: #fff; }
+.winbar.away { color: var(--text-3); }
+.winbar.away .winbar-acts button:not(:hover) { color: var(--text-3); }
+.win-ic { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1; }
+.platform-win32 .app { height: calc(100vh - var(--bar)); margin-top: var(--bar); }
+.platform-win32 :is(.modal, .preview, .auth, .cmdk, .tour, .drop-overlay) { top: var(--bar); }
+
+/* Sur ordinateur, la flèche reste une flèche : la main, c'est pour les liens d'un site */
+.os, .os :is(button, summary, label, select, [role="button"], [role="menuitem"], .gr-pick, .thumb, .ck-quote, .chat-pic, .chat-doc) { cursor: default; }
+.os img { -webkit-user-drag: none; }
+.os [draggable="true"], .os [draggable="true"] img { -webkit-user-drag: auto; }
+
+/* Clic droit */
+.os-menu { position: fixed; z-index: 120; min-width: 200px; max-width: 320px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--card); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); user-select: none; }
+.os-menu button { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; height: 32px; padding: 0 12px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 400 13px/16px var(--sans); text-align: left; }
+.os-menu button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-menu button:is(:hover, :focus-visible):not(:disabled) { background: var(--raised); outline: none; }
+.os-menu button:disabled { color: var(--text-3); opacity: 0.6; }
+.os-menu .bad { color: var(--err); }
+.os-menu small { font: 400 12px/16px var(--sans); color: var(--text-3); }
+.os-menu hr { height: 1px; margin: 4px 8px; border: 0; background: var(--line); }
+
+/* Photo du groupe */
+.gr-top { display: flex; align-items: center; gap: 12px; }
+.gr-top .gr-name { flex: 1; min-width: 0; }
+.gr-photo { position: relative; flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: none; transition: transform 160ms var(--ease); }
+.gr-photo:active:not(:disabled) { transform: scale(0.97); }
+.gr-photo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.gr-photo #gr-face { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; overflow: hidden; background: var(--raised); color: var(--text-2); }
+.gr-photo #gr-face img.photo { width: 100%; height: 100%; object-fit: cover; }
+.gr-photo i { position: absolute; right: -4px; bottom: -4px; width: 24px; height: 24px; display: grid; place-items: center; border: 2px solid var(--card); border-radius: 50%; background: var(--raised); color: var(--text); }
+.gr-photo i .ic { width: 12px; height: 12px; }
+.gr-photo:disabled i { display: none; }
+.fr-av img.photo { width: 100%; height: 100%; }
+
+/* Dans un groupe : la photo et le nom à chaque message */
+.chat-msg.named { margin-top: 8px; }
+.chat-face { display: block; flex: none; width: 32px; height: 32px; border-radius: 50%; overflow: hidden; background: var(--raised); }
+.chat-face img { display: block; width: 32px; height: 32px; object-fit: cover; }
+.chat-face img:not(.photo) { object-view-box: inset(14%); }
+.chat-msg.named .chat-by { padding: 0 12px 4px; color: var(--text-2); }
+
+/* Réactions : les visages de ceux qui ont réagi */
+.ck-crowd { display: inline-flex; }
+.ck-crowd img + img { margin-left: -6px; }
+.chat-mark { height: 28px; border-radius: 14px; }
+.chat-mark img { width: 24px; height: 24px; }

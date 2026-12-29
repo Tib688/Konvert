@@ -1101,5 +1101,57 @@ export async function renderLook(look, size = 512, emote = '') {
 // Pour la maison des groupes
 export const clips = () => model.clips;
 export { loadLook, buildKonverto, placeParticles, disposeTree, canvasTex, mesh, mat };
-window.Konverto3D = { ready, createKonverto, itemThumb, renderLook, loadLook, BODY_COLORS, ACCENT_COLORS };
+/* ---------- Réactions : le visage de chacun ---------- */
+// Son Konverto, avec sa couleur et ses habits, pris en pleine expression. face, head : l'accessoire de la réaction.
+const MOODS = {
+  love: { clip: 'Joy', at: 0.85, face: 'hearts' },
+  haha: { clip: 'Joy', at: 0.56 },
+  wow: { clip: 'Talk', at: 0.33, eyes: 1.32 },
+  cool: { clip: 'Wave', at: 0.7, face: 'sunglasses' },
+  party: { clip: 'Celebrate', at: 1.42, head: 'party' },
+  sad: { clip: 'Sad', at: 0.62 },
+};
+let moodStage = null;
+let moodTurn = Promise.resolve();
+export function renderMood(look, id, size = 144) {
+  // Une image à la fois, toujours sur le même dessin : une discussion en montre des dizaines
+  const run = async () => {
+    const m = MOODS[id];
+    const l = { ...look, fx: '', back: '', ...(m.face && { face: m.face }) };
+    // La fête : un chapeau pointu, ou des paillettes autour de sa casquette
+    if (m.head) { if (l.head && l.head !== m.head) l.fx = 'sparkles'; else l.head = m.head; }
+    await loadLook(l);
+    if (!moodStage) { moodStage = makeRenderer(document.createElement('canvas')); moodStage.setPixelRatio(1); }
+    moodStage.setSize(size, size, false);
+    const scene = new THREE.Scene();
+    lights(scene);
+    const k = buildKonverto(l);
+    scene.add(k.root);
+    placeParticles(k.root);
+    const mix = new THREE.AnimationMixer(k.rig);
+    mix.clipAction(model.clips[m.clip]).play();
+    mix.setTime(m.at);
+    if (m.eyes) k.eyes.forEach((e) => e.scale.multiplyScalar(m.eyes));
+    k.root.updateMatrixWorld(true);
+    // Cadré sur la tête et ce qu'elle porte : un grand chapeau n'est jamais coupé
+    const at = k.rig.getObjectByName('B_Head').getWorldPosition(new THREE.Vector3());
+    const all = new THREE.Box3();
+    k.root.traverseVisible((o) => { if (o.isMesh && !o.parent.userData.particles) all.expandByObject(o, true); });
+    const low = at.y - 0.12;
+    const mid = (all.max.y + low) / 2;
+    const tall = Math.max(1.05, all.max.y - low) * 1.14;
+    const cam = new THREE.PerspectiveCamera(24, 1, 0.1, 50);
+    cam.position.set(at.x, mid, tall / 2 / Math.tan((12 * Math.PI) / 180) + 0.4);
+    cam.lookAt(at.x, mid, 0);
+    moodStage.render(scene, cam);
+    const url = moodStage.domElement.toDataURL('image/png');
+    disposeTree(scene);
+    return url;
+  };
+  const p = moodTurn.then(run);
+  moodTurn = p.catch(() => {});
+  return p;
+}
+
+window.Konverto3D = { ready, createKonverto, itemThumb, renderLook, renderMood, loadLook, BODY_COLORS, ACCENT_COLORS };
 window.dispatchEvent(new Event('konverto3d-ready'));

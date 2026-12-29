@@ -242,6 +242,27 @@ pub fn compact(on: bool) -> bool {
     on
 }
 
+/// The title bar's own button (Windows): full size, or back to the size before
+#[cfg(mobile)]
+pub fn toggle_maximize() -> bool {
+    false
+}
+#[cfg(desktop)]
+pub fn toggle_maximize() -> bool {
+    let Some(w) = window() else { return false };
+    let on = maximized();
+    let _ = if on { w.unmaximize() } else { w.maximize() };
+    !on
+}
+#[cfg(mobile)]
+pub fn maximized() -> bool {
+    false
+}
+#[cfg(desktop)]
+pub fn maximized() -> bool {
+    window().and_then(|w| w.is_maximized().ok()).unwrap_or(false)
+}
+
 /* ---------- Dialogs ---------- */
 
 #[cfg(desktop)]

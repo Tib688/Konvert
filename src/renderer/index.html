@@ -1268,7 +1268,7 @@
   <div class="modal" id="group-modal" hidden>
     <div class="modal-card group-card" role="dialog" aria-modal="true" aria-labelledby="gr-title">
       <div class="modal-head"><h2 id="gr-title"></h2><button class="icon-btn" id="gr-close" type="button" title="Fermer"><svg class="ic"><use href="#i-x"/></svg></button></div>
-      <form class="gr-name" id="gr-form"><input id="gr-name" type="text" maxlength="40" placeholder="Nom du groupe" aria-label="Nom du groupe" autocomplete="off" /><button class="btn ghost sm" id="gr-rename" type="submit">Renommer</button></form>
+      <div class="gr-top"><button class="gr-photo" id="gr-photo" type="button" title="Changer la photo du groupe"><span class="ms-face" id="gr-face"></span><i><svg class="ic sm"><use href="#i-image"/></svg></i></button><form class="gr-name" id="gr-form"><input id="gr-name" type="text" maxlength="40" placeholder="Nom du groupe" aria-label="Nom du groupe" autocomplete="off" /><button class="btn ghost sm" id="gr-rename" type="submit">Renommer</button></form></div>
       <div class="gr-scroll">
         <div id="gr-in"><h3 class="gr-sub">Dans le groupe</h3><ul class="fr-list" id="gr-members"></ul></div>
         <h3 class="gr-sub" id="gr-more">Ajouter des amis</h3>
@@ -1410,6 +1410,7 @@
   <script src="home.js"></script>
   <script src="qr.js"></script>
   <script src="record.js"></script>
+  <script src="native.js"></script>
   <script src="renderer.js"></script>
 </body>
 </html>

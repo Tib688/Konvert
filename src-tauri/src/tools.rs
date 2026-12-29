@@ -344,14 +344,14 @@ pub async fn ffmpeg_buffer(args: Vec<String>) -> Option<Vec<u8>> {
     (out.status.success() && !out.stdout.is_empty()).then_some(out.stdout)
 }
 /// Square 400×400 picture for the profile
-pub async fn crop_avatar(src: &Path, out: &Path) -> bool {
+pub async fn crop_avatar(src: &Path, out: &Path, side: u32) -> bool {
     if crate::guard::is_playlist(src) {
         return false;
     }
     let ok = command(&ffmpeg())
         .args(["-y", "-hide_banner", "-loglevel", "error", "-i"])
         .arg(src)
-        .args(["-frames:v", "1", "-vf", "crop='min(iw,ih)':'min(iw,ih)',scale=400:400", "-q:v", "3"])
+        .args(["-frames:v", "1", "-vf", &format!("crop='min(iw,ih)':'min(iw,ih)',scale={side}:{side}"), "-q:v", "3"])
         .arg(out)
         .status()
         .await

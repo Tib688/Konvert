@@ -503,3 +503,16 @@ span.thumb { visibility: visible !important; display: grid; place-items: center;
 .season li { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--raised); color: var(--text-3); font-size: 13px; }
 .season li.on { background: var(--accent); border-color: var(--accent); color: #10131b; }
 .season li .ic { width: 16px; height: 16px; }
+
+/* Groupe : sa photo, et qui parle à chaque message */
+.gr-top { display: flex; flex-direction: column; align-items: center; gap: 12px; margin-bottom: 16px; }
+.gr-top .av { width: 88px; height: 88px; }
+.gr-top .av .ic { width: 32px; height: 32px; }
+#msgs .by { margin: 8px 0 0 40px; padding: 0 14px; font-weight: 500; color: var(--text-2); }
+#msgs .named { margin-left: 40px; max-width: calc(82% - 40px); }
+#msgs .named > .av { position: absolute; left: -40px; bottom: 0; width: 32px; height: 32px; font-size: 13px; }
+.ck-crowd { display: inline-flex; }
+.ck-crowd img + img { margin-left: -6px; }
+.marks button { height: 28px; border-radius: 14px; }
+.marks img { width: 24px; height: 24px; }
+#msgs .named + .mine { margin-top: 8px; }

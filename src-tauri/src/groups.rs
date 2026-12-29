@@ -6,6 +6,7 @@ use social::ring;
 
 const MAX_PEOPLE: usize = 20;
 const MAX_NAME: usize = 40;
+const MAX_PHOTO: usize = 40_000;
 
 pub fn is(id: &str) -> bool {
     id.starts_with("g-")
@@ -44,12 +45,19 @@ pub(super) async fn mine(me: &str, tok: &str) -> Vec<Value> {
         .iter()
         .map(|(id, d)| {
             let who: Vec<Value> = people(d).iter().map(|u| json!({ "uid": u, "pseudo": js_str(d.get("names").and_then(|n| n.get(u))) })).collect();
-            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")), "seen": js_str(d.get("seen").and_then(|s| s.get(me))), "pins": js_str(d.get("pins")), "looks": d.get("looks").cloned().unwrap_or(json!({})) })
+            json!({ "id": id, "name": js_str(d.get("name")), "owner": js_str(d.get("owner")), "members": who, "unread": has(d.get("unread"), me), "last": js_str(d.get("last")), "seen": js_str(d.get("seen").and_then(|s| s.get(me))), "pins": js_str(d.get("pins")), "photo": picture(d.get("photo")), "looks": d.get("looks").cloned().unwrap_or(json!({})) })
         })
         .collect();
     let when = |g: &Value| chrono::DateTime::parse_from_rfc3339(g["last"].as_str().unwrap_or("")).map(|t| t.timestamp_millis()).unwrap_or(0);
     l.sort_by_key(|g| std::cmp::Reverse(when(g)));
     l
+}
+/// A picture written by someone else: a real one, or nothing
+fn picture(v: Option<&Value>) -> String {
+    let s = js_str(v);
+    let fine = s.len() <= MAX_PHOTO
+        && ["jpeg", "png", "webp"].iter().filter_map(|t| s.strip_prefix(&format!("data:image/{t};base64,"))).any(|b| !b.is_empty() && b.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/=".contains(&c)));
+    if fine { s } else { String::new() }
 }
 fn clean_name(name: &str) -> R<String> {
     let n = cut(name.split_whitespace().collect::<Vec<_>>().join(" ").as_str(), MAX_NAME);
@@ -223,6 +231,15 @@ pub async fn rename(id: &str, name: &str) -> R<()> {
     check(id)?;
     let name = clean_name(name)?;
     change(id, |_| Ok(json!({ "name": sv(&name) }))).await
+}
+
+/// The group's picture; empty takes it off. Owner only, like the name.
+pub async fn photo(id: &str, photo: &str) -> R<()> {
+    check(id)?;
+    if photo.len() > MAX_PHOTO {
+        return Err(fail("Cette image ne peut pas être utilisée", "TOO_BIG"));
+    }
+    change(id, |_| Ok(json!({ "photo": sv(photo) }))).await.map_err(|e| if e.code == "PERMISSION_DENIED" { fail("La photo de groupe n’est pas encore ouverte. Réessaie un peu plus tard.", "NOT_YET") } else { e })
 }
 
 /// How my Konverto looks in the house of the group: not everybody in it is my friend

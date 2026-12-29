@@ -321,6 +321,27 @@
   let live = null;
   const BASE = { body: 'white', accent: 'orange' };
   const still = (three, look, e) => { const key = JSON.stringify([look, e]); if (!stills.has(key)) stills.set(key, three().then((K) => K.renderLook({ ...BASE, ...look }, 256, e)).catch((x) => { stills.delete(key); throw x; })); return stills.get(key); };
+  // Une réaction, avec le Konverto de la personne. L'image d'avant tient la place le temps du dessin.
+  const moodPics = new Map();
+  function mood(c, uid, id) {
+    const i = el('img');
+    i.alt = '';
+    const look = { ...BASE, ...(c.lookOf?.(uid) || {}) };
+    const key = JSON.stringify([look, id]);
+    const old = moodPics.get(key);
+    i.src = typeof old === 'string' ? old : face(id);
+    if (typeof old === 'string') return i;
+    if (!old) moodPics.set(key, c.three().then((K) => K.renderMood(look, id)).then((src) => { moodPics.set(key, src); return src; }).catch((x) => { moodPics.delete(key); throw x; }));
+    moodPics.get(key).then((src) => { i.src = src; }, () => { /* l'image d'avant reste */ });
+    return i;
+  }
+  // Ceux qui ont choisi la même : jusqu'à trois visages, puis le nombre
+  function crowd(c, x) {
+    const s = el('span', 'ck-crowd');
+    const who = x.mine ? [c.me, ...x.who.filter((u) => u !== c.me)] : x.who;
+    s.append(...who.slice(0, 3).map((u) => mood(c, u, x.id)));
+    return s;
+  }
   function stop() { live?.end(); live = null; }
   function emote(m, c) {
     if (stages.has(m.id)) return stages.get(m.id);
@@ -595,5 +616,5 @@
     if (all.length) box.append(line('ck-kept', c.t('Les photos restent 30 jours, les vidéos 7 jours. Enregistre celles que tu veux garder.')));
     return box;
   }
-  window.KChat = { named, words, calls, asker, album, isVideo, REACTIONS, EMOTES, MAX, face, clock, tally, canRecord, record, voice, sound, isSound, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, due, evening, planned, swap, sticker };
+  window.KChat = { named, words, calls, asker, album, isVideo, REACTIONS, EMOTES, MAX, face, mood, crowd, clock, tally, canRecord, record, voice, sound, isSound, quiet, more, watched, brief, quote, body, still, stop, follower, pins, pinned, pinBar, due, evening, planned, swap, sticker };
 })();

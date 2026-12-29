@@ -300,6 +300,6 @@
 .desk .folder-chip[aria-pressed="true"] .num { color: inherit; opacity: 0.6; }
 
 /* ---------- Un succès s'annonce en haut : en bas, il cachait les boutons ---------- */
-.desk .trophy-pop { top: 24px; bottom: auto; }
+.desk .trophy-pop { top: calc(24px + var(--bar)); bottom: auto; }
 @starting-style { .desk .trophy-pop { transform: translateY(-12px) scale(0.97); } }
 .desk .act-mini #compact-btn { position: static; margin: 0; }

@@ -96,6 +96,15 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
             }
             Value::Null
         }
+        "window:maximize" => json!(shell::toggle_maximize()),
+        "window:maximized" => json!(shell::maximized()),
+        "window:close" => {
+            #[cfg(desktop)]
+            if let Some(w) = shell::window() {
+                let _ = w.close();
+            }
+            Value::Null
+        }
         "record:options" => crate::record::options().await,
         "record:start" => attempt(crate::record::start(a(0)).await),
         "record:open" => attempt(crate::record::open(&s0)),
@@ -262,6 +271,7 @@ pub async fn call(name: String, args: Vec<Value>) -> Value {
         "group:add" => attempt(acc(account::groups::add(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "group:remove" => attempt(acc(account::groups::remove(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "group:rename" => attempt(acc(account::groups::rename(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
+        "group:photo" => attempt(group_photo(&s0, &js_str(args.get(1))).await),
         "group:look" => attempt(acc(account::groups::look(&s0, &js_str(args.get(1))).await).map(|_| json!(true))),
         "group:called" => attempt(acc(account::groups::called(&s0, &js_str(args.get(1))).await)),
         "group:party" => attempt(acc(account::groups::party(&s0, &js_str(args.get(1))).await)),
@@ -611,12 +621,30 @@ async fn pick_photo() -> Value {
         return Value::Null;
     };
     let out = new_avatar_path();
-    if !crate::tools::crop_avatar(&src, &out).await {
+    if !crate::tools::crop_avatar(&src, &out, 400).await {
         return json!({ "error": "Cette image ne peut pas être utilisée" });
     }
     PENDING_AVATARS.lock().unwrap().insert(out.to_string_lossy().to_string());
     know(&out);
     json!({ "path": out.to_string_lossy(), "url": file_url(&out) })
+}
+/// A group's picture, from the one just picked (empty: none). Small: every member reads it with the group.
+async fn group_photo(id: &str, picked: &str) -> Res {
+    let mut photo = String::new();
+    if !picked.is_empty() {
+        if !PENDING_AVATARS.lock().unwrap().contains(picked) {
+            return Err("Cette image ne peut pas être utilisée".into());
+        }
+        let small = data(&format!("group-{}.jpg", now_ms()));
+        let ok = crate::tools::crop_avatar(Path::new(picked), &small, 192).await;
+        photo = if ok { avatar_data(&small.to_string_lossy()) } else { String::new() };
+        let _ = std::fs::remove_file(&small);
+        if photo.is_empty() {
+            return Err("Cette image ne peut pas être utilisée".into());
+        }
+    }
+    acc(account::groups::photo(id, &photo).await)?;
+    Ok(json!({ "photo": photo }))
 }
 /// The Google or Discord account's picture, offered as profile picture
 async fn fetch_photo(url: &str) -> Value {
@@ -636,7 +664,7 @@ async fn fetch_photo(url: &str) -> Value {
         return Value::Null;
     }
     let out = new_avatar_path();
-    let ok = crate::tools::crop_avatar(&src, &out).await;
+    let ok = crate::tools::crop_avatar(&src, &out, 400).await;
     let _ = std::fs::remove_file(&src);
     if !ok {
         return Value::Null;

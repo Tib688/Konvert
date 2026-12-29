@@ -895,7 +895,7 @@
     const el = jobEls.get(id) || createJobEl(id);
     const fmt = (s.format || '').toLowerCase();
     const shortTitle = s.kind === 'download' && s.title === s.source?.url ? s.title.replace(/^https?:\/\/(www\.)?/, '') : s.title;
-    if (!el.querySelector('.job-title-input')) $('.job-title', el).textContent = s.status === 'done' && s.file ? baseName(s.file) : shortTitle || '';
+    if (!el.querySelector('.job-title-input')) $('.job-title', el).textContent = s.status === 'done' && s.file ? baseName(s.file) : s.wish || shortTitle || '';
     $('.job-title', el).title = s.title || '';
     $('.badge', el).textContent = fmt ? `.${fmt}` : '';
     el.dataset.kind = kindOf(fmt);
@@ -974,6 +974,7 @@
       };
       if (s.kind === 'download' && s.status === 'running') add('pause', 'Mettre en pause', () => k.pause(id));
       if (s.status === 'paused') add('play', 'Reprendre', () => k.resume(id));
+      if (active && canName(s)) add('pencil', 'Renommer', () => startRename(id));
       if (active) add('x', 'Annuler', () => k.cancel(id));
       if (s.status === 'done' && s.file) {
         add('pencil', 'Renommer', () => startRename(id));
@@ -992,7 +993,7 @@
       if ((s.status === 'error' || s.status === 'cancelled') && s.source) {
         add('retry', 'Réessayer', () => {
           removeJob(id);
-          s.kind === 'convert' ? k.convert(s.source) : k.download(s.source);
+          s.kind === 'convert' ? k.convert(s.source) : k.download(s.wish ? { ...s.source, filename: s.wish } : s.source);
         });
       }
     }
@@ -1083,13 +1084,25 @@
     if (s?.status === 'done' && s.file) k.startDrag(s.file);
   });
 
+  // Un seul fichier à la fin, donc un seul nom à choisir. Pendant le téléchargement, le nom attend la fin.
+  const canName = (s) => s.kind === 'download' && !s.source?.playlist && !s.source?.chapters;
+  async function giveName(id, name) {
+    const s = jobState.get(id);
+    if (!s?.file || !name || name === baseName(s.file)) return;
+    const r = await k.rename(s.file, name);
+    if (r.error) return toast(r.error, 'err');
+    await refreshLibrary();
+    s.file = r.path;
+    toast('Fichier renommé', 'ok');
+  }
   function startRename(id) {
     const s = jobState.get(id);
     const el = jobEls.get(id);
     const titleEl = $('.job-title', el);
     const input = document.createElement('input');
     input.className = 'job-title-input';
-    input.value = baseName(s.file);
+    input.value = s.status === 'done' ? baseName(s.file) : s.wish || (s.title === s.source?.url ? '' : s.title || '');
+    input.placeholder = 'Nom du fichier';
     input.spellcheck = false;
     titleEl.replaceChildren(input);
     input.focus();
@@ -1098,14 +1111,10 @@
     const finish = async (save) => {
       if (done) return;
       done = true;
-      if (save && input.value.trim() && input.value.trim() !== baseName(s.file)) {
-        const r = await k.rename(s.file, input.value);
-        if (r.error) toast(r.error, 'err');
-        else {
-          await refreshLibrary();
-          s.file = r.path;
-          toast('Fichier renommé', 'ok');
-        }
+      const now = jobState.get(id); // il a pu se terminer pendant qu'on écrivait
+      const name = input.value.trim();
+      if (save && name && now) {
+        if (now.status === 'done') await giveName(id, name); else if (name !== now.title) now.wish = name;
       }
       titleEl.replaceChildren();
       renderJob(id);
@@ -1132,6 +1141,7 @@
     const prev = jobState.get(data.id);
     jobState.set(data.id, { ...(prev || {}), ...data });
     renderJob(data.id);
+    if (data.status === 'done' && prev?.status !== 'done' && prev?.wish) giveName(data.id, prev.wish).then(() => renderJob(data.id));
     if (data.status === 'done' && prev?.status !== 'done') toast(prev?.kind === 'convert' ? 'Conversion terminée' : 'Téléchargement terminé', 'ok');
   });
 
@@ -4121,6 +4131,11 @@
   const others = (g) => g.members.filter((m) => m.uid !== account.user?.uid);
   const levelOf = (f) => (f.look ? `Niveau ${f.level} · ${f.trophies} succès` : 'Konverto pas encore habillé');
   function groupFace(box, g) {
+    if (g.photo) {
+      const i = Object.assign(new Image(), { alt: '', className: 'photo', src: g.photo });
+      box.classList.remove('two');
+      return box.replaceChildren(i);
+    }
     const two = others(g).slice(0, 2);
     box.classList.toggle('two', two.length === 2);
     if (two.length) box.replaceChildren(...two.map((m) => faceOf(m.uid))); else box.innerHTML = icon('users');
@@ -4250,7 +4265,8 @@
       requestAnimationFrame(() => li.classList.add('ck-found'));
     },
     vote: (m, v) => react(m, v),
-    face: (id) => C.face(id),
+    lookOf: (uid) => lookOf(uid),
+    mood: (uid, id) => C.mood(kit, uid, id),
     again: (g, v) => startGame(g, v),
     join: (m) => joinWatch(m.more.watch),
     fresh: (m) => { const f = !!m.fresh; m.fresh = false; return f; },
@@ -4339,6 +4355,13 @@
     C.quiet();
     closeMoods();
   }
+  function headFace(g) {
+    const box = $('#chat-group');
+    box.dataset.photo = g?.photo || '';
+    if (g && (g.photo || isDesk())) return groupFace(box, g);
+    box.classList.remove('two');
+    box.innerHTML = icon('users', 'ic sm');
+  }
   async function openChat(f) {
     if (chat?.uid === f.uid) return isDesk() ? showView('friends') : undefined;
     if (chat) tidyChat();
@@ -4368,7 +4391,7 @@
     $('#chat-who img').hidden = !!f.group;
     $('#chat-sub').textContent = g ? others(g).map((m) => `@${m.pseudo}`).join(', ') : KV.t(levelOf(f));
     $('#chat-group').classList.toggle('ms-face', isDesk());
-    if (g && isDesk()) groupFace($('#chat-group'), g); else { $('#chat-group').classList.remove('two'); $('#chat-group').innerHTML = icon('users', 'ic sm'); }
+    headFace(g);
     $('#chat-none').textContent = f.group ? 'Pas encore de message. Lance la discussion.' : 'Pas encore de message. Dis-lui bonjour.';
     $('#chat-mic').hidden = !C.canRecord();
     $('#chat-list').replaceChildren();
@@ -4434,7 +4457,6 @@
     const low = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
     let day = '';
     const rows = [];
-    let by = '';
     closeMoods();
     for (const m of chatMsgs) {
       if (chat?.group && blocked.has(m.from)) continue;
@@ -4442,7 +4464,6 @@
       const label = d.toLocaleDateString(KV_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
       if (label !== day) {
         day = label;
-        by = '';
         const li = document.createElement('li');
         li.className = 'chat-day';
         li.setAttribute('translate', 'no');
@@ -4459,14 +4480,13 @@
       const extra = C.body(m, kit);
       if (extra) $('p', li).replaceWith(extra);
       if (m.more?.re) $('.chat-body', li).prepend(C.quote(m, kit));
-      if (chat?.group && !m.mine && by !== m.from) {
+      if (chat?.group && !m.mine) {
         const who = document.createElement('span');
         who.className = 'chat-by';
         who.setAttribute('translate', 'no');
         who.textContent = `@${m.by}`;
         $('.chat-body', li).prepend(who);
       }
-      by = m.from || '';
       if (m.edited) $(':scope > time', li).dataset.edited = KV.t('modifié');
       const marks = C.tally(chatMarks, m.id, account.user?.uid);
       if (marks.length) {
@@ -4478,7 +4498,8 @@
           b.className = `chat-mark${x.mine ? ' mine' : ''}`;
           b.title = x.who.map(nameOf).join(', ');
           b.setAttribute('aria-label', `${KV.t(C.REACTIONS.find((r) => r[0] === x.id)[1])} : ${b.title}`);
-          b.innerHTML = `<img src="${C.face(x.id)}" alt="" /><span translate="no">${x.who.length}</span>`;
+          b.innerHTML = `<span translate="no">${x.who.length}</span>`;
+          b.prepend(C.crowd(kit, x));
           b.addEventListener('click', () => react(m, x.mine ? '' : x.id));
           return b;
         }));
@@ -4556,10 +4577,12 @@
       li.classList.toggle('first', !near(shownMsgs[i - 1]) || li.previousSibling?.className === 'chat-day');
       const end = !near(shownMsgs[i + 1]);
       li.classList.toggle('last', end);
-      if (!chat?.group || m.mine || !isDesk()) return;
+      if (!chat?.group || m.mine) return;
+      // Dans un groupe, chaque message montre qui parle
+      li.classList.add('named');
       const s = document.createElement('span');
       s.className = 'chat-face';
-      if (end) s.append(faceOf(m.from));
+      s.append(faceOf(m.from));
       li.prepend(s);
     });
     list.replaceChildren(...rows);
@@ -4584,7 +4607,7 @@
       b.title = label;
       b.setAttribute('aria-label', label);
       b.setAttribute('aria-pressed', mine === id);
-      b.innerHTML = `<img src="${C.face(id)}" alt="" />`;
+      b.append(C.mood(kit, account.user?.uid, id));
       b.addEventListener('click', () => react(m, mine === id ? '' : id));
       return b;
     }));
@@ -5301,13 +5324,15 @@
       $('b', li).textContent = g.name;
       if (!unread) $('.row-text span', li).setAttribute('translate', 'no');
       if (unread) $('b', li).insertAdjacentHTML('beforeend', '<i class="fr-dot"></i>');
-      $('.fr-av', li).innerHTML = icon('users', 'ic sm');
+      if (g.photo) groupFace($('.fr-av', li), g); else $('.fr-av', li).innerHTML = icon('users', 'ic sm');
       return li;
     }));
+    const now = chat?.group && friends.groups.find((g) => g.id === chat.uid);
+    if (now && (now.photo || '') !== $('#chat-group').dataset.photo) headFace(now);
     // La fenêtre du groupe suit ce que font les autres
     if (group?.id) {
       const g = friends.groups.find((x) => x.id === group.id);
-      if (!g) closeGroup(); else if (JSON.stringify(g.members) !== JSON.stringify(group.members)) { group = g; paintGroup(); }
+      if (!g) closeGroup(); else if (JSON.stringify([g.members, g.photo]) !== JSON.stringify([group.members, group.photo])) { group = g; paintGroup(); }
     }
   }
   const smallFace = (li, uid, look) => { const i = new Image(); i.alt = ''; portrait(i, uid, look, 96).then(() => $('.fr-av', li).replaceChildren(i), () => { /* sans image */ }); };
@@ -5333,6 +5358,8 @@
     $('#gr-title').toggleAttribute('translate', false);
     if (!fresh) $('#gr-title').setAttribute('translate', 'no');
     $('#gr-form').hidden = !fresh && !mine;
+    groupFace($('#gr-face'), { members: g.members || [], photo: g.draft?.url || g.photo });
+    $('#gr-photo').disabled = !fresh && !mine;
     $('#gr-rename').hidden = fresh;
     $('#gr-in').hidden = fresh;
     $('#gr-leave').hidden = fresh;
@@ -5381,6 +5408,27 @@
   $('#chat-add').addEventListener('click', () => { const g = friends.groups.find((x) => x.id === chat?.uid); if (!g) return; closeChat(); openGroup(g, true); });
   $('#gr-new').addEventListener('click', () => openGroup({}));
   $('#gr-close').addEventListener('click', closeGroup);
+  // La photo du groupe : choisie par celui qui l'a créé, comme le nom
+  $('#gr-photo').addEventListener('click', async () => {
+    const g = group;
+    const pick = async () => {
+      const p = await k.pickPhoto();
+      if (!p) return;
+      if (p.error) return toast(p.error, 'err');
+      if (group !== g) return;
+      if (!g.id) { g.draft = p; return paintGroup(); }
+      put(p.path, 'Photo du groupe changée');
+    };
+    const put = async (path, said) => {
+      const r = await k.groupPhoto(g.id, path);
+      if (r?.error) return toast(r.error, 'err');
+      if (group?.id === g.id) { group = { ...group, photo: r.photo }; paintGroup(); }
+      toast(said, 'ok');
+      refreshFriends();
+    };
+    if (!g.photo && !g.draft) return pick();
+    openMenu($('#gr-photo'), [['Changer la photo', 'image', pick], ['Retirer la photo', 'trash', () => { if (g.id) return put('', 'Photo du groupe retirée'); delete g.draft; paintGroup(); }]]);
+  });
   $('#gr-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!group.id) return $('#gr-make').click();
@@ -5401,7 +5449,9 @@
     if (!who.length) return toast('Choisis au moins un ami');
     if (who.length > 19) return toast('Un groupe peut réunir 20 personnes au maximum');
     b.disabled = true;
+    const { draft } = group;
     const r = await k.groupCreate(name, who);
+    if (draft && r?.id) { const p = await k.groupPhoto(r.id, draft.path); if (p?.error) toast(p.error, 'err'); }
     b.disabled = false;
     if (r?.error) return toast(r.error, 'err');
     if (r.missing) toast(r.missing > 1 ? `${r.missing} amis n’ont pas pu être ajoutés` : 'Un ami n’a pas pu être ajouté', 'err');

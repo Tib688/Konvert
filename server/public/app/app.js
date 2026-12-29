@@ -1043,7 +1043,8 @@
       requestAnimationFrame(() => e.classList.add('ck-found'));
     },
     vote: (m, v) => react(m, v),
-    face: (id) => C.face(id),
+    lookOf: (uid) => window.people.lookOf(uid === ses.uid ? window.grow.look : looks.get(uid)?.look || (who?.group && window.groups.get(who.uid)?.looks?.[uid]) || '{}'),
+    mood: (uid, id) => C.mood(kit, uid, id),
     again: (g, v) => window.play.start(g, v),
     join: (m) => joinWatch(m.more.watch),
     fresh: (m) => { const f = !!m.fresh; m.fresh = false; return f; },
@@ -1269,7 +1270,7 @@
     $('#chat').hidden = false;
     document.body.classList.add('chatting');
     slide($('#chat'), [{ transform: 'translateX(100%)' }, { transform: 'none' }], 420);
-    if (f.group) $('#c-av').innerHTML = ui.ic('users');
+    if (f.group) window.groups.face($('#c-av'), window.groups.get(f.uid));
     else {
       window.people.portrait($('#c-av'), f.uid, f.pseudo, f.look || '{}');
       get(`cards/${f.uid}`).then((c) => { if (who === f && c) $('#c-bio').textContent = c.bio || c.name; }, () => {});
@@ -1323,20 +1324,32 @@
     } catch (e) { if (!e.status) console.error(e); if (first) toast(e.message); }
     if (who === f) chatTimer = setTimeout(loadChat, tg?.video ? 2000 : 4000);
   }
+  // Le visage de chacun, gardé d'un dessin à l'autre pour ne pas clignoter
+  const heads = new Map();
+  function portraitOf(m) {
+    const s = ui.el('span', 'av');
+    s.setAttribute('aria-hidden', 'true');
+    const old = heads.get(m.from);
+    if (old) { s.className = old.className; s.textContent = old.textContent; s.style.backgroundImage = old.style.backgroundImage; } else face(s, m.by);
+    heads.set(m.from, s);
+    if (pals.some((f) => f.uid === m.from)) window.people.portrait(s, m.from, m.by, looks.get(m.from)?.look || '{}').catch(() => {});
+    else { const l = window.groups.get(who.uid)?.looks?.[m.from]; if (l) window.people.paint(s, l); }
+    return s;
+  }
   function paintChat() {
     let day = '';
     const first = !$('#msgs').children.length; // à l'ouverture, seul le panneau glisse
     const out = [];
-    let by = '';
     const low = first || $('#msgs').scrollHeight - $('#msgs').scrollTop - $('#msgs').clientHeight < 120;
     const li = (cls, text) => { const e = Object.assign(document.createElement('li'), { className: cls, textContent: text }); out.push(e); return e; };
     for (const m of msgs) {
       if (who?.group && window.Konvert.blocked?.has(m.from)) continue;
       const d = new Date(m.at);
       const l = d.toLocaleDateString(window.KV_LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
-      if (l !== day) { li('day', (day = l)); by = ''; }
-      if (who?.group && m.from !== ses.uid && by !== m.from) li('by', `@${m.by}`);
-      by = m.from;
+      if (l !== day) { li('day', (day = l)); }
+      // Dans un groupe, chaque message montre qui parle
+      const named = !!who?.group && m.from !== ses.uid;
+      if (named) li('by', `@${m.by}`);
       const a = attached(m);
       const extra = a ? null : C.body(m, kit);
       const e = li(`${m.from === ses.uid ? 'mine' : ''}${a || extra ? ' att' : ''}${m.up !== undefined ? ' up' : ''}`, a || extra ? '' : m.text);
@@ -1347,6 +1360,7 @@
       if (m.edited) e.append(ui.el('small', 'edited', t('modifié')));
       if (m.more?.re) e.prepend(C.quote(m, kit));
       if (a) { e.style.setProperty('--p', m.up || 0); e.append(bubble(m, a)); }
+      if (named) { e.classList.add('named'); e.append(portraitOf(m)); }
       if (first) seen.add(m.id); else fresh(m.id, e);
       if (!a && !extra) e.addEventListener('click', () => ownMenu(m));
       else if (m.up === undefined) {
@@ -1361,7 +1375,8 @@
         const row = ui.el('span', 'marks');
         row.append(...got.map((x) => {
           const b = ui.button(x.mine ? 'mine' : '', '', () => react(m, x.mine ? '' : x.id));
-          b.innerHTML = `<img src="${C.face(x.id)}" alt="${t(C.REACTIONS.find((r) => r[0] === x.id)[1])}">${x.who.length}`;
+          b.append(C.crowd(kit, x), String(x.who.length));
+          b.setAttribute('aria-label', `${t(C.REACTIONS.find((r) => r[0] === x.id)[1])} ${x.who.length}`);
           b.addEventListener('click', (ev) => ev.stopPropagation());
           return b;
         }));
@@ -1391,7 +1406,7 @@
       const row = ui.el('div', 'moods');
       row.append(...C.REACTIONS.map(([id, label]) => {
         const b = ui.button('', '', () => { close(); return react(m, mine === id ? '' : id); });
-        b.innerHTML = `<img src="${C.face(id)}" alt="">`;
+        b.append(C.mood(kit, ses.uid, id));
         b.setAttribute('aria-label', t(label));
         b.setAttribute('aria-pressed', mine === id);
         return b;

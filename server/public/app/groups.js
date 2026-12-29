@@ -60,6 +60,21 @@ window.groups = (() => {
     }
     throw new Error('Le groupe vient de changer, réessaie');
   }
+  // La photo du groupe, ou l'icône. Écrite par quelqu'un d'autre : une vraie image, petite, ou rien.
+  const photoOf = (g) => ((g?.photo || '').length <= 40000 ? K.photoOf(g?.photo) : '');
+  function face(s, g) { const p = photoOf(g); K.face(s, '', p); if (!p) s.innerHTML = ui.ic('users'); }
+  async function picture(file) {
+    let p = '';
+    for (const side of [192, 144, 96]) { p = await K.square(file, side); if (p.length <= 40000) return p; }
+    throw new Error('Cette image ne peut pas être utilisée');
+  }
+  const setPhoto = (id, photo) => change(id, () => ({ photo })).catch((e) => { throw e.status === 403 ? new Error('La photo de groupe n’est pas encore ouverte. Réessaie un peu plus tard.') : e; });
+  // Un bouton qui ouvre les photos du téléphone
+  function chooser(use) {
+    const i = Object.assign(el('input'), { type: 'file', accept: 'image/*', hidden: true });
+    i.addEventListener('change', async () => { try { if (i.files[0]) await use(await picture(i.files[0])); } catch (e) { toast(e.message); } i.value = ''; });
+    return i;
+  }
   const only = (g, l) => Object.fromEntries(l.map((u) => [u, g.names[u]]));
   async function add(id, f) {
     const pseudo = K.looks.get(f.uid)?.pseudo || f.pseudo; // celui d'aujourd'hui
@@ -118,7 +133,7 @@ window.groups = (() => {
     const ul = el('ul', 'list');
     ul.append(...list.map((g) => {
       const li = row(g.name, g.unread ? t(called.get(g.id)?.by ? `@${called.get(g.id).by} t’a mentionné` : 'Nouveau message') : names(g.id), [['Écrire au groupe', 'btn sm ghost', () => K.openChat(room(g.id))]], true);
-      $('.av', li).innerHTML = ui.ic('users');
+      face($('.av', li), g);
       $('.btn', li).innerHTML = ui.ic('send');
       $('.btn', li).setAttribute('aria-label', t('Écrire au groupe'));
       const b = el('button', 'open');
@@ -192,7 +207,13 @@ window.groups = (() => {
       i.setAttribute('aria-label', t('Nom du groupe'));
       const { ul, who } = picker(K.pals);
       const go = el('button', 'btn wide', t('Créer le groupe'));
-      f.append(i, ui.head('Choisis tes amis'), ul, go);
+      let photo = '';
+      const av = el('span', 'av');
+      face(av);
+      const pick = chooser((p) => { photo = p; face(av, { photo }); });
+      const top = el('div', 'gr-top');
+      top.append(av, pick, Object.assign(ui.button('btn ghost sm', t('Choisir une photo'), () => pick.click()), { type: 'button' }));
+      f.append(top, i, ui.head('Choisis tes amis'), ul, go);
       if (!K.pals.length) f.append(ui.note('Ajoute d’abord des amis pour créer un groupe'));
       f.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -208,6 +229,7 @@ window.groups = (() => {
           let lost = 0;
           for (const x of K.pals.filter((y) => who.has(y.uid))) await add(id, x).catch(() => { lost++; });
           if (lost) toast(lost > 1 ? `${lost} amis n’ont pas pu être ajoutés` : 'Un ami n’a pas pu être ajouté');
+          if (photo) await setPhoto(id, photo).catch((e) => toast(e.message));
           await K.loadFriends();
           await p.close();
           if (one(id)) K.openChat(room(id));
@@ -253,6 +275,18 @@ window.groups = (() => {
       const mine = g.owner === me;
       const title = body.parentNode.querySelector('.title');
       title.textContent = g.name;
+      const top = el('div', 'gr-top');
+      const av = el('span', 'av');
+      face(av, g);
+      top.append(av);
+      if (mine) {
+        const pick = chooser((p) => again(() => setPhoto(id, p), t('Photo du groupe changée')));
+        const two = el('div', 'two');
+        two.append(ui.button('btn ghost sm', t('Changer la photo'), () => pick.click()));
+        if (photoOf(g)) two.append(ui.button('btn ghost sm', t('Retirer'), () => again(() => setPhoto(id, ''), t('Photo du groupe retirée'))));
+        top.append(pick, two);
+      }
+      body.append(top);
       const ul = el('ul', 'list');
       ul.append(...g.members.map((u) => {
         const f = K.pals.find((x) => x.uid === u);
@@ -273,5 +307,5 @@ window.groups = (() => {
     }, () => { if (shown?.page === p) shown = null; });
     shown = { id, page: p };
   }
-  return { get all() { return list; }, load, draw, page, invite, room, names, get: one, seen, deliver };
+  return { face, get all() { return list; }, load, draw, page, invite, room, names, get: one, seen, deliver };
 })();
